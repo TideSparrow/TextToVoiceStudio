@@ -201,6 +201,34 @@ const STYLES = `
   border-color: var(--ets-accent);
 }
 
+.vol-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.vol-btn {
+  border: none;
+  background: transparent;
+  color: var(--ets-muted);
+  cursor: pointer;
+  padding: 2px;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.vol-btn:hover {
+  color: var(--ets-text);
+}
+
+.vol-slider {
+  width: 64px;
+  accent-color: var(--ets-accent);
+  cursor: pointer;
+  margin: 0;
+}
+
 .empty {
   color: var(--ets-muted);
   font-size: 13px;
@@ -230,12 +258,17 @@ export class EdgeTtsPlayerElement extends HTMLElement {
   private demoTimer: number | null = null;
   private demoTime = 0;
   private demoPlaying = false;
+  private audioCtx: AudioContext | null = null;
+  private gainNode: GainNode | null = null;
+  private volumeGain = 1.4;
+  private muted = false;
 
   constructor() {
     super();
     this.shadow = this.attachShadow({ mode: "open" });
     this.audio = new Audio();
     this.audio.preload = "metadata";
+    this.audio.volume = 1.0;
     this.bindAudioEvents();
     this.renderShell();
   }
@@ -264,8 +297,8 @@ export class EdgeTtsPlayerElement extends HTMLElement {
 
   public setManifest(manifest: PlayerManifest, audioSrc?: string): void {
     this.manifest = manifest;
-    const resolvedSrc = audioSrc ?? manifest.audioUrl ?? this.getAttribute("src") ?? "";
-    if (resolvedSrc) {
+    const resolvedSrc = audioSrc || this.getAttribute("src") || manifest.audioUrl || "";
+    if (resolvedSrc && this.audio.src !== resolvedSrc) {
       this.audio.src = resolvedSrc;
     }
     this.demoTime = 0;
@@ -285,6 +318,7 @@ export class EdgeTtsPlayerElement extends HTMLElement {
     if (this.hasPlayableAudio()) {
       this.audio.currentTime = clamped;
       if (autoplay) {
+        this.ensureGainPipeline();
         void this.audio.play();
       }
     } else {
@@ -298,7 +332,7 @@ export class EdgeTtsPlayerElement extends HTMLElement {
   }
 
   private hasPlayableAudio(): boolean {
-    return Boolean(this.audio.src) && this.audio.readyState > 0;
+    return Boolean(this.audio.src);
   }
 
   private getDuration(): number {
@@ -322,25 +356,83 @@ export class EdgeTtsPlayerElement extends HTMLElement {
       void this.fetchCues(cuesUrl);
       return;
     }
+    this.loadInlineManifest();
+  }
+
+  private loadInlineManifest(): boolean {
     const inlineScript = this.querySelector('script[type="application/json"]');
     if (inlineScript?.textContent) {
       try {
         const parsed = JSON.parse(inlineScript.textContent) as PlayerManifest;
         this.setManifest(parsed);
+        return true;
       } catch {
         // Ignore malformed inline JSON
       }
     }
+    return false;
   }
 
   private async fetchCues(url: string): Promise<void> {
     try {
       const res = await fetch(url);
-      if (!res.ok) return;
+      if (!res.ok) {
+        this.loadInlineManifest();
+        return;
+      }
       const data = (await res.json()) as PlayerManifest;
       this.setManifest(data);
     } catch {
-      // Silently ignore network error in embedded widget
+      // Fallback to embedded JSON manifest (e.g. when opened directly via file://)
+      this.loadInlineManifest();
+    }
+  }
+
+  private ensureGainPipeline(): void {
+    if (this.gainNode) {
+      if (this.audioCtx?.state === "suspended") {
+        void this.audioCtx.resume();
+      }
+      return;
+    }
+    // Only attach Web Audio gain boost when same-origin or data: URL (avoid file:// CORS tainting)
+    const src = this.audio.src || "";
+    const safeForWebAudio =
+      src.startsWith("data:") ||
+      src.startsWith("blob:") ||
+      (typeof window !== "undefined" && window.location.protocol !== "file:");
+    if (!safeForWebAudio) return;
+
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const source = ctx.createMediaElementSource(this.audio);
+      const gain = ctx.createGain();
+      gain.gain.value = this.muted ? 0 : this.volumeGain;
+      source.connect(gain);
+      gain.connect(ctx.destination);
+      this.audioCtx = ctx;
+      this.gainNode = gain;
+    } catch {
+      // Fallback to native HTMLAudioElement volume
+    }
+  }
+
+  private applyVolume(): void {
+    const effective = this.muted ? 0 : this.volumeGain;
+    if (this.gainNode) {
+      this.gainNode.gain.value = effective;
+      this.audio.volume = 1.0;
+    } else {
+      this.audio.volume = Math.max(0, Math.min(1, effective));
+    }
+    const btn = this.shadow.querySelector<HTMLButtonElement>(".vol-btn");
+    if (btn) {
+      btn.textContent = effective === 0 ? "🔇" : effective < 0.7 ? "🔉" : "🔊";
     }
   }
 
@@ -417,6 +509,7 @@ export class EdgeTtsPlayerElement extends HTMLElement {
   private togglePlay(): void {
     if (this.hasPlayableAudio()) {
       if (this.audio.paused) {
+        this.ensureGainPipeline();
         void this.audio.play();
       } else {
         this.audio.pause();
@@ -490,12 +583,26 @@ export class EdgeTtsPlayerElement extends HTMLElement {
             </div>
           </div>
           <button class="speed-btn" type="button" aria-label="Playback speed">1x</button>
+          <div class="vol-wrap">
+            <button class="vol-btn" type="button" aria-label="Mute or unmute">🔊</button>
+            <input class="vol-slider" type="range" min="0" max="2" step="0.05" value="1.4" aria-label="Volume" />
+          </div>
         </div>
       </div>
     `;
 
     this.shadow.querySelector(".play-btn")?.addEventListener("click", () => this.togglePlay());
     this.shadow.querySelector(".speed-btn")?.addEventListener("click", () => this.cycleSpeed());
+    this.shadow.querySelector(".vol-btn")?.addEventListener("click", () => {
+      this.muted = !this.muted;
+      this.applyVolume();
+    });
+    this.shadow.querySelector<HTMLInputElement>(".vol-slider")?.addEventListener("input", (e) => {
+      const target = e.currentTarget as HTMLInputElement;
+      this.volumeGain = parseFloat(target.value);
+      this.muted = this.volumeGain === 0;
+      this.applyVolume();
+    });
     this.shadow.querySelector<HTMLInputElement>(".scrubber")?.addEventListener("input", (e) => {
       const target = e.currentTarget as HTMLInputElement;
       this.seekTo(parseFloat(target.value), false);

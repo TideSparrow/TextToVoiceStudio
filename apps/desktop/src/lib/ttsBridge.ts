@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { check as checkUpdater } from "@tauri-apps/plugin-updater";
-import playerJsRaw from "../../../../packages/player/dist/edge-tts-player.js?raw";
+import playerJsRaw from "../../../../packages/player/dist/edge-tts-player.umd.cjs?raw";
 import type {
   Cue,
   DocumentBlock,
@@ -729,16 +729,36 @@ export function buildEmbedSnippet(options: {
       ? "https://cdn.jsdelivr.net/npm/@edge-tts-studio/player/dist/edge-tts-player.js"
       : `${prefix}edge-tts-player.js`;
 
-  return `<script type="module" src="${scriptSrc}"></script>\n<edge-tts-player src="${prefix}${baseName}.mp3" cues="${prefix}${baseName}.cues.json" title="${safeTitle}" theme="${theme}"></edge-tts-player>`;
+  const scriptTag =
+    hostingMode === "cdn"
+      ? `<script type="module" src="${scriptSrc}"></script>`
+      : `<script src="${scriptSrc}"></script>`;
+
+  return `${scriptTag}\n<edge-tts-player src="${prefix}${baseName}.mp3" cues="${prefix}${baseName}.cues.json" title="${safeTitle}" theme="${theme}"></edge-tts-player>`;
+}
+
+function patchManifestAudioUrl(cuesJson: string, audioUrl: string): string {
+  try {
+    const parsed = JSON.parse(cuesJson) as Record<string, unknown>;
+    parsed.audioUrl = audioUrl;
+    return JSON.stringify(parsed, null, 2);
+  } catch {
+    return cuesJson;
+  }
 }
 
 export function buildBundleIndexHtml(options: {
   title: string;
   baseName: string;
+  cuesJson?: string;
   theme?: "light" | "dark";
 }): string {
   const safeTitle = escapeHtmlAttr(options.title);
   const theme = options.theme ?? "light";
+  const pageBg = theme === "dark" ? "#0b0f17" : "#f8fafc";
+  const inlineCues = options.cuesJson
+    ? `\n        <script type="application/json">${options.cuesJson.replace(/<\/script>/gi, "<\\/script>")}</script>\n      `
+    : "";
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -746,14 +766,14 @@ export function buildBundleIndexHtml(options: {
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>${safeTitle}</title>
     <style>
-      body { margin: 0; padding: 32px 16px; background: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      body { margin: 0; padding: 32px 16px; background: ${pageBg}; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
       main { max-width: 760px; margin: 0 auto; }
     </style>
   </head>
   <body>
     <main>
-      <script type="module" src="./edge-tts-player.js"></script>
-      <edge-tts-player src="./${options.baseName}.mp3" cues="./${options.baseName}.cues.json" title="${safeTitle}" theme="${theme}"></edge-tts-player>
+      <script src="./edge-tts-player.js"></script>
+      <edge-tts-player src="./${options.baseName}.mp3" cues="./${options.baseName}.cues.json" title="${safeTitle}" theme="${theme}">${inlineCues}</edge-tts-player>
     </main>
   </body>
 </html>
@@ -768,6 +788,7 @@ export function buildStandaloneHtml(options: {
 }): string {
   const safeTitle = escapeHtmlAttr(options.title);
   const theme = options.theme ?? "light";
+  const pageBg = theme === "dark" ? "#0b0f17" : "#f8fafc";
   const safeCues = options.cuesJson.replace(/<\/script>/gi, "<\\/script>");
   const safePlayerJs = playerJsRaw.replace(/<\/script>/gi, "<\\/script>");
   const audioAttr = options.audioBase64
@@ -781,7 +802,7 @@ export function buildStandaloneHtml(options: {
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>${safeTitle}</title>
     <style>
-      body { margin: 0; padding: 32px 16px; background: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      body { margin: 0; padding: 32px 16px; background: ${pageBg}; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
       main { max-width: 760px; margin: 0 auto; }
     </style>
   </head>
@@ -791,7 +812,7 @@ export function buildStandaloneHtml(options: {
         <script type="application/json">${safeCues}</script>
       </edge-tts-player>
     </main>
-    <script type="module">
+    <script>
 ${safePlayerJs}
     </script>
   </body>
@@ -813,14 +834,19 @@ export async function exportWebBundleBridge(params: {
   defaultExportDir?: string;
 }): Promise<{ exportedDir?: string; files: string[] } | null> {
   const baseName = slugifyTitle(params.title);
+  const resolvedCuesJson = patchManifestAudioUrl(
+    params.cuesJson,
+    `${baseName}.mp3`
+  );
   const indexHtml = buildBundleIndexHtml({
     title: params.title,
     baseName,
+    cuesJson: resolvedCuesJson,
     theme: params.theme,
   });
   const standaloneHtml = buildStandaloneHtml({
     title: params.title,
-    cuesJson: params.cuesJson,
+    cuesJson: resolvedCuesJson,
     audioBase64: params.audioBase64,
     theme: params.theme,
   });
@@ -841,7 +867,7 @@ export async function exportWebBundleBridge(params: {
         audioBase64: params.audioBase64,
         srt: params.srt,
         vtt: params.vtt,
-        cuesJson: params.cuesJson,
+        cuesJson: resolvedCuesJson,
         playerJs: playerJsRaw,
         indexHtml,
         standaloneHtml,
