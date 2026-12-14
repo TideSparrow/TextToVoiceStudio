@@ -19,7 +19,7 @@
 
 <br /><br />
 
-<img src="docs/screenshot.png" alt="Text to Voice Studio 极简炭黑主题界面" width="100%" />
+<img src="docs/screenshots/zh-CN.webp" alt="Text to Voice Studio 桌面端界面" width="100%" />
 
 </div>
 

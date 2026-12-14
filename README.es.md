@@ -19,7 +19,7 @@ Convierte Markdown y guiones en audio MP3, subtítulos SRT/VTT y reproductores w
 
 <br /><br />
 
-<img src="docs/screenshot.png" alt="Captura de pantalla de Text to Voice Studio" width="100%" />
+<img src="docs/screenshots/es.webp" alt="Captura de pantalla de Text to Voice Studio" width="100%" />
 
 </div>
 

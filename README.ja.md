@@ -19,7 +19,7 @@ Markdown や原稿から MP3 音声、SRT/VTT 字幕、クリックで即ジャ�
 
 <br /><br />
 
-<img src="docs/screenshot.png" alt="Text to Voice Studio スクリーンショット" width="100%" />
+<img src="docs/screenshots/ja.webp" alt="Text to Voice Studio スクリーンショット" width="100%" />
 
 </div>
 

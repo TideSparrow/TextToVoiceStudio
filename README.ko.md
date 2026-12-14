@@ -19,7 +19,7 @@ Markdown과 원고를 MP3 오디오, SRT/VTT 자막, 클릭으로 바로 이동�
 
 <br /><br />
 
-<img src="docs/screenshot.png" alt="Text to Voice Studio 스크린샷" width="100%" />
+<img src="docs/screenshots/ko.webp" alt="Text to Voice Studio 스크린샷" width="100%" />
 
 </div>
 

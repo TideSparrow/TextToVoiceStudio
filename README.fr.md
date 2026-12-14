@@ -19,7 +19,7 @@ Convertissez vos fichiers Markdown en MP3, sous-titres SRT/VTT et lecteurs web a
 
 <br /><br />
 
-<img src="docs/screenshot.png" alt="Capture d'écran de Text to Voice Studio" width="100%" />
+<img src="docs/screenshots/fr.webp" alt="Capture d'écran de Text to Voice Studio" width="100%" />
 
 </div>
 

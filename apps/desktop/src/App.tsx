@@ -173,11 +173,18 @@ function loadSavedDocs(locale: LocaleCode): StudioDocument[] {
     return parsed.map((doc) => {
       if (
         doc.id === "doc-welcome" &&
-        doc.markdown.includes("# Edge TTS Studio Audio Demo")
+        (doc.updatedAt === "示例" ||
+          doc.updatedAt === "Sample" ||
+          doc.markdown.includes("# Edge TTS Studio Audio Demo"))
       ) {
         return defaults[0];
       }
-      if (doc.id === "doc-podcast" && doc.title === "Bilingual Podcast Intro") {
+      if (
+        doc.id === "doc-podcast" &&
+        (doc.updatedAt === "示例" ||
+          doc.updatedAt === "Sample" ||
+          doc.title === "Bilingual Podcast Intro")
+      ) {
         return defaults[1];
       }
       return doc;

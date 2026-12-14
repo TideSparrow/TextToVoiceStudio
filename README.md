@@ -19,7 +19,7 @@ Turn Markdown and scripts into MP3 audio, SRT/VTT subtitles, and click-to-jump w
 
 <br /><br />
 
-<img src="docs/screenshot.png" alt="Text to Voice Studio desktop app" width="100%" />
+<img src="docs/screenshots/en.webp" alt="Text to Voice Studio desktop app" width="100%" />
 
 </div>
 
