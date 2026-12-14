@@ -2,6 +2,14 @@
 
 > Target: Ship daily incremental updates over **15 days**, evolving from `v0.1.0` to a rock-solid, cross-platform, Agent-ready **`v1.0.0`** release across macOS, Windows, Linux, Android, and MCP.
 
+## Daily Maintenance Routine (Every Day Before Feature Work)
+
+1. **Check GitHub Issues & PRs**: Inspect new bug reports, feature requests, and community PRs (`gh issue list --repo TideSparrow/TextToVoiceStudio --state open`, `gh pr list --repo TideSparrow/TextToVoiceStudio --state open`). Prioritize reproducible bugs (P0/P1) before new features.
+2. **Check Edge TTS Health & Release CI**: Verify `.github/workflows/tts-health.yml` and the latest release workflow are green (catch upstream Microsoft Edge endpoint/DRM changes early).
+3. **Execute the Day's Milestone**: Build, test (`cargo test`, `pnpm typecheck`, `pnpm build`), update docs/i18n, commit, push, and tag the daily release.
+
+## 15-Day Milestone Schedule
+
 | Day | Target Version | Focus Area | Deliverables |
 | --- | --- | --- | --- |
 | **Day 1** | `v0.1.0` | **Foundation + MCP + 4-Platform CI** | Pure Rust `tts-core` + `tts-mcp` stdio server (`list_voices`, `synthesize_speech`, `synthesize_markdown`, `parse_markdown_script`), Settings modal with one-click MCP client connect & path settings, GitHub Actions release pipeline for macOS / Windows / Linux / Android + MCP binaries. |
