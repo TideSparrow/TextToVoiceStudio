@@ -80,8 +80,38 @@ Turn Markdown and scripts into MP3 audio, SRT/VTT subtitles, and click-to-jump w
 
 ## Quick Start
 
-### Option 1: Download Desktop App
-Grab the latest macOS (Apple Silicon / Intel) or Windows installer from [GitHub Releases](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest).
+### Option 1: Download Prebuilt App
+Grab the latest installer from [GitHub Releases](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest):
+
+| Platform | File | Notes |
+| :--- | :--- | :--- |
+| **macOS (Apple Silicon M1–M4)** | `Text.to.Voice.Studio_*_aarch64.dmg` | Built-in MCP sidecar & auto-updater |
+| **macOS (Intel)** | `Text.to.Voice.Studio_*_x64.dmg` | Built-in MCP sidecar & auto-updater |
+| **Windows (x64)** | `Text.to.Voice.Studio_*_x64-setup.exe` | Built-in MCP sidecar & auto-updater |
+| **Linux (x64)** | `Text.to.Voice.Studio_*_amd64.AppImage` | Built-in MCP sidecar & auto-updater |
+| **Android (ARM64)** | `text-to-voice-studio-*-android-arm64.apk` | Signed APK for direct install |
+
+#### Installation Troubleshooting (Unsigned Open-Source Builds)
+
+Because open-source releases are not yet notarized with paid Apple/Microsoft code-signing certificates, your OS may show a security prompt on first launch:
+
+- **macOS — `"Text to Voice Studio.app" is damaged and can't be opened` (Apple Silicon Gatekeeper quarantine)**  
+  Drag the app into **Applications** first, then open **Terminal** and run:
+  ```bash
+  xattr -cr "/Applications/Text to Voice Studio.app"
+  ```
+  If macOS instead says **"cannot be opened because the developer cannot be verified"**, go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.
+- **Windows — "Windows protected your PC" (SmartScreen)**  
+  Click **More info** → **Run anyway**. (Windows 10/11 includes WebView2 by default; on older systems, install the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/).)
+- **Linux — AppImage won't launch or missing `libfuse.so.2`**  
+  Make the file executable and run it:
+  ```bash
+  chmod +x Text.to.Voice.Studio_*_amd64.AppImage
+  ./Text.to.Voice.Studio_*_amd64.AppImage
+  ```
+  On Ubuntu 22.04 / 24.04, if you see `dlopen(): error loading libfuse.so.2`, install FUSE2 (`sudo apt install libfuse2`) or run with `--appimage-extract-and-run`.
+- **Android — Blocked by Play Protect or Unknown Sources**  
+  Allow **"Install unknown apps"** for your browser/file manager when prompted. If Google Play Protect warns about an unverified developer, tap **More details** → **Install anyway**.
 
 ### Option 2: Run from Source
 Requires **Node.js 22+**, **pnpm 10+**, and **Rust (stable)**.
@@ -107,7 +137,7 @@ cargo run -p tts-core --bin edge-tts-health-check
 Click **Export Web Bundle** in the desktop app to save a ready-to-upload folder (`article.mp3`, `article.cues.json`, `edge-tts-player.js`, `index.html`, `article.standalone.html`, `.srt`, `.vtt`). Upload the folder to your site, Cloudflare R2, or GitHub Pages, then add two lines to your page:
 
 ```html
-<script type="module" src="./audio/edge-tts-player.js"></script>
+<script src="./audio/edge-tts-player.js"></script>
 <edge-tts-player
   src="./audio/article.mp3"
   cues="./audio/article.cues.json"

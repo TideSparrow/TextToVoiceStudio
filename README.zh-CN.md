@@ -81,7 +81,38 @@
 ## 快速开始
 
 ### 方式一：直接下载安装包
-前往 [GitHub Releases](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest) 下载最新的 macOS（Apple Silicon / Intel）或 Windows 安装包。
+前往 [GitHub Releases](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest) 下载对应平台安装包：
+
+| 平台 | 文件名 | 说明 |
+| :--- | :--- | :--- |
+| **macOS（Apple Silicon M1–M4）** | `Text.to.Voice.Studio_*_aarch64.dmg` | 内置 MCP 服务与应用内自动更新 |
+| **macOS（Intel 芯片）** | `Text.to.Voice.Studio_*_x64.dmg` | 内置 MCP 服务与应用内自动更新 |
+| **Windows（64 位）** | `Text.to.Voice.Studio_*_x64-setup.exe` | 内置 MCP 服务与应用内自动更新 |
+| **Linux（64 位）** | `Text.to.Voice.Studio_*_amd64.AppImage` | 内置 MCP 服务与应用内自动更新 |
+| **Android（ARM64）** | `text-to-voice-studio-*-android-arm64.apk` | 已签名 APK，可直接安装 |
+
+#### 各平台安装常见问题（必看）
+
+由于开源项目暂未购买每年付费的 Apple / Microsoft 商业签名证书，首次打开时系统可能触发安全拦截，按以下方法处理即可：
+
+- **macOS 提示「“Text to Voice Studio.app”已损坏，无法打开，你应该将它移到废纸篓」**  
+  这是 macOS Gatekeeper 对未公证开源应用的隔离限制，**并不是文件真的损坏**。请先把应用拖进「应用程序（Applications）」文件夹，然后打开「终端（Terminal）」执行一行命令即可正常打开：
+  ```bash
+  xattr -cr "/Applications/Text to Voice Studio.app"
+  ```
+  如果提示的是**「无法打开，因为无法验证开发者」**，请打开 **系统设置 → 隐私与安全性**，向下滚动点击 **仍要打开** 即可。
+  > 提示：M1 / M2 / M3 / M4 芯片 Mac 请选 `aarch64.dmg`，老款 Intel 芯片 Mac 请选 `x64.dmg`。
+- **Windows 提示「Windows 已保护你的电脑」（SmartScreen 蓝屏弹窗）**  
+  点击弹窗里的 **更多信息** → **仍要运行** 即可正常安装。（Windows 10/11 已自带 WebView2；若极少数精简版系统提示缺少 WebView2，安装 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/) 即可。）
+- **Linux 双击 AppImage 没反应或报错 `libfuse.so.2`**  
+  先赋予可执行权限再运行：
+  ```bash
+  chmod +x Text.to.Voice.Studio_*_amd64.AppImage
+  ./Text.to.Voice.Studio_*_amd64.AppImage
+  ```
+  Ubuntu 22.04 / 24.04 若提示缺少 `libfuse.so.2`，执行 `sudo apt install libfuse2`，或改用 `./Text.to.Voice.Studio_*_amd64.AppImage --appimage-extract-and-run` 运行。
+- **Android 安装时提示「未知来源」或「Play 保护机制拦截」**  
+  在系统弹窗中允许当前浏览器/文件管理器**「安装未知应用」**；如弹出 Google Play 保护警告，点 **更多详情** → **仍要安装** 即可。
 
 ### 方式二：从源码运行
 需要 **Node.js 22+**、**pnpm 10+** 与 **Rust（stable）**。
@@ -107,7 +138,7 @@ cargo run -p tts-core --bin edge-tts-health-check
 在桌面端点击 **导出完整网页包**，会一次性输出 `article.mp3`、`article.cues.json`、`edge-tts-player.js`、`index.html`、`article.standalone.html`、`.srt` 与 `.vtt`。把文件夹上传到你的网站静态目录、Cloudflare R2 或 GitHub Pages，然后在页面里贴入两行代码即可：
 
 ```html
-<script type="module" src="./audio/edge-tts-player.js"></script>
+<script src="./audio/edge-tts-player.js"></script>
 <edge-tts-player
   src="./audio/article.mp3"
   cues="./audio/article.cues.json"
