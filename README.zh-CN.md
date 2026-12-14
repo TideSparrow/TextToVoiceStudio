@@ -1,30 +1,112 @@
-# Edge TTS Studio
+<div align="center">
 
-**免费、轻量的跨平台桌面语音工作台（Edge 神经语音 + 可选离线本地模型）——支持 Markdown 批量增量合成、逐句高亮跟读、SRT/VTT 字幕导出与一行代码网页嵌入，免 API Key 开箱即用。**
+<img src="apps/desktop/app-icon.png" alt="Text to Voice Studio" width="112" height="112" />
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-0F766E.svg)](LICENSE)
-[![Release platforms](https://img.shields.io/badge/Release-macOS%20%7C%20Windows%20%7C%20Linux-475569)](https://github.com/TideSparrow/edge-tts-studio/releases/latest)
-[![GitHub stars](https://img.shields.io/github/stars/TideSparrow/edge-tts-studio?style=flat)](https://github.com/TideSparrow/edge-tts-studio/stargazers)
-[![请我喝杯咖啡](https://img.shields.io/badge/请我喝杯咖啡-FFDD00?logo=buymeacoffee&logoColor=000000)](https://buymeacoffee.com/marklongpcm)
+# Text to Voice Studio（文字转语音工坊）
 
-[English](README.md) | 简体中文 | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md)
+**免费、轻量的跨平台文字转语音与同步朗读桌面软件（内置微软 Edge Neural TTS）。**  
+把 Markdown 和文稿转成 MP3 音频、SRT/VTT 字幕，以及逐句高亮、点哪句跳哪句的自托管网页播放器，免 API Key 开箱即用。
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-18181B.svg?style=flat-square)](LICENSE)
+[![Release](https://img.shields.io/badge/下载-macOS%20%7C%20Windows-2563EB.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
+[![Bundle Size](https://img.shields.io/badge/macOS%20DMG-5.3%20MB-18181B.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
+[![GitHub Stars](https://img.shields.io/github/stars/TideSparrow/TextToVoiceStudio?style=flat-square&color=18181B)](https://github.com/TideSparrow/TextToVoiceStudio/stargazers)
+[![请我喝杯咖啡](https://img.shields.io/badge/请我喝杯咖啡-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=000000)](https://buymeacoffee.com/marklongpcm)
+
+<br />
+
+[English](README.md) · **简体中文** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md)
+
+</div>
 
 ---
 
 ## 核心特性
 
-- **免费免 Key、~10MB 双击即用**：基于 Tauri 2.0 + 纯 Rust 实现，无需安装 Python 或 Node 环境，内置 300+ 微软 Edge 神经语音（如 `zh-CN-YunxiNeural` 云希、`zh-CN-XiaoxiaoNeural` 晓晓等）。
-- **逐句精准高亮 & 点击跳播**：合成时同步提取 `SentenceBoundary` 时间戳并对齐回原文（`cues.json`），预览和网页播放时读到哪句高亮哪句，点任意句子立刻跳播。
-- **Markdown 批量编排 + 增量合成**：按段落/章节拆块、支持多角色音色标注；通过内容 SHA-256 哈希，改文案后只重新合成改动过的段落。
-- **一键导出全套产物**：同时生成 `MP3` 音频、`SRT / VTT` 字幕、`cues.json` 时间轴，以及一行可嵌入任意博客/文档站的 `<edge-tts-player>` 播放器代码（支持一键上传 R2 / S3）。
-- **内置应用内自动升级**：接入 GitHub Releases 自动检查更新，一键重启升级，上游接口若发生变动可第一时间无感修复。
-- **可扩展多引擎架构**：默认免 Key 使用 Edge 神经语音，后续可选挂接离线本地引擎（`Kokoro` / `Sherpa-ONNX`）与自带 Key 云接口（OpenAI / MiniMax / Azure）。
+| 能力 | 具体体验 |
+| :--- | :--- |
+| **纯 Rust 引擎、免配置即用** | Tauri 2.0 原生桌面应用（macOS DMG 仅约 5.3 MB），内置纯 Rust Edge Neural TTS 客户端（Sec-MS-GEC v2）。无需 Python、Node 或 API Key，内置 310+ 神经语音。 |
+| **逐句高亮 & 点击跳播** | 合成时自动捕获精确的 `SentenceBoundary` 时间戳（`cues.json`），预览区和网页播放器里读到哪句亮哪句，点任意句子立刻跳播。 |
+| **拖拽导入 & 智能清洗 Markdown** | 直接把单个或多个 `.md` / `.txt` 文件拖进窗口即可新建文档。自动剥离徽章、图片、裸网址、分割线和代码块，只朗读干净正文，原文档原封不动保留。 |
+| **SHA-256 增量批量合成** | 用 `<!-- voice: zh-CN-YunxiNeural -->` 给不同段落指定不同音色。修改某一段后只重跑改动部分，未改动段落直接复用缓存（3 路并发 + 25 秒超时 + 自动重试）。 |
+| **零 CDN 完整网页包 & 离线单文件** | 导出包含 MP3、SRT、VTT、`cues.json`、内置 4 KB `edge-tts-player.js`、`index.html` 与断网双击即可播的 `*.standalone.html`，不依赖任何第三方 CDN。 |
+| **音色即时试听 & 历史记录** | 顶部下拉音色框和语音包页均支持逐个试听（二次点击命中缓存秒播），自动记住最近使用的音色与全部历史文档。 |
+| **4 套专业主题 & 6 国语言** | 内置 **极简炭黑**、**专业钴蓝**、**录音棚橙**、**纸感浅色** 4 套主题（带可视化缩略图预览），支持 6 语言界面实时切换。 |
+| **自动更新 & MCP 集成** | 内置 GitHub Releases 自动更新检查，设置弹窗（`⌘,`）支持默认导出目录配置与 MCP 服务对接。 |
+
+---
+
+## 对比同类工具
+
+| 对比项 | Text to Voice Studio | 普通 `edge-tts` GUI | 云端收费配音平台 |
+| :--- | :---: | :---: | :---: |
+| 费用与门槛 | 免费、免 API Key | 免费 | 按字数计费 |
+| 安装环境 | 单安装包（约 5.3 MB DMG） | 需装 Python / pip | 仅网页端 |
+| 逐句同步高亮 & 点击跳播 | 原生内置（`cues.json`） | 无 | 少见或额外收费 |
+| 改文案后增量重跑 | SHA-256 段落级缓存 | 整篇重跑 | 整篇重复扣费 |
+| 网页嵌入与离线播放 | 内置 4 KB 组件 + 离线 HTML | 仅导出 MP3 | 强绑定平台托管 |
+
+---
+
+## 快速开始
+
+### 方式一：直接下载安装包
+前往 [GitHub Releases](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest) 下载最新的 macOS（Apple Silicon / Intel）或 Windows 安装包。
+
+### 方式二：从源码运行
+需要 **Node.js 22+**、**pnpm 10+** 与 **Rust（stable）**。
+
+```bash
+git clone https://github.com/TideSparrow/TextToVoiceStudio.git
+cd TextToVoiceStudio
+pnpm install
+pnpm tauri:dev
+```
+
+运行 Rust 核心单元测试与 Edge TTS 实时连通性巡检：
+
+```bash
+cargo test -p tts-core
+cargo run -p tts-core --bin edge-tts-health-check
+```
+
+---
+
+## 零后端、零 CDN 嵌入任意网站
+
+在桌面端点击 **导出完整网页包**，会一次性输出 `article.mp3`、`article.cues.json`、`edge-tts-player.js`、`index.html`、`article.standalone.html`、`.srt` 与 `.vtt`。把文件夹上传到你的网站静态目录、Cloudflare R2 或 GitHub Pages，然后在页面里贴入两行代码即可：
+
+```html
+<script type="module" src="./audio/edge-tts-player.js"></script>
+<edge-tts-player
+  src="./audio/article.mp3"
+  cues="./audio/article.cues.json"
+  title="我的有声文章"
+  theme="dark"
+></edge-tts-player>
+```
+
+如果只是想把有声文稿直接发给别人听，直接双击导出的 `*.standalone.html` 就能在任意浏览器里离线播放和点击跳播。
+
+---
+
+## 额度与频率说明
+
+- **无固定字符配额**：调用微软 Edge 公开朗读神经语音，免 API Key、免登录。
+- **内置限流保护**：多段落最多 3 路并发、单段 25 秒超时并自动重试 1 次；建议每段控制在 1500 字以内并用空行分段。
+- **上游变更保障**：GitHub Actions 每日自动巡检 Edge TTS 接口可用性，协议更新后可通过应用内「设置 → 关于」一键升级。
+
+---
+
+## 参与贡献与开源协议
+
+欢迎提交 Issue 与 Pull Request。如果遇到微软上游接口变动或想扩展离线/云端语音引擎，欢迎附带复现步骤提 Issue。本项目基于 [MIT License](LICENSE) 开源。
 
 ## 支持项目
 
-如果 Edge TTS Studio 对你有帮助，欢迎 [请我喝杯咖啡](https://buymeacoffee.com/marklongpcm)，支持项目持续维护与功能迭代。
+如果 Text to Voice Studio 对你有帮助，欢迎 [请我喝杯咖啡](https://buymeacoffee.com/marklongpcm)，支持项目持续维护与功能迭代。
 
 ## TideSparrow 的其他项目
 
-- [Browser Game Hub](https://browsergamehub.net/?utm_source=edge_tts_studio&utm_medium=referral&utm_campaign=github_readme&utm_content=zh) — 免费浏览器游戏合集，打开网页就能玩。
-- [Shadowing English](https://github.com/TideSparrow/shadowing-english) — 跨平台英语影子跟读与字幕精听练习软件。
+- [Browser Game Hub](https://browsergamehub.net/?utm_source=edge_tts_studio&utm_medium=referral&utm_campaign=github_readme&utm_content=zh)：免费浏览器游戏合集，打开网页就能玩。
+- [Shadowing English](https://github.com/TideSparrow/shadowing-english)：跨平台英语影子跟读与字幕精听练习软件。

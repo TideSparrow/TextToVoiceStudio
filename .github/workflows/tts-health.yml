@@ -1,0 +1,26 @@
+name: Edge TTS Health Check
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  health-check:
+    name: Verify Edge Neural TTS Endpoint & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run tts-core unit tests
+        run: cargo test -p tts-core
+
+      - name: Run live Edge Neural TTS health check
+        run: cargo run -p tts-core --bin edge-tts-health-check

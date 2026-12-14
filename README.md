@@ -1,55 +1,157 @@
-# Edge TTS Studio
+<div align="center">
 
-**Free, lightweight desktop app & web player for Edge Neural TTS and offline voices — batch Markdown to MP3, SRT/VTT subtitles, and real-time sentence-level highlight sync. No API key required.**
+<img src="apps/desktop/app-icon.png" alt="Text to Voice Studio" width="112" height="112" />
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-0F766E.svg)](LICENSE)
-[![Release platforms](https://img.shields.io/badge/Release-macOS%20%7C%20Windows%20%7C%20Linux-475569)](https://github.com/TideSparrow/edge-tts-studio/releases/latest)
-[![GitHub stars](https://img.shields.io/github/stars/TideSparrow/edge-tts-studio?style=flat)](https://github.com/TideSparrow/edge-tts-studio/stargazers)
-[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?logo=buymeacoffee&logoColor=000000)](https://buymeacoffee.com/marklongpcm)
+# Text to Voice Studio
 
-English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md)
+**Free text-to-voice desktop app and synced audio reader powered by Microsoft Edge Neural TTS.**  
+Turn Markdown and scripts into MP3 audio, SRT/VTT subtitles, and click-to-jump web players with no API key.
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-18181B.svg?style=flat-square)](LICENSE)
+[![Release](https://img.shields.io/badge/Download-macOS%20%7C%20Windows-2563EB.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
+[![Bundle Size](https://img.shields.io/badge/macOS%20DMG-5.3%20MB-18181B.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
+[![GitHub Stars](https://img.shields.io/github/stars/TideSparrow/TextToVoiceStudio?style=flat-square&color=18181B)](https://github.com/TideSparrow/TextToVoiceStudio/stargazers)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=000000)](https://buymeacoffee.com/marklongpcm)
+
+<br />
+
+**English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md)
+
+</div>
 
 ---
 
-## Why Edge TTS Studio?
+## Highlights
 
-Most `edge-tts` GUIs only paste text and save a single MP3. **Edge TTS Studio** turns `edge-tts` (and optional offline local neural voices) into a complete audio-content studio:
+| Capability | What it does |
+| :--- | :--- |
+| **Pure Rust Engine (Zero Setup)** | Native Tauri 2.0 app (~5.3 MB DMG) with a built-in Rust Edge Neural TTS client (Sec-MS-GEC v2). 310+ voices, no Python, no Node, no API key. |
+| **Sentence-Level Highlight Sync** | Captures exact `SentenceBoundary` timestamps (`cues.json`) during synthesis. Click any sentence in the preview or web player to jump playback immediately. |
+| **Smart Markdown & Drag-and-Drop** | Drop one or multiple `.md` / `.txt` files into the window. Strips badges, images, bare URLs, code fences, and dividers automatically so only clean prose is spoken. |
+| **SHA-256 Incremental Batch** | Assign per-paragraph voices with `<!-- voice: zh-CN-YunxiNeural -->`. Unchanged paragraphs reuse cached audio; edited blocks synthesize 3 at a time with 25s timeout and retry. |
+| **Zero-CDN Web Bundle & Offline HTML** | Export MP3, SRT, VTT, `cues.json`, the bundled 4 KB `<edge-tts-player>` script, `index.html`, and a self-contained single-file `*.standalone.html` that plays offline. |
+| **Inline Voice Audition & History** | Audition any of the 310+ voices directly inside the header dropdown or Voice Packs gallery (cached for instant replay), with recent voice history and saved documents. |
+| **4 Studio Themes & 6 Languages** | Switch between **Obsidian**, **Pro Blue**, **Studio Amber**, and **Paper Light** with live visual previews, plus full UI localization (`en`, `zh-CN`, `ja`, `ko`, `es`, `fr`). |
+| **Auto-Updater & MCP Ready** | Built-in GitHub Releases updater (`latest.json`) and Settings (`⌘,`) panel for default export folder and MCP server integration. |
 
-- **100% Free & Zero Setup**: Native ~10MB Tauri desktop app (no Python/Node required). Built-in Microsoft Edge Neural TTS (`zh-CN-YunxiNeural`, `en-US-AndrewMultilingualNeural`, 300+ voices) with zero API keys.
-- **Exact Sentence-Level Highlight Sync**: Automatically captures `SentenceBoundary` timestamps, aligns them back to your source text (`cues.json`), and lets readers click any sentence to jump playback.
-- **Markdown Batch & Incremental Synthesis**: Import Markdown docs or scripts, assign different voices per block, and re-synthesize only changed paragraphs via SHA-256 content hashing.
-- **One-Click Multi-Format Export**: Export `MP3` + `SRT` / `VTT` subtitles + `cues.json` + 1-line `<edge-tts-player>` web embed code (optional Cloudflare R2 / S3 upload).
-- **Built-in Auto-Updater**: Seamless one-click in-app updates via GitHub Releases — if upstream TTS endpoints ever change, updates roll out automatically.
-- **Extensible Engine Layer**: Defaults to Edge Neural TTS, with pluggable support for offline local TTS (`Kokoro` / `Sherpa-ONNX`) and BYOK cloud APIs (`OpenAI`, `MiniMax`, `Azure`).
+---
 
-## Planned Architecture
+## How It Compares
+
+| Feature | Text to Voice Studio | Typical `edge-tts` GUIs | Cloud TTS SaaS |
+| :--- | :---: | :---: | :---: |
+| Cost & API Key | Free, zero API key | Free | Paid per character |
+| Runtime Dependencies | Single native binary (~5.3 MB DMG) | Python + pip required | Browser only |
+| Exact Sentence Highlight & Click-to-Jump | Built in (`cues.json`) | No | Rare / paid add-on |
+| Incremental Markdown Re-Synthesis | SHA-256 per block | Re-runs full file | Re-bills full file |
+| Self-Hosted Web Player & Offline HTML | Included (4 KB, zero CDN) | MP3 only | Hosted embed lock-in |
+
+---
+
+## Quick Start
+
+### Option 1: Download Desktop App
+Grab the latest macOS (Apple Silicon / Intel) or Windows installer from [GitHub Releases](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest).
+
+### Option 2: Run from Source
+Requires **Node.js 22+**, **pnpm 10+**, and **Rust (stable)**.
+
+```bash
+git clone https://github.com/TideSparrow/TextToVoiceStudio.git
+cd TextToVoiceStudio
+pnpm install
+pnpm tauri:dev
+```
+
+Run Rust unit tests and the live Edge TTS endpoint check:
+
+```bash
+cargo test -p tts-core
+cargo run -p tts-core --bin edge-tts-health-check
+```
+
+---
+
+## Embed on Any Website (Zero Backend, Zero CDN)
+
+Click **Export Web Bundle** in the desktop app to save a ready-to-upload folder (`article.mp3`, `article.cues.json`, `edge-tts-player.js`, `index.html`, `article.standalone.html`, `.srt`, `.vtt`). Upload the folder to your site, Cloudflare R2, or GitHub Pages, then add two lines to your page:
+
+```html
+<script type="module" src="./audio/edge-tts-player.js"></script>
+<edge-tts-player
+  src="./audio/article.mp3"
+  cues="./audio/article.cues.json"
+  title="My Article"
+  theme="dark"
+></edge-tts-player>
+```
+
+Want to share an audio article with zero hosting? Open the exported `*.standalone.html` directly in any browser: audio, sentence cues, and the player are all inlined into one offline file.
+
+---
+
+## Multi-Voice Markdown Syntax
+
+Place a voice directive on the line above any paragraph to switch speakers mid-document:
+
+```markdown
+# Weekly Tech Briefing
+
+Welcome to this week's release notes.
+
+<!-- voice: zh-CN-YunxiNeural -->
+这一段会自动切换到中文云希音色，其他段落继续使用默认音色。
+```
+
+---
+
+## Architecture
 
 ```text
-edge-tts-studio/
+TextToVoiceStudio/
 ├── apps/
-│   ├── desktop/          # Tauri 2.0 desktop app (React + Rust + Auto-Updater)
-│   └── web-demo/         # Interactive Live Demo & embed docs (Cloudflare Pages)
+│   ├── desktop/          # Tauri 2.0 desktop app (React + Vite + Tailwind + Auto-Updater)
+│   └── web-demo/         # Interactive live demo & embed playground (Cloudflare Pages)
 ├── packages/
-│   ├── player/           # Zero-dependency <edge-tts-player> Web Component
-│   └── cli/              # CLI for CI/CD static site audio generation
+│   └── player/           # Zero-dependency <edge-tts-player> Web Component (4 KB gzip)
 └── crates/
-    └── tts-core/         # Pure Rust Edge TTS WebSocket client, cue aligner & SRT/VTT exporter
+    └── tts-core/         # Pure Rust Edge Neural TTS (Sec-MS-GEC v2), Markdown parser, cue aligner & SRT/VTT exporter
 ```
+
+---
+
+## Quotas & Rate Limits
+
+- **No fixed character quota**: Uses Microsoft Edge's public Read Aloud neural voices with no API key.
+- **Built-in rate-limit protection**: Synthesizes up to 3 blocks concurrently with a 25s per-block timeout and 1 automatic retry. Keep individual paragraphs under ~1,500 characters for fast, reliable runs.
+- **Protocol updates**: A daily GitHub Actions health check verifies the live Edge TTS endpoint, and fixes ship via the built-in in-app updater.
+
+---
 
 ## Roadmap
 
-- [x] Product & SEO keyword planning + UI mockups
-- [ ] `crates/tts-core`: Pure Rust Edge Neural TTS + `SentenceBoundary` aligner + SRT/VTT/JSON export
-- [ ] `apps/desktop`: Tauri 2.0 UI (Markdown editor, live sentence highlight preview, waveform bar, built-in updater, Buy Me a Coffee)
-- [ ] `packages/player`: 1-line embeddable web audio reader component
-- [ ] `apps/web-demo`: Live Demo site + GitHub Actions auto-release (`macOS` / `Windows` / `Linux`)
-- [ ] Offline local TTS engine (`Kokoro` / `Sherpa-ONNX`) & BYOK providers
+- [x] `crates/tts-core`: Pure Rust Edge Neural TTS (Sec-MS-GEC v2) + `SentenceBoundary` aligner + SRT/VTT/JSON export
+- [x] `apps/desktop`: Tauri 2.0 app (Markdown editor, drag-and-drop import, voice audition, live sentence highlight, 4 studio themes, help & limits guide, built-in updater)
+- [x] `packages/player`: Zero-dependency `<edge-tts-player>` web component & standalone offline HTML export
+- [x] `apps/web-demo`: Live Demo site + GitHub Actions auto-release (`macOS` / `Windows`)
+- [ ] Offline local TTS engine (`Kokoro` / `Sherpa-ONNX`) & BYOK providers (`OpenAI`, `MiniMax`, `Azure`)
+- [ ] Direct Cloudflare R2 / S3 upload & CLI (`packages/cli`)
+
+---
+
+## Contributing
+
+Issues and pull requests are welcome. If you hit an upstream Edge TTS protocol change or want to add a new offline/BYOK voice engine, open an issue with reproduction details.
+
+## License
+
+Released under the [MIT License](LICENSE).
 
 ## Support
 
-If Edge TTS Studio saves you time, consider [buying me a coffee](https://buymeacoffee.com/marklongpcm) to support ongoing maintenance and new features.
+If Text to Voice Studio saves you time, consider [buying me a coffee](https://buymeacoffee.com/marklongpcm) to support ongoing maintenance and new features.
 
 ## More Projects by TideSparrow
 
-- [Browser Game Hub](https://browsergamehub.net/?utm_source=edge_tts_studio&utm_medium=referral&utm_campaign=github_readme&utm_content=en) — Play free browser games instantly with no downloads.
-- [Shadowing English](https://github.com/TideSparrow/shadowing-english) — Cross-platform English shadowing & subtitle practice app.
+- [Browser Game Hub](https://browsergamehub.net/?utm_source=edge_tts_studio&utm_medium=referral&utm_campaign=github_readme&utm_content=en): Play free browser games instantly with no downloads.
+- [Shadowing English](https://github.com/TideSparrow/shadowing-english): Cross-platform English shadowing and subtitle practice app.

@@ -1,0 +1,797 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+#[cfg(desktop)]
+use std::process::Stdio;
+use std::sync::Arc;
+#[cfg(desktop)]
+use std::time::{Duration, Instant};
+
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
+use serde::{Deserialize, Serialize};
+use tauri::State;
+use tauri_plugin_opener::OpenerExt;
+#[cfg(desktop)]
+use tokio::io::AsyncWriteExt;
+#[cfg(desktop)]
+use tokio::process::Command;
+use tokio::sync::Mutex;
+use tts_core::{
+    edge::{EdgeTtsClient, SynthesizeRequest, VoiceInfo},
+    parser::{parse_markdown_blocks, DocumentBlock, ParseOptions},
+    synthesize_markdown_document, CachedBlockAudio, DocumentSynthesisSummary,
+};
+
+struct AppState {
+    client: EdgeTtsClient,
+    cache: Arc<Mutex<HashMap<String, CachedBlockAudio>>>,
+    preview_cache: Arc<Mutex<HashMap<String, String>>>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SynthesizeDocumentResponse {
+    audio_base64: String,
+    summary: DocumentSynthesisSummary,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SynthesizeDocumentInput {
+    title: String,
+    markdown: String,
+    default_voice: String,
+    default_rate: String,
+    default_pitch: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ExportBundleInput {
+    directory: String,
+    base_name: String,
+    audio_base64: String,
+    srt: String,
+    vtt: String,
+    cues_json: String,
+    player_js: String,
+    index_html: String,
+    standalone_html: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DroppedTextFile {
+    title: String,
+    content: String,
+    path: String,
+}
+
+#[tauri::command]
+async fn read_dropped_text_files(paths: Vec<String>) -> Result<Vec<DroppedTextFile>, String> {
+    const MAX_BYTES: u64 = 5 * 1024 * 1024;
+    let mut results = Vec::new();
+
+    for raw_path in paths {
+        let path = PathBuf::from(&raw_path);
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|s| s.to_ascii_lowercase())
+            .unwrap_or_default();
+
+        if !matches!(
+            ext.as_str(),
+            "md" | "markdown" | "txt" | "mdx" | "rst" | "srt" | "vtt" | ""
+        ) {
+            continue;
+        }
+
+        let meta = match tokio::fs::metadata(&path).await {
+            Ok(m) if m.is_file() && m.len() <= MAX_BYTES => m,
+            _ => continue,
+        };
+        let _ = meta;
+
+        let content = tokio::fs::read_to_string(&path)
+            .await
+            .map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
+
+        let title = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "Imported Script".to_string());
+
+        results.push(DroppedTextFile {
+            title,
+            content,
+            path: raw_path,
+        });
+    }
+
+    Ok(results)
+}
+
+#[tauri::command]
+fn get_app_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
+#[tauri::command]
+async fn list_voices(state: State<'_, AppState>) -> Result<Vec<VoiceInfo>, String> {
+    state
+        .client
+        .list_voices()
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn preview_voice(
+    state: State<'_, AppState>,
+    voice: String,
+    sample_text: String,
+) -> Result<String, String> {
+    let cache_key = format!("{voice}|{sample_text}");
+    {
+        let guard = state.preview_cache.lock().await;
+        if let Some(cached) = guard.get(&cache_key) {
+            return Ok(cached.clone());
+        }
+    }
+
+    let req = SynthesizeRequest {
+        text: sample_text,
+        voice,
+        rate: "+0%".to_string(),
+        pitch: "+0Hz".to_string(),
+        volume: "+0%".to_string(),
+    };
+    let output = state
+        .client
+        .synthesize(&req)
+        .await
+        .map_err(|e| e.to_string())?;
+    let b64 = BASE64.encode(&output.audio_mp3);
+
+    {
+        let mut guard = state.preview_cache.lock().await;
+        guard.insert(cache_key, b64.clone());
+    }
+
+    Ok(b64)
+}
+
+#[tauri::command]
+fn parse_document(
+    markdown: String,
+    default_voice: String,
+    default_rate: String,
+    default_pitch: String,
+) -> Vec<DocumentBlock> {
+    parse_markdown_blocks(
+        &markdown,
+        &ParseOptions {
+            default_voice,
+            default_rate,
+            default_pitch,
+        },
+    )
+}
+
+#[tauri::command]
+async fn synthesize_document(
+    state: State<'_, AppState>,
+    input: SynthesizeDocumentInput,
+) -> Result<SynthesizeDocumentResponse, String> {
+    let options = ParseOptions {
+        default_voice: input.default_voice,
+        default_rate: input.default_rate,
+        default_pitch: input.default_pitch,
+    };
+
+    let mut cache_guard = state.cache.lock().await;
+    let result = synthesize_markdown_document(
+        &state.client,
+        &input.title,
+        &input.markdown,
+        &options,
+        &mut cache_guard,
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+
+    Ok(SynthesizeDocumentResponse {
+        audio_base64: BASE64.encode(&result.audio_mp3),
+        summary: result.summary,
+    })
+}
+
+#[tauri::command]
+async fn export_bundle(input: ExportBundleInput) -> Result<Vec<String>, String> {
+    let dir = PathBuf::from(&input.directory);
+    tokio::fs::create_dir_all(&dir)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let mp3_bytes = BASE64
+        .decode(&input.audio_base64)
+        .map_err(|e| e.to_string())?;
+
+    let mp3_path = dir.join(format!("{}.mp3", input.base_name));
+    let srt_path = dir.join(format!("{}.srt", input.base_name));
+    let vtt_path = dir.join(format!("{}.vtt", input.base_name));
+    let cues_path = dir.join(format!("{}.cues.json", input.base_name));
+    let player_js_path = dir.join("edge-tts-player.js");
+    let index_html_path = dir.join("index.html");
+    let standalone_html_path = dir.join(format!("{}.standalone.html", input.base_name));
+
+    tokio::fs::write(&mp3_path, mp3_bytes)
+        .await
+        .map_err(|e| e.to_string())?;
+    tokio::fs::write(&srt_path, input.srt)
+        .await
+        .map_err(|e| e.to_string())?;
+    tokio::fs::write(&vtt_path, input.vtt)
+        .await
+        .map_err(|e| e.to_string())?;
+    tokio::fs::write(&cues_path, input.cues_json)
+        .await
+        .map_err(|e| e.to_string())?;
+    tokio::fs::write(&player_js_path, input.player_js)
+        .await
+        .map_err(|e| e.to_string())?;
+    tokio::fs::write(&index_html_path, input.index_html)
+        .await
+        .map_err(|e| e.to_string())?;
+    tokio::fs::write(&standalone_html_path, input.standalone_html)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    Ok(vec![
+        mp3_path.display().to_string(),
+        cues_path.display().to_string(),
+        player_js_path.display().to_string(),
+        index_html_path.display().to_string(),
+        standalone_html_path.display().to_string(),
+        srt_path.display().to_string(),
+        vtt_path.display().to_string(),
+    ])
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct McpToolSummary {
+    name: &'static str,
+    description: &'static str,
+}
+
+#[derive(Debug, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct McpClientStatus {
+    id: &'static str,
+    name: &'static str,
+    config_path: String,
+    detected: bool,
+    configured: bool,
+    configured_command: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct McpServerInfo {
+    binary_path: String,
+    binary_exists: bool,
+    version: String,
+    tools: Vec<McpToolSummary>,
+    clients: Vec<McpClientStatus>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct McpTestResult {
+    ok: bool,
+    protocol_version: Option<String>,
+    server_name: Option<String>,
+    server_version: Option<String>,
+    tool_count: usize,
+    latency_ms: u64,
+    error: Option<String>,
+}
+
+fn mcp_binary_name() -> &'static str {
+    if cfg!(windows) {
+        "edge-tts-mcp.exe"
+    } else {
+        "edge-tts-mcp"
+    }
+}
+
+fn locate_mcp_binary() -> (PathBuf, bool) {
+    let bin_name = mcp_binary_name();
+    let mut candidates: Vec<PathBuf> = Vec::new();
+
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            // If running from target/debug during development, also check target/release first
+            if let Some(target_dir) = dir.parent() {
+                let release_bin = target_dir.join("release").join(bin_name);
+                candidates.push(release_bin);
+            }
+            candidates.push(dir.join(bin_name));
+            if let Some(target_dir) = dir.parent() {
+                let debug_bin = target_dir.join("debug").join(bin_name);
+                candidates.push(debug_bin);
+            }
+        }
+    }
+
+    // Check workspace root target/release & target/debug in dev
+    if let Ok(cwd) = std::env::current_dir() {
+        candidates.push(cwd.join("target").join("release").join(bin_name));
+        candidates.push(cwd.join("target").join("debug").join(bin_name));
+        if let Some(parent) = cwd.parent().and_then(|p| p.parent()) {
+            candidates.push(parent.join("target").join("release").join(bin_name));
+            candidates.push(parent.join("target").join("debug").join(bin_name));
+        }
+    }
+
+    // Check PATH
+    if let Some(path_var) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            candidates.push(dir.join(bin_name));
+        }
+    }
+
+    for candidate in &candidates {
+        if candidate.is_file() {
+            return (candidate.clone(), true);
+        }
+    }
+
+    let fallback = candidates
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| PathBuf::from(bin_name));
+    (fallback, false)
+}
+
+const MCP_SERVER_KEY: &str = "edge-tts-studio";
+
+struct ClientTarget {
+    id: &'static str,
+    name: &'static str,
+    config_path: PathBuf,
+    detect_dir: PathBuf,
+}
+
+fn user_home_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("USERPROFILE").map(PathBuf::from))
+}
+
+fn known_mcp_clients() -> Vec<ClientTarget> {
+    let Some(home) = user_home_dir() else {
+        return Vec::new();
+    };
+
+    // Antigravity: prefer ~/.gemini/config/mcp_config.json if ~/.gemini/config exists
+    let gemini_config_dir = home.join(".gemini").join("config");
+    let agy_path = if gemini_config_dir.exists() {
+        gemini_config_dir.join("mcp_config.json")
+    } else {
+        home.join(".gemini").join("antigravity").join("mcp_config.json")
+    };
+    let agy_detect = home.join(".gemini");
+
+    let cursor_dir = home.join(".cursor");
+    let cursor_path = cursor_dir.join("mcp.json");
+
+    let claude_desktop_dir = if cfg!(target_os = "macos") {
+        home.join("Library").join("Application Support").join("Claude")
+    } else if cfg!(windows) {
+        std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join("AppData").join("Roaming"))
+            .join("Claude")
+    } else {
+        home.join(".config").join("Claude")
+    };
+    let claude_desktop_path = claude_desktop_dir.join("claude_desktop_config.json");
+
+    let claude_code_path = home.join(".claude.json");
+    let claude_code_detect = home.join(".claude");
+
+    vec![
+        ClientTarget {
+            id: "antigravity",
+            name: "Antigravity",
+            config_path: agy_path,
+            detect_dir: agy_detect,
+        },
+        ClientTarget {
+            id: "cursor",
+            name: "Cursor",
+            config_path: cursor_path,
+            detect_dir: cursor_dir,
+        },
+        ClientTarget {
+            id: "claude-desktop",
+            name: "Claude Desktop",
+            config_path: claude_desktop_path,
+            detect_dir: claude_desktop_dir,
+        },
+        ClientTarget {
+            id: "claude-code",
+            name: "Claude Code",
+            config_path: claude_code_path,
+            detect_dir: claude_code_detect,
+        },
+    ]
+}
+
+fn inspect_client_status(target: &ClientTarget) -> McpClientStatus {
+    let detected = target.config_path.is_file() || target.detect_dir.is_dir();
+    let mut configured = false;
+    let mut configured_command = None;
+
+    if let Ok(raw) = std::fs::read_to_string(&target.config_path) {
+        if let Ok(json) = serde_json::from_str::<serde_json::Value>(&raw) {
+            if let Some(entry) = json.pointer(&format!("/mcpServers/{MCP_SERVER_KEY}")) {
+                configured = true;
+                configured_command = entry
+                    .get("command")
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
+            }
+        }
+    }
+
+    McpClientStatus {
+        id: target.id,
+        name: target.name,
+        config_path: target.config_path.display().to_string(),
+        detected,
+        configured,
+        configured_command,
+    }
+}
+
+#[tauri::command]
+fn get_mcp_server_info() -> McpServerInfo {
+    let (binary_path, binary_exists) = locate_mcp_binary();
+    let clients = known_mcp_clients()
+        .iter()
+        .map(inspect_client_status)
+        .collect();
+
+    McpServerInfo {
+        binary_path: binary_path.display().to_string(),
+        binary_exists,
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        tools: vec![
+            McpToolSummary {
+                name: "list_voices",
+                description: "List and filter 300+ free Microsoft Edge Neural voices by locale, gender, or keyword.",
+            },
+            McpToolSummary {
+                name: "synthesize_speech",
+                description: "Synthesize plain text into an MP3 file with optional SRT, VTT, and cues.json subtitles.",
+            },
+            McpToolSummary {
+                name: "synthesize_markdown",
+                description: "Batch-synthesize Markdown or multi-speaker scripts with SHA-256 incremental caching.",
+            },
+            McpToolSummary {
+                name: "parse_markdown_script",
+                description: "Dry-run Markdown parser showing resolved speech blocks, voices, and hashes.",
+            },
+        ],
+        clients,
+    }
+}
+
+#[tauri::command]
+async fn install_mcp_client(
+    client_id: String,
+    binary_path: Option<String>,
+) -> Result<McpClientStatus, String> {
+    let target = known_mcp_clients()
+        .into_iter()
+        .find(|c| c.id == client_id)
+        .ok_or_else(|| format!("Unknown MCP client: {client_id}"))?;
+
+    let command_path = match binary_path.filter(|s| !s.trim().is_empty()) {
+        Some(p) => p,
+        None => locate_mcp_binary().0.display().to_string(),
+    };
+
+    if let Some(parent) = target.config_path.parent() {
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|e| format!("Failed to create {}: {e}", parent.display()))?;
+    }
+
+    let mut root: serde_json::Value = if target.config_path.is_file() {
+        let raw = tokio::fs::read_to_string(&target.config_path)
+            .await
+            .map_err(|e| format!("Failed to read {}: {e}", target.config_path.display()))?;
+        if raw.trim().is_empty() {
+            serde_json::json!({})
+        } else {
+            serde_json::from_str(&raw).map_err(|e| {
+                format!(
+                    "Existing config {} is not valid JSON: {e}",
+                    target.config_path.display()
+                )
+            })?
+        }
+    } else {
+        serde_json::json!({})
+    };
+
+    let obj = root
+        .as_object_mut()
+        .ok_or_else(|| "MCP config root must be a JSON object".to_string())?;
+
+    if !obj.contains_key("mcpServers") || !obj["mcpServers"].is_object() {
+        obj.insert("mcpServers".to_string(), serde_json::json!({}));
+    }
+
+    if let Some(servers) = obj.get_mut("mcpServers").and_then(|v| v.as_object_mut()) {
+        servers.insert(
+            MCP_SERVER_KEY.to_string(),
+            serde_json::json!({
+                "command": command_path,
+                "args": []
+            }),
+        );
+    }
+
+    let formatted = serde_json::to_string_pretty(&root)
+        .map_err(|e| format!("Failed to serialize JSON: {e}"))?;
+    tokio::fs::write(&target.config_path, format!("{formatted}\n"))
+        .await
+        .map_err(|e| format!("Failed to write {}: {e}", target.config_path.display()))?;
+
+    Ok(inspect_client_status(&target))
+}
+
+#[tauri::command]
+async fn uninstall_mcp_client(client_id: String) -> Result<McpClientStatus, String> {
+    let target = known_mcp_clients()
+        .into_iter()
+        .find(|c| c.id == client_id)
+        .ok_or_else(|| format!("Unknown MCP client: {client_id}"))?;
+
+    if target.config_path.is_file() {
+        let raw = tokio::fs::read_to_string(&target.config_path)
+            .await
+            .map_err(|e| format!("Failed to read {}: {e}", target.config_path.display()))?;
+        if !raw.trim().is_empty() {
+            let mut root: serde_json::Value = serde_json::from_str(&raw).map_err(|e| {
+                format!(
+                    "Existing config {} is not valid JSON: {e}",
+                    target.config_path.display()
+                )
+            })?;
+            if let Some(servers) = root
+                .get_mut("mcpServers")
+                .and_then(|v| v.as_object_mut())
+            {
+                servers.remove(MCP_SERVER_KEY);
+                let formatted = serde_json::to_string_pretty(&root)
+                    .map_err(|e| format!("Failed to serialize JSON: {e}"))?;
+                tokio::fs::write(&target.config_path, format!("{formatted}\n"))
+                    .await
+                    .map_err(|e| format!("Failed to write {}: {e}", target.config_path.display()))?;
+            }
+        }
+    }
+
+    Ok(inspect_client_status(&target))
+}
+
+#[tauri::command]
+async fn test_mcp_server(binary_path: Option<String>) -> McpTestResult {
+    #[cfg(not(desktop))]
+    {
+        let _ = binary_path;
+        return McpTestResult {
+            ok: false,
+            protocol_version: None,
+            server_name: None,
+            server_version: None,
+            tool_count: 0,
+            latency_ms: 0,
+            error: Some("MCP server is only available on desktop platforms.".to_string()),
+        };
+    }
+
+    #[cfg(desktop)]
+    {
+    let start = Instant::now();
+    let path = match binary_path.filter(|s| !s.trim().is_empty()) {
+        Some(p) => PathBuf::from(p),
+        None => locate_mcp_binary().0,
+    };
+
+    if !path.is_file() {
+        return McpTestResult {
+            ok: false,
+            protocol_version: None,
+            server_name: None,
+            server_version: None,
+            tool_count: 0,
+            latency_ms: start.elapsed().as_millis() as u64,
+            error: Some(format!("Binary not found at {}", path.display())),
+        };
+    }
+
+    let mut child = match Command::new(&path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            return McpTestResult {
+                ok: false,
+                protocol_version: None,
+                server_name: None,
+                server_version: None,
+                tool_count: 0,
+                latency_ms: start.elapsed().as_millis() as u64,
+                error: Some(format!("Failed to launch {}: {e}", path.display())),
+            };
+        }
+    };
+
+    let handshake = concat!(
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"edge-tts-studio-desktop","version":"0.1.0"}}}"#,
+        "\n",
+        r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+        "\n",
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
+        "\n"
+    );
+
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(handshake.as_bytes()).await;
+        let _ = stdin.shutdown().await;
+    }
+
+    let output = match tokio::time::timeout(Duration::from_secs(5), child.wait_with_output()).await {
+        Ok(Ok(out)) => out,
+        Ok(Err(e)) => {
+            return McpTestResult {
+                ok: false,
+                protocol_version: None,
+                server_name: None,
+                server_version: None,
+                tool_count: 0,
+                latency_ms: start.elapsed().as_millis() as u64,
+                error: Some(format!("Process error: {e}")),
+            };
+        }
+        Err(_) => {
+            return McpTestResult {
+                ok: false,
+                protocol_version: None,
+                server_name: None,
+                server_version: None,
+                tool_count: 0,
+                latency_ms: start.elapsed().as_millis() as u64,
+                error: Some("MCP handshake timed out after 5s".to_string()),
+            };
+        }
+    };
+
+    let stdout_str = String::from_utf8_lossy(&output.stdout);
+    let mut protocol_version = None;
+    let mut server_name = None;
+    let mut server_version = None;
+    let mut tool_count = 0usize;
+
+    for line in stdout_str.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed) {
+            if val.get("id").and_then(|v| v.as_i64()) == Some(1) {
+                protocol_version = val
+                    .pointer("/result/protocolVersion")
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
+                server_name = val
+                    .pointer("/result/serverInfo/name")
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
+                server_version = val
+                    .pointer("/result/serverInfo/version")
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
+            } else if val.get("id").and_then(|v| v.as_i64()) == Some(2) {
+                tool_count = val
+                    .pointer("/result/tools")
+                    .and_then(|v| v.as_array())
+                    .map(|a| a.len())
+                    .unwrap_or(0);
+            }
+        }
+    }
+
+    let ok = protocol_version.is_some() && tool_count > 0;
+    let error = if ok {
+        None
+    } else {
+        let stderr_str = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        Some(if stderr_str.is_empty() {
+            "Unexpected MCP response from binary".to_string()
+        } else {
+            stderr_str
+        })
+    };
+
+    McpTestResult {
+        ok,
+        protocol_version,
+        server_name,
+        server_version,
+        tool_count,
+        latency_ms: start.elapsed().as_millis() as u64,
+        error,
+    }
+    }
+}
+
+#[tauri::command]
+fn open_local_folder(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("Path is empty".to_string());
+    }
+    app.opener()
+        .open_path(trimmed, None::<&str>)
+        .map_err(|e| format!("Failed to open {trimmed}: {e}"))
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let state = AppState {
+        client: EdgeTtsClient::new(),
+        cache: Arc::new(Mutex::new(HashMap::new())),
+        preview_cache: Arc::new(Mutex::new(HashMap::new())),
+    };
+
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init());
+
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+
+    builder
+        .manage(state)
+        .invoke_handler(tauri::generate_handler![
+            get_app_version,
+            list_voices,
+            preview_voice,
+            read_dropped_text_files,
+            parse_document,
+            synthesize_document,
+            export_bundle,
+            get_mcp_server_info,
+            test_mcp_server,
+            install_mcp_client,
+            uninstall_mcp_client,
+            open_local_folder
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Edge TTS Studio");
+}

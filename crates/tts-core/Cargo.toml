@@ -1,0 +1,24 @@
+[package]
+name = "tts-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Pure Rust Edge Neural TTS WebSocket client, Markdown block parser, SentenceBoundary cue aligner, and SRT/VTT/cues.json exporter."
+
+[[bin]]
+name = "edge-tts-health-check"
+path = "src/bin/health_check.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+thiserror.workspace = true
+sha2.workspace = true
+hex.workspace = true
+uuid.workspace = true
+reqwest.workspace = true
+tokio-tungstenite.workspace = true
+futures-util.workspace = true
+url.workspace = true

@@ -1,30 +1,67 @@
-# Edge TTS Studio
+<div align="center">
 
-**無料・軽量なクロスプラットフォーム音声合成スタジオ（Edge ニューラル音声 + オフライン音声対応）——Markdown の一括差分合成、リアルタイム文単位ハイライト、SRT/VTT 字幕書き出し、1 行で埋め込める Web 音声プレイヤーに対応。API キー不要。**
+<img src="apps/desktop/app-icon.png" alt="Text to Voice Studio" width="112" height="112" />
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-0F766E.svg)](LICENSE)
-[![Release platforms](https://img.shields.io/badge/Release-macOS%20%7C%20Windows%20%7C%20Linux-475569)](https://github.com/TideSparrow/edge-tts-studio/releases/latest)
-[![GitHub stars](https://img.shields.io/github/stars/TideSparrow/edge-tts-studio?style=flat)](https://github.com/TideSparrow/edge-tts-studio/stargazers)
-[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?logo=buymeacoffee&logoColor=000000)](https://buymeacoffee.com/marklongpcm)
+# Text to Voice Studio
 
-[English](README.md) | [简体中文](README.zh-CN.md) | 日本語 | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md)
+**無料・軽量なテキスト読み上げ＆同期リーダー（Microsoft Edge Neural TTS 内蔵）。**  
+Markdown や原稿から MP3 音声、SRT/VTT 字幕、クリックで即ジャンプできるセルフホスト Web プレイヤーを生成。API キー不要。
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-18181B.svg?style=flat-square)](LICENSE)
+[![Release](https://img.shields.io/badge/Download-macOS%20%7C%20Windows-2563EB.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
+[![Bundle Size](https://img.shields.io/badge/macOS%20DMG-5.3%20MB-18181B.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
+[![GitHub Stars](https://img.shields.io/github/stars/TideSparrow/TextToVoiceStudio?style=flat-square&color=18181B)](https://github.com/TideSparrow/TextToVoiceStudio/stargazers)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=000000)](https://buymeacoffee.com/marklongpcm)
+
+<br />
+
+[English](README.md) · [简体中文](README.zh-CN.md) · **日本語** · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md)
+
+</div>
 
 ---
 
 ## 主な特徴
 
-- **完全無料・セットアップ不要（約 10MB）**：Tauri 2.0 + 純 Rust 製のネイティブデスクトップアプリ（Python / Node 不要）。`ja-JP-NanamiNeural`、`en-US-AndrewMultilingualNeural`、`zh-CN-YunxiNeural` など 300 以上の自然な音声を API キーなしで利用可能。
-- **文単位のリアルタイムハイライト & クリックジャンプ**：`SentenceBoundary` タイムスタンプを自動取得して元テキストと同期（`cues.json`）。読んでいる箇所を自動ハイライトし、任意の文をクリックして即再生できます。
-- **Markdown 一括処理 & 差分合成**：段落・話者ごとに音声を指定でき、SHA-256 ハッシュにより変更した段落だけを再合成します。
-- **マルチフォーマット一括書き出し**：`MP3`、`SRT / VTT` 字幕、`cues.json`、さらに 1 行でブログやドキュメントに埋め込める `<edge-tts-player>` コードを生成（Cloudflare R2 / S3 アップロード対応予定）。
-- **アプリ内自動アップデート & 多言語 UI**：GitHub Releases 連携の自動更新と、システム言語に自動追従する多言語 UI（英語・中国語・日本語・韓国語・スペイン語・フランス語）を搭載。
-- **拡張可能なエンジン構成**：標準の無料 Edge TTS に加え、オフラインローカルモデル（`Kokoro` / `Sherpa-ONNX`）や BYOK（`OpenAI` / `MiniMax` / `Azure`）に対応予定。
+| 機能 | 内容 |
+| :--- | :--- |
+| **純 Rust エンジン（セットアップ不要）** | Tauri 2.0 製ネイティブアプリ（macOS DMG 約 5.3 MB）。Sec-MS-GEC v2 対応の純 Rust Edge Neural TTS クライアント内蔵。Python・Node・API キー不要で 310 以上の音声を利用可能。 |
+| **文単位ハイライト & クリックジャンプ** | 合成時に `SentenceBoundary` タイムスタンプ（`cues.json`）を自動取得。任意の文をクリックするとその位置から即再生できます。 |
+| **ドラッグ＆ドロップ & Markdown 自動整形** | `.md` / `.txt` ファイルをウィンドウにドロップして取り込み。バッジ・画像・URL・区切り線・コードブロックを自動除外し、本文だけを読み上げます。 |
+| **SHA-256 差分バッチ合成** | `<!-- voice: ja-JP-NanamiNeural -->` で段落ごとに話者を指定可能。未変更の段落はキャッシュを再利用し、変更箇所のみ 3 並列で高速合成します。 |
+| **CDN 不要の Web バンドル & オフライン HTML** | MP3・SRT・VTT・`cues.json`・4 KB の `edge-tts-player.js`・`index.html`・単体でオフライン再生できる `*.standalone.html` をまとめて書き出し。 |
+| **音声試聴 & 履歴管理** | ヘッダーのドロップダウンや音声パック画面で 310 以上の音声をその場で試聴（キャッシュで 2 回目は即再生）。最近使った音声やドキュメント履歴を自動保存。 |
+| **4 つのスタジオテーマ & 6 言語 UI** | **オブシディアン**・**プロブルー**・**スタジオアンバー**・**ペーパーライト** の 4 テーマをプレビュー付きで切替可能。6 言語 UI に完全対応。 |
 
-## 応援する
+---
 
-Edge TTS Studio が役に立ったら、[Buy Me a Coffee](https://buymeacoffee.com/marklongpcm) で開発とメンテナンスを応援していただけると嬉しいです。
+## クイックスタート
+
+[GitHub Releases](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest) から macOS / Windows インストーラーをダウンロードするか、ソースから起動できます：
+
+```bash
+git clone https://github.com/TideSparrow/TextToVoiceStudio.git
+cd TextToVoiceStudio
+pnpm install
+pnpm tauri:dev
+```
+
+## Web サイトへの埋め込み（バックエンド・CDN 不要）
+
+アプリで **Web バンドル書き出し** を実行し、フォルダを静的サイトや Cloudflare R2 / GitHub Pages に配置して 2 行を追加するだけです：
+
+```html
+<script type="module" src="./audio/edge-tts-player.js"></script>
+<edge-tts-player src="./audio/article.mp3" cues="./audio/article.cues.json" title="記事タイトル" theme="dark"></edge-tts-player>
+```
+
+---
+
+## ライセンスと応援
+
+本プロジェクトは [MIT License](LICENSE) で公開されています。Text to Voice Studio が役に立ったら、[Buy Me a Coffee](https://buymeacoffee.com/marklongpcm) で開発とメンテナンスを応援していただけると嬉しいです。
 
 ## TideSparrow の他のプロジェクト
 
-- [Browser Game Hub](https://browsergamehub.net/?utm_source=edge_tts_studio&utm_medium=referral&utm_campaign=github_readme&utm_content=ja) — インストール不要ですぐ遊べる無料ブラウザゲーム集。
-- [Shadowing English](https://github.com/TideSparrow/shadowing-english) — クロスプラットフォーム対応の英語シャドーイング＆字幕学習アプリ。
+- [Browser Game Hub](https://browsergamehub.net/?utm_source=edge_tts_studio&utm_medium=referral&utm_campaign=github_readme&utm_content=ja)：インストール不要ですぐ遊べる無料ブラウザゲーム集。
+- [Shadowing English](https://github.com/TideSparrow/shadowing-english)：クロスプラットフォーム対応の英語シャドーイング＆字幕学習アプリ。

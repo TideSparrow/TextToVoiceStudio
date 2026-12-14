@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/png" href="/app-icon.png" />
+    <title>Text to Voice Studio | Free Edge TTS Voiceover, Subtitles &amp; Synced Audio Reader</title>
+    <meta
+      name="description"
+      content="Text to Voice Studio is a free, lightweight (~10MB) desktop app and zero-dependency web player for Edge Neural TTS, SRT/VTT subtitles, and real-time sentence highlight sync."
+    />
+  </head>
+  <body class="min-h-screen bg-[#F8FAFC] text-slate-900 antialiased">
+    <header class="border-b border-slate-200 bg-white/90 backdrop-blur">
+      <div class="mx-auto flex max-w-5xl items-center justify-between px-5 py-3.5">
+        <a href="#" class="flex items-center gap-2.5 text-sm font-bold tracking-tight text-slate-900">
+          <img src="/app-icon.png" alt="Text to Voice Studio" class="h-7 w-7" />
+          Text to Voice Studio
+        </a>
+        <div class="flex items-center gap-2.5 text-xs font-medium">
+          <a
+            href="https://github.com/TideSparrow/TextToVoiceStudio"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-700 hover:border-slate-300"
+          >
+            GitHub
+          </a>
+          <a
+            href="https://buymeacoffee.com/marklongpcm"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="rounded-full bg-[#FFDD00] px-3.5 py-1.5 font-semibold text-slate-900 hover:brightness-95"
+          >
+            ☕ Buy Me a Coffee
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main class="mx-auto max-w-5xl space-y-12 px-5 py-12">
+      <!-- Hero -->
+      <section class="mx-auto max-w-3xl text-center">
+        <div class="inline-flex items-center gap-2 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">
+          Free & Open Source · Zero API Key · ~10MB Tauri 2.0 App
+        </div>
+        <h1 class="mt-4 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">
+          Turn Markdown into Interactive Audio Readers with Sentence-Level Sync
+        </h1>
+        <p class="mt-3 text-base leading-relaxed text-slate-600">
+          Built-in Microsoft Edge Neural TTS (300+ voices), exact <code class="rounded bg-slate-100 px-1.5 py-0.5 text-xs">SentenceBoundary</code> alignment, SHA-256 incremental batch synthesis, and a zero-dependency <code class="rounded bg-slate-100 px-1.5 py-0.5 text-xs">&lt;edge-tts-player&gt;</code> web component.
+        </p>
+        <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <a
+            href="https://github.com/TideSparrow/TextToVoiceStudio/releases/latest"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-teal-800"
+          >
+            Download for macOS &amp; Windows
+          </a>
+          <a
+            href="#embed"
+            class="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:border-teal-600"
+          >
+            1-Line Web Embed
+          </a>
+        </div>
+      </section>
+
+      <!-- Live Interactive Web Component Demo -->
+      <section class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-slate-900">
+              Live Interactive &lt;edge-tts-player&gt; Demo
+            </h2>
+            <p class="text-xs text-slate-500">
+              Press Play or click any sentence below to test instant jump &amp; highlight sync.
+            </p>
+          </div>
+          <button
+            id="toggle-theme-btn"
+            type="button"
+            class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-teal-600"
+          >
+            Toggle Player Theme
+          </button>
+        </div>
+
+        <edge-tts-player id="demo-player" theme="light"></edge-tts-player>
+      </section>
+
+      <!-- 1-Line Embed Snippet -->
+      <section id="embed" class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-slate-900">1-Line Embed for Any Blog or Docs Site</h2>
+            <p class="mt-0.5 text-xs text-slate-500">
+              Drop your exported <code class="font-mono">article.mp3</code> and <code class="font-mono">cues.json</code> onto Cloudflare R2, GitHub Pages, or any static host.
+            </p>
+          </div>
+          <button
+            id="copy-embed-btn"
+            type="button"
+            class="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+          >
+            Copy Snippet
+          </button>
+        </div>
+        <pre class="mt-4 overflow-x-auto rounded-xl bg-slate-950 p-4 text-xs leading-6 text-teal-200"><code id="embed-code">&lt;script type="module" src="https://cdn.jsdelivr.net/npm/@edge-tts-studio/player/dist/edge-tts-player.js"&gt;&lt;/script&gt;
+&lt;edge-tts-player src="/audio/article.mp3" cues="/audio/cues.json" title="My Article" theme="light"&gt;&lt;/edge-tts-player&gt;</code></pre>
+      </section>
+
+      <!-- Feature Highlights -->
+      <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="rounded-2xl border border-slate-200 bg-white p-5">
+          <div class="text-xs font-semibold text-teal-700">Zero API Key</div>
+          <h3 class="mt-1 text-sm font-semibold text-slate-900">Pure Rust Edge TTS</h3>
+          <p class="mt-1.5 text-xs leading-relaxed text-slate-500">
+            No Python or Node required. 300+ Microsoft Edge neural voices built directly into a ~10MB desktop app.
+          </p>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-white p-5">
+          <div class="text-xs font-semibold text-teal-700">SentenceBoundary</div>
+          <h3 class="mt-1 text-sm font-semibold text-slate-900">Click-to-Jump Sync</h3>
+          <p class="mt-1.5 text-xs leading-relaxed text-slate-500">
+            Captures exact sentence timestamps and aligns them back to your source text in <code class="font-mono">cues.json</code>.
+          </p>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-white p-5">
+          <div class="text-xs font-semibold text-teal-700">SHA-256 Incremental</div>
+          <h3 class="mt-1 text-sm font-semibold text-slate-900">Smart Batch Export</h3>
+          <p class="mt-1.5 text-xs leading-relaxed text-slate-500">
+            Edit one paragraph and re-synthesize only what changed. Export MP3, SRT, VTT, and cues together.
+          </p>
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-white p-5">
+          <div class="text-xs font-semibold text-teal-700">Built-In Updater</div>
+          <h3 class="mt-1 text-sm font-semibold text-slate-900">Auto-Updating Releases</h3>
+          <p class="mt-1.5 text-xs leading-relaxed text-slate-500">
+            Wired to GitHub Releases <code class="font-mono">latest.json</code> so upstream TTS endpoint fixes roll out automatically.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer with TideSparrow Projects & Support -->
+    <footer class="mt-12 border-t border-slate-200 bg-white">
+      <div class="mx-auto flex max-w-5xl flex-col items-center justify-between gap-4 px-5 py-8 text-xs text-slate-500 sm:flex-row">
+        <div>
+          By <a href="https://github.com/TideSparrow" target="_blank" rel="noopener noreferrer" class="font-semibold text-slate-800 hover:text-teal-700">TideSparrow</a> · MIT License
+        </div>
+        <div class="flex flex-wrap items-center gap-4">
+          <a
+            href="https://browsergamehub.net/?utm_source=edge_tts_studio&utm_medium=referral&utm_campaign=web_demo"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="hover:text-teal-700"
+          >
+            Browser Game Hub
+          </a>
+          <a
+            href="https://github.com/TideSparrow/shadowing-english"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="hover:text-teal-700"
+          >
+            Shadowing English
+          </a>
+          <a
+            href="https://buymeacoffee.com/marklongpcm"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="font-semibold text-slate-800 hover:text-teal-700"
+          >
+            ☕ Buy Me a Coffee
+          </a>
+        </div>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

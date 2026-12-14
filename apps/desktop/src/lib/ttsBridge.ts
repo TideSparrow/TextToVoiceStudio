@@ -1,0 +1,890 @@
+import { invoke } from "@tauri-apps/api/core";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { check as checkUpdater } from "@tauri-apps/plugin-updater";
+import playerJsRaw from "../../../../packages/player/dist/edge-tts-player.js?raw";
+import type {
+  Cue,
+  DocumentBlock,
+  DocumentSynthesisSummary,
+  SynthesisResponse,
+  VoiceInfo,
+} from "./types";
+
+export const BUY_ME_A_COFFEE_URL = "https://buymeacoffee.com/marklongpcm";
+export const REPO_URL = "https://github.com/TideSparrow/edge-tts-studio";
+
+export const FALLBACK_VOICES: VoiceInfo[] = [
+  {
+    name: "Microsoft Server Speech Text to Speech Voice (en-US, AndrewMultilingualNeural)",
+    shortName: "en-US-AndrewMultilingualNeural",
+    gender: "Male",
+    locale: "en-US",
+    friendlyName: "Andrew Multilingual (English US)",
+    suggestedCodec: "audio-24khz-48kbitrate-mono-mp3",
+    status: "GA",
+  },
+  {
+    name: "Microsoft Server Speech Text to Speech Voice (en-US, AvaMultilingualNeural)",
+    shortName: "en-US-AvaMultilingualNeural",
+    gender: "Female",
+    locale: "en-US",
+    friendlyName: "Ava Multilingual (English US)",
+    suggestedCodec: "audio-24khz-48kbitrate-mono-mp3",
+    status: "GA",
+  },
+  {
+    name: "Microsoft Server Speech Text to Speech Voice (en-GB, SoniaNeural)",
+    shortName: "en-GB-SoniaNeural",
+    gender: "Female",
+    locale: "en-GB",
+    friendlyName: "Sonia (English UK)",
+    suggestedCodec: "audio-24khz-48kbitrate-mono-mp3",
+    status: "GA",
+  },
+  {
+    name: "Microsoft Server Speech Text to Speech Voice (en-US, BrianMultilingualNeural)",
+    shortName: "en-US-BrianMultilingualNeural",
+    gender: "Male",
+    locale: "en-US",
+    friendlyName: "Brian Multilingual (English US)",
+    suggestedCodec: "audio-24khz-48kbitrate-mono-mp3",
+    status: "GA",
+  },
+  {
+    name: "Microsoft Server Speech Text to Speech Voice (zh-CN, YunxiNeural)",
+    shortName: "zh-CN-YunxiNeural",
+    gender: "Male",
+    locale: "zh-CN",
+    friendlyName: "云希 Yunxi (中文普通话)",
+    suggestedCodec: "audio-24khz-48kbitrate-mono-mp3",
+    status: "GA",
+  },
+  {
+    name: "Microsoft Server Speech Text to Speech Voice (zh-CN, XiaoxiaoNeural)",
+    shortName: "zh-CN-XiaoxiaoNeural",
+    gender: "Female",
+    locale: "zh-CN",
+    friendlyName: "晓晓 Xiaoxiao (中文普通话)",
+    suggestedCodec: "audio-24khz-48kbitrate-mono-mp3",
+    status: "GA",
+  },
+  {
+    name: "Microsoft Server Speech Text to Speech Voice (zh-CN, YunjianNeural)",
+    shortName: "zh-CN-YunjianNeural",
+    gender: "Male",
+    locale: "zh-CN",
+    friendlyName: "云健 Yunjian (中文普通话)",
+    suggestedCodec: "audio-24khz-48kbitrate-mono-mp3",
+    status: "GA",
+  },
+  {
+    name: "Microsoft Server Speech Text to Speech Voice (zh-CN, XiaoyiNeural)",
+    shortName: "zh-CN-XiaoyiNeural",
+    gender: "Female",
+    locale: "zh-CN",
+    friendlyName: "晓伊 Xiaoyi (中文普通话)",
+    suggestedCodec: "audio-24khz-48kbitrate-mono-mp3",
+    status: "GA",
+  },
+  {
+    name: "Microsoft Server Speech Text to Speech Voice (ja-JP, NanamiNeural)",
+    shortName: "ja-JP-NanamiNeural",
+    gender: "Female",
+    locale: "ja-JP",
+    friendlyName: "Nanami (日本語)",
+    suggestedCodec: "audio-24khz-48kbitrate-mono-mp3",
+    status: "GA",
+  },
+  {
+    name: "Microsoft Server Speech Text to Speech Voice (ja-JP, KeitaNeural)",
+    shortName: "ja-JP-KeitaNeural",
+    gender: "Male",
+    locale: "ja-JP",
+    friendlyName: "Keita (日本語)",
+    suggestedCodec: "audio-24khz-48kbitrate-mono-mp3",
+    status: "GA",
+  },
+  {
+    name: "Microsoft Server Speech Text to Speech Voice (ko-KR, SunHiNeural)",
+    shortName: "ko-KR-SunHiNeural",
+    gender: "Female",
+    locale: "ko-KR",
+    friendlyName: "SunHi (한국어)",
+    suggestedCodec: "audio-24khz-48kbitrate-mono-mp3",
+    status: "GA",
+  },
+  {
+    name: "Microsoft Server Speech Text to Speech Voice (ko-KR, InJoonNeural)",
+    shortName: "ko-KR-InJoonNeural",
+    gender: "Male",
+    locale: "ko-KR",
+    friendlyName: "InJoon (한국어)",
+    suggestedCodec: "audio-24khz-48kbitrate-mono-mp3",
+    status: "GA",
+  },
+  {
+    name: "Microsoft Server Speech Text to Speech Voice (es-ES, AlvaroNeural)",
+    shortName: "es-ES-AlvaroNeural",
+    gender: "Male",
+    locale: "es-ES",
+    friendlyName: "Alvaro (Español ES)",
+    suggestedCodec: "audio-24khz-48kbitrate-mono-mp3",
+    status: "GA",
+  },
+  {
+    name: "Microsoft Server Speech Text to Speech Voice (es-ES, ElviraNeural)",
+    shortName: "es-ES-ElviraNeural",
+    gender: "Female",
+    locale: "es-ES",
+    friendlyName: "Elvira (Español ES)",
+    suggestedCodec: "audio-24khz-48kbitrate-mono-mp3",
+    status: "GA",
+  },
+  {
+    name: "Microsoft Server Speech Text to Speech Voice (es-MX, DaliaNeural)",
+    shortName: "es-MX-DaliaNeural",
+    gender: "Female",
+    locale: "es-MX",
+    friendlyName: "Dalia (Español MX)",
+    suggestedCodec: "audio-24khz-48kbitrate-mono-mp3",
+    status: "GA",
+  },
+  {
+    name: "Microsoft Server Speech Text to Speech Voice (fr-FR, DeniseNeural)",
+    shortName: "fr-FR-DeniseNeural",
+    gender: "Female",
+    locale: "fr-FR",
+    friendlyName: "Denise (Français)",
+    suggestedCodec: "audio-24khz-48kbitrate-mono-mp3",
+    status: "GA",
+  },
+  {
+    name: "Microsoft Server Speech Text to Speech Voice (fr-FR, HenriNeural)",
+    shortName: "fr-FR-HenriNeural",
+    gender: "Male",
+    locale: "fr-FR",
+    friendlyName: "Henri (Français)",
+    suggestedCodec: "audio-24khz-48kbitrate-mono-mp3",
+    status: "GA",
+  },
+];
+
+export function isTauriRuntime(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  if (isTauriRuntime()) {
+    await openUrl(url);
+  } else {
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+}
+
+export async function pickDirectoryBridge(
+  title: string,
+  defaultPath?: string
+): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  const selected = await openDialog({
+    directory: true,
+    multiple: false,
+    title,
+    defaultPath: defaultPath || undefined,
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+export async function pickFileBridge(
+  title: string,
+  defaultPath?: string
+): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  const selected = await openDialog({
+    directory: false,
+    multiple: false,
+    title,
+    defaultPath: defaultPath || undefined,
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+export async function openLocalPathBridge(path: string): Promise<void> {
+  if (!isTauriRuntime() || !path.trim()) return;
+  await invoke("open_local_folder", { path });
+}
+
+export async function getAppVersion(): Promise<string> {
+  if (!isTauriRuntime()) return "0.1.0";
+  try {
+    return await invoke<string>("get_app_version");
+  } catch {
+    return "0.1.0";
+  }
+}
+
+export async function fetchVoices(): Promise<VoiceInfo[]> {
+  if (!isTauriRuntime()) return FALLBACK_VOICES;
+  try {
+    const voices = await invoke<VoiceInfo[]>("list_voices");
+    return voices.length > 0 ? voices : FALLBACK_VOICES;
+  } catch {
+    return FALLBACK_VOICES;
+  }
+}
+
+export function getSampleTextForLocale(locale: string): string {
+  const lower = locale.toLowerCase();
+  if (lower.startsWith("zh")) {
+    return "你好，我是微软神经语音，点击任意句子即可同步朗读。";
+  }
+  if (lower.startsWith("ja")) {
+    return "こんにちは。Edge TTS Studio のニューラル音声プレビューです。";
+  }
+  if (lower.startsWith("ko")) {
+    return "안녕하세요. Edge TTS Studio 뉴럴 음성 미리듣기입니다.";
+  }
+  if (lower.startsWith("es")) {
+    return "Hola, esta es una muestra de mi voz neuronal en Edge TTS Studio.";
+  }
+  if (lower.startsWith("fr")) {
+    return "Bonjour, voici un aperçu de ma voix neuronale dans Edge TTS Studio.";
+  }
+  if (lower.startsWith("de")) {
+    return "Hallo, dies ist eine Vorschau meiner neuronalen Stimme in Edge TTS Studio.";
+  }
+  return "Hello! This is a quick preview of my neural voice in Edge TTS Studio.";
+}
+
+export async function previewVoiceBridge(
+  voice: string,
+  sampleText: string
+): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  const b64 = await invoke<string>("preview_voice", { voice, sampleText });
+  return `data:audio/mpeg;base64,${b64}`;
+}
+
+export interface DroppedTextFile {
+  title: string;
+  content: string;
+  path: string;
+}
+
+export interface McpToolSummary {
+  name: string;
+  description: string;
+}
+
+export interface McpClientStatus {
+  id: string;
+  name: string;
+  configPath: string;
+  detected: boolean;
+  configured: boolean;
+  configuredCommand?: string | null;
+}
+
+export interface McpServerInfo {
+  binaryPath: string;
+  binaryExists: boolean;
+  version: string;
+  tools: McpToolSummary[];
+  clients: McpClientStatus[];
+}
+
+export interface McpTestResult {
+  ok: boolean;
+  protocolVersion?: string | null;
+  serverName?: string | null;
+  serverVersion?: string | null;
+  toolCount: number;
+  latencyMs: number;
+  error?: string | null;
+}
+
+const DEFAULT_MCP_TOOLS: McpToolSummary[] = [
+  {
+    name: "list_voices",
+    description:
+      "List and filter 300+ free Microsoft Edge Neural voices by locale, gender, or keyword.",
+  },
+  {
+    name: "synthesize_speech",
+    description:
+      "Synthesize plain text into an MP3 file with optional SRT, VTT, and cues.json subtitles.",
+  },
+  {
+    name: "synthesize_markdown",
+    description:
+      "Batch-synthesize Markdown or multi-speaker scripts with SHA-256 incremental caching.",
+  },
+  {
+    name: "parse_markdown_script",
+    description:
+      "Dry-run Markdown parser showing resolved speech blocks, voices, and hashes.",
+  },
+];
+
+export async function getMcpServerInfoBridge(): Promise<McpServerInfo> {
+  if (!isTauriRuntime()) {
+    return {
+      binaryPath: "/path/to/edge-tts-studio/target/release/edge-tts-mcp",
+      binaryExists: false,
+      version: "0.1.0",
+      tools: DEFAULT_MCP_TOOLS,
+      clients: [
+        {
+          id: "antigravity",
+          name: "Antigravity",
+          configPath: "~/.gemini/config/mcp_config.json",
+          detected: false,
+          configured: false,
+          configuredCommand: null,
+        },
+        {
+          id: "cursor",
+          name: "Cursor",
+          configPath: "~/.cursor/mcp.json",
+          detected: false,
+          configured: false,
+          configuredCommand: null,
+        },
+        {
+          id: "claude-desktop",
+          name: "Claude Desktop",
+          configPath: "~/Library/Application Support/Claude/claude_desktop_config.json",
+          detected: false,
+          configured: false,
+          configuredCommand: null,
+        },
+        {
+          id: "claude-code",
+          name: "Claude Code",
+          configPath: "~/.claude.json",
+          detected: false,
+          configured: false,
+          configuredCommand: null,
+        },
+      ],
+    };
+  }
+  return await invoke<McpServerInfo>("get_mcp_server_info");
+}
+
+export async function installMcpClientBridge(
+  clientId: string,
+  binaryPath?: string
+): Promise<McpClientStatus> {
+  if (!isTauriRuntime()) {
+    throw new Error("Run inside the Tauri desktop app to auto-configure MCP clients.");
+  }
+  return await invoke<McpClientStatus>("install_mcp_client", {
+    clientId,
+    binaryPath: binaryPath ?? null,
+  });
+}
+
+export async function uninstallMcpClientBridge(
+  clientId: string
+): Promise<McpClientStatus> {
+  if (!isTauriRuntime()) {
+    throw new Error("Run inside the Tauri desktop app to modify MCP clients.");
+  }
+  return await invoke<McpClientStatus>("uninstall_mcp_client", {
+    clientId,
+  });
+}
+
+export async function testMcpServerBridge(
+  binaryPath?: string
+): Promise<McpTestResult> {
+  if (!isTauriRuntime()) {
+    return {
+      ok: false,
+      toolCount: 0,
+      latencyMs: 0,
+      error: "Run inside the Tauri desktop app to test the local MCP binary.",
+    };
+  }
+  return await invoke<McpTestResult>("test_mcp_server", {
+    binaryPath: binaryPath ?? null,
+  });
+}
+
+export async function readDroppedFilesBridge(
+  paths: string[]
+): Promise<DroppedTextFile[]> {
+  if (!isTauriRuntime() || paths.length === 0) return [];
+  return await invoke<DroppedTextFile[]>("read_dropped_text_files", { paths });
+}
+
+function simpleHash(input: string): string {
+  let h1 = 0xdeadbeef ^ input.length;
+  let h2 = 0x41c6ce57 ^ input.length;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  return (
+    ((h1 >>> 0).toString(16).padStart(8, "0") +
+      (h2 >>> 0).toString(16).padStart(8, "0"))
+  );
+}
+
+export function parseMarkdownClient(
+  markdown: string,
+  defaultVoice: string,
+  defaultRate: string,
+  defaultPitch: string
+): DocumentBlock[] {
+  const blocks: DocumentBlock[] = [];
+  const lines = markdown.split(/\r?\n/);
+  let current: string[] = [];
+  let pendingVoice: string | null = null;
+  let inCode = false;
+
+  const flush = () => {
+    if (current.length === 0) return;
+    const raw = current.join("\n").trim();
+    current = [];
+    if (!raw) return;
+
+    let kind: DocumentBlock["kind"] = { type: "paragraph" };
+    let body = raw;
+    if (raw.startsWith("#")) {
+      const match = raw.match(/^(#{1,6})\s*(.*)$/);
+      if (match) {
+        kind = { type: "heading", level: match[1].length };
+        body = match[2];
+      }
+    } else if (raw.startsWith("> ")) {
+      kind = { type: "quote" };
+      body = raw.slice(2).trim();
+    } else if (raw.startsWith("- ") || raw.startsWith("* ")) {
+      kind = { type: "listItem" };
+      body = raw.slice(2).trim();
+    }
+
+    const plainText = body
+      .replace(/\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)/g, "")
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/<[^>]+>/g, "")
+      .replace(/https?:\/\/\S+/g, "")
+      .replace(/[*_`~|]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    if (!plainText || !/[\p{L}\p{N}]/u.test(plainText)) return;
+
+    const voice = pendingVoice ?? defaultVoice;
+    pendingVoice = null;
+    const index = blocks.length;
+    blocks.push({
+      id: `blk-${String(index + 1).padStart(3, "0")}`,
+      index,
+      kind,
+      rawMarkdown: raw,
+      plainText,
+      voice,
+      rate: defaultRate,
+      pitch: defaultPitch,
+      contentHash: simpleHash(`${plainText}|${voice}|${defaultRate}|${defaultPitch}`),
+    });
+  };
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith("```")) {
+      inCode = !inCode;
+      flush();
+      continue;
+    }
+    if (inCode) continue;
+
+    const commentVoice = trimmed.match(/^<!--\s*voice:\s*([^\s>]+)\s*-->$/);
+    const bracketVoice = trimmed.match(/^\[voice:\s*([^\]]+)\]$/);
+    if (commentVoice || bracketVoice) {
+      flush();
+      pendingVoice = (commentVoice?.[1] ?? bracketVoice?.[1] ?? "").trim();
+      continue;
+    }
+
+    if (
+      !trimmed ||
+      /^([-*_])\s*\1\s*\1[\s\-*_]*$/.test(trimmed) ||
+      (trimmed.includes("|") && /^[|\-:\s]+$/.test(trimmed))
+    ) {
+      flush();
+      continue;
+    }
+
+    if (
+      trimmed.startsWith("#") ||
+      trimmed.startsWith("- ") ||
+      trimmed.startsWith("* ") ||
+      trimmed.startsWith("> ")
+    ) {
+      flush();
+      current.push(line);
+      flush();
+      continue;
+    }
+
+    current.push(line);
+  }
+  flush();
+  return blocks;
+}
+
+function formatTs(seconds: number, sep: string): string {
+  const totalMs = Math.round(Math.max(0, seconds) * 1000);
+  const ms = totalMs % 1000;
+  const totalSecs = Math.floor(totalMs / 1000);
+  const s = totalSecs % 60;
+  const totalMins = Math.floor(totalSecs / 60);
+  const m = totalMins % 60;
+  const h = Math.floor(totalMins / 60);
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}${sep}${String(ms).padStart(3, "0")}`;
+}
+
+function buildSrt(cues: Cue[]): string {
+  return cues
+    .map(
+      (c, i) =>
+        `${i + 1}\n${formatTs(c.start, ",")} --> ${formatTs(c.end, ",")}\n${c.text}\n`
+    )
+    .join("\n");
+}
+
+function buildVtt(cues: Cue[]): string {
+  return (
+    "WEBVTT\n\n" +
+    cues
+      .map((c) => `${formatTs(c.start, ".")} --> ${formatTs(c.end, ".")}\n${c.text}\n`)
+      .join("\n")
+  );
+}
+
+const simulatedCache = new Set<string>();
+
+export async function synthesizeDocumentBridge(params: {
+  title: string;
+  markdown: string;
+  defaultVoice: string;
+  defaultRate: string;
+  defaultPitch: string;
+}): Promise<SynthesisResponse> {
+  if (isTauriRuntime()) {
+    const raw = await invoke<{
+      audioBase64: string;
+      summary: DocumentSynthesisSummary;
+    }>("synthesize_document", { input: params });
+    return {
+      audioBase64: raw.audioBase64,
+      audioUrl: `data:audio/mpeg;base64,${raw.audioBase64}`,
+      summary: raw.summary,
+      isSimulated: false,
+    };
+  }
+
+  // Browser preview fallback: realistic sentence timing simulation for UI testing.
+  const blocks = parseMarkdownClient(
+    params.markdown,
+    params.defaultVoice,
+    params.defaultRate,
+    params.defaultPitch
+  );
+  let cursor = 0;
+  let cacheHits = 0;
+  let synthesizedCount = 0;
+  const cues: Cue[] = [];
+
+  for (const blk of blocks) {
+    if (simulatedCache.has(blk.contentHash)) {
+      cacheHits++;
+    } else {
+      simulatedCache.add(blk.contentHash);
+      synthesizedCount++;
+    }
+
+    const parts = blk.plainText.match(/[^.!?。！？\n]+[.!?。！？]?/g) ?? [blk.plainText];
+    let charPos = 0;
+    for (const part of parts) {
+      const text = part.trim();
+      if (!text) continue;
+      const startChar = blk.plainText.indexOf(text, charPos);
+      const safeStart = startChar >= 0 ? startChar : charPos;
+      const endChar = safeStart + text.length;
+      charPos = endChar;
+
+      const dur = Math.max(1.2, Math.min(6.5, text.length * 0.085));
+      cues.push({
+        id: `cue-${String(cues.length + 1).padStart(4, "0")}`,
+        blockId: blk.id,
+        text,
+        startChar: safeStart,
+        endChar,
+        start: Number(cursor.toFixed(3)),
+        end: Number((cursor + dur).toFixed(3)),
+      });
+      cursor += dur + 0.18;
+    }
+  }
+
+  const durationSecs = Number(cursor.toFixed(3));
+  const manifest = {
+    version: "1.0",
+    title: params.title,
+    audioUrl: "audio.mp3",
+    duration: durationSecs,
+    blocks,
+    cues,
+  };
+
+  return {
+    audioBase64: "",
+    audioUrl: "",
+    isSimulated: true,
+    summary: {
+      blocks,
+      cues,
+      durationSecs,
+      cacheHits,
+      synthesizedCount,
+      srt: buildSrt(cues),
+      vtt: buildVtt(cues),
+      cuesJson: JSON.stringify(manifest, null, 2),
+    },
+  };
+}
+
+export interface UpdateInfo {
+  version: string;
+  body?: string;
+  install: () => Promise<void>;
+}
+
+export async function checkForAppUpdate(): Promise<UpdateInfo | null> {
+  if (!isTauriRuntime()) return null;
+  try {
+    const update = await checkUpdater();
+    if (!update) return null;
+    return {
+      version: update.version,
+      body: update.body ?? undefined,
+      install: async () => {
+        await update.downloadAndInstall();
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+export type EmbedHostingMode = "self-hosted" | "cdn";
+
+export function slugifyTitle(title: string): string {
+  return (
+    title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "edge-tts-audio"
+  );
+}
+
+function normalizeBaseUrl(baseUrl: string): string {
+  const trimmed = baseUrl.trim();
+  if (!trimmed || trimmed === "/") return "";
+  return trimmed.replace(/\/+$/, "");
+}
+
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+export function buildEmbedSnippet(options: {
+  title: string;
+  baseName?: string;
+  baseUrl?: string;
+  hostingMode?: EmbedHostingMode;
+  theme?: "light" | "dark";
+}): string {
+  const baseName = options.baseName || slugifyTitle(options.title);
+  const base = normalizeBaseUrl(options.baseUrl ?? "./audio");
+  const prefix = base ? `${base}/` : "/";
+  const hostingMode = options.hostingMode ?? "self-hosted";
+  const theme = options.theme ?? "light";
+  const safeTitle = escapeHtmlAttr(options.title);
+
+  const scriptSrc =
+    hostingMode === "cdn"
+      ? "https://cdn.jsdelivr.net/npm/@edge-tts-studio/player/dist/edge-tts-player.js"
+      : `${prefix}edge-tts-player.js`;
+
+  return `<script type="module" src="${scriptSrc}"></script>\n<edge-tts-player src="${prefix}${baseName}.mp3" cues="${prefix}${baseName}.cues.json" title="${safeTitle}" theme="${theme}"></edge-tts-player>`;
+}
+
+export function buildBundleIndexHtml(options: {
+  title: string;
+  baseName: string;
+  theme?: "light" | "dark";
+}): string {
+  const safeTitle = escapeHtmlAttr(options.title);
+  const theme = options.theme ?? "light";
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${safeTitle}</title>
+    <style>
+      body { margin: 0; padding: 32px 16px; background: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      main { max-width: 760px; margin: 0 auto; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <script type="module" src="./edge-tts-player.js"></script>
+      <edge-tts-player src="./${options.baseName}.mp3" cues="./${options.baseName}.cues.json" title="${safeTitle}" theme="${theme}"></edge-tts-player>
+    </main>
+  </body>
+</html>
+`;
+}
+
+export function buildStandaloneHtml(options: {
+  title: string;
+  cuesJson: string;
+  audioBase64: string;
+  theme?: "light" | "dark";
+}): string {
+  const safeTitle = escapeHtmlAttr(options.title);
+  const theme = options.theme ?? "light";
+  const safeCues = options.cuesJson.replace(/<\/script>/gi, "<\\/script>");
+  const safePlayerJs = playerJsRaw.replace(/<\/script>/gi, "<\\/script>");
+  const audioAttr = options.audioBase64
+    ? ` src="data:audio/mpeg;base64,${options.audioBase64}"`
+    : "";
+
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${safeTitle}</title>
+    <style>
+      body { margin: 0; padding: 32px 16px; background: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      main { max-width: 760px; margin: 0 auto; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <edge-tts-player${audioAttr} title="${safeTitle}" theme="${theme}">
+        <script type="application/json">${safeCues}</script>
+      </edge-tts-player>
+    </main>
+    <script type="module">
+${safePlayerJs}
+    </script>
+  </body>
+</html>
+`;
+}
+
+export function getBundledPlayerJs(): string {
+  return playerJsRaw;
+}
+
+export async function exportWebBundleBridge(params: {
+  title: string;
+  audioBase64: string;
+  srt: string;
+  vtt: string;
+  cuesJson: string;
+  theme?: "light" | "dark";
+  defaultExportDir?: string;
+}): Promise<{ exportedDir?: string; files: string[] } | null> {
+  const baseName = slugifyTitle(params.title);
+  const indexHtml = buildBundleIndexHtml({
+    title: params.title,
+    baseName,
+    theme: params.theme,
+  });
+  const standaloneHtml = buildStandaloneHtml({
+    title: params.title,
+    cuesJson: params.cuesJson,
+    audioBase64: params.audioBase64,
+    theme: params.theme,
+  });
+
+  if (isTauriRuntime()) {
+    const selected = await openDialog({
+      directory: true,
+      multiple: false,
+      title: "Select folder to export Edge TTS Web Bundle",
+      defaultPath: params.defaultExportDir || undefined,
+    });
+    if (!selected || Array.isArray(selected)) return null;
+
+    const files = await invoke<string[]>("export_bundle", {
+      input: {
+        directory: selected,
+        baseName,
+        audioBase64: params.audioBase64,
+        srt: params.srt,
+        vtt: params.vtt,
+        cuesJson: params.cuesJson,
+        playerJs: playerJsRaw,
+        indexHtml,
+        standaloneHtml,
+      },
+    });
+    return { exportedDir: selected, files };
+  }
+
+  // Browser preview fallback: download the self-contained single-file HTML player directly.
+  downloadTextFile(
+    `${baseName}.standalone.html`,
+    standaloneHtml,
+    "text/html;charset=utf-8"
+  );
+  return { files: [`${baseName}.standalone.html`] };
+}
+
+export function downloadTextFile(filename: string, content: string, mime = "text/plain;charset=utf-8"): void {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+export function downloadBase64Mp3(filename: string, base64: string): void {
+  if (!base64) return;
+  const bin = atob(base64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  const blob = new Blob([bytes], { type: "audio/mpeg" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}

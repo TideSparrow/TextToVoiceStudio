@@ -1,0 +1,186 @@
+@import "tailwindcss";
+
+/* 1. Obsidian Monochrome (Default — Linear / Cursor aesthetic) */
+:root,
+:root[data-theme="monochrome"] {
+  color-scheme: dark;
+  --bg-canvas: #0b0c0e;
+  --bg-sidebar: #101114;
+  --bg-panel: #121317;
+  --bg-article: #16181d;
+  --bg-ctrl: #181a1f;
+  --bg-hover: rgba(255, 255, 255, 0.05);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-ctrl: rgba(255, 255, 255, 0.11);
+  --border-focus: rgba(255, 255, 255, 0.32);
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --nav-active-bg: rgba(255, 255, 255, 0.09);
+  --nav-active-text: #ffffff;
+  --accent-dot: #f4f4f5;
+  --accent-text: #e4e4e7;
+  --cta-bg: #f4f4f5;
+  --cta-text: #09090b;
+  --play-bg: #f4f4f5;
+  --play-text: #09090b;
+  --wave-played: #e4e4e7;
+  --wave-idle: #27272a;
+  --cue-bg: rgba(255, 255, 255, 0.13);
+  --cue-text: #ffffff;
+  --cue-ring: rgba(255, 255, 255, 0.24);
+  --badge-bg: rgba(255, 255, 255, 0.07);
+  --badge-text: #d4d4d8;
+  --scroll-thumb: rgba(255, 255, 255, 0.16);
+  --scroll-thumb-hover: rgba(255, 255, 255, 0.3);
+  --selection-bg: rgba(255, 255, 255, 0.22);
+  --selection-text: #ffffff;
+}
+
+/* 2. Studio Pro Blue (Logic Pro / Xcode aesthetic) */
+:root[data-theme="appleblue"] {
+  color-scheme: dark;
+  --bg-canvas: #121418;
+  --bg-sidebar: #17191e;
+  --bg-panel: #14161b;
+  --bg-article: #1b1e24;
+  --bg-ctrl: #20242c;
+  --bg-hover: rgba(255, 255, 255, 0.05);
+  --border-subtle: rgba(255, 255, 255, 0.09);
+  --border-ctrl: rgba(255, 255, 255, 0.11);
+  --border-focus: rgba(59, 130, 246, 0.65);
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --nav-active-bg: rgba(59, 130, 246, 0.16);
+  --nav-active-text: #93c5fd;
+  --accent-dot: #3b82f6;
+  --accent-text: #60a5fa;
+  --cta-bg: #3b82f6;
+  --cta-text: #ffffff;
+  --play-bg: #3b82f6;
+  --play-text: #ffffff;
+  --wave-played: #60a5fa;
+  --wave-idle: #2a2f3a;
+  --cue-bg: rgba(59, 130, 246, 0.2);
+  --cue-text: #eff6ff;
+  --cue-ring: rgba(96, 165, 250, 0.4);
+  --badge-bg: rgba(59, 130, 246, 0.14);
+  --badge-text: #93c5fd;
+  --scroll-thumb: rgba(148, 163, 184, 0.22);
+  --scroll-thumb-hover: rgba(96, 165, 250, 0.45);
+  --selection-bg: rgba(59, 130, 246, 0.35);
+  --selection-text: #ffffff;
+}
+
+/* 3. Analog Studio Amber (Teenage Engineering / Ableton aesthetic) */
+:root[data-theme="amberstudio"] {
+  color-scheme: dark;
+  --bg-canvas: #0c0c0e;
+  --bg-sidebar: #131316;
+  --bg-panel: #111114;
+  --bg-article: #18181c;
+  --bg-ctrl: #1d1d22;
+  --bg-hover: rgba(255, 255, 255, 0.05);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-ctrl: rgba(255, 255, 255, 0.11);
+  --border-focus: rgba(245, 158, 11, 0.65);
+  --text-primary: #f5f5f4;
+  --text-secondary: #a8a29e;
+  --text-muted: #78716c;
+  --nav-active-bg: rgba(245, 158, 11, 0.14);
+  --nav-active-text: #fcd34d;
+  --accent-dot: #f59e0b;
+  --accent-text: #fbbf24;
+  --cta-bg: #f5f5f4;
+  --cta-text: #0c0c0e;
+  --play-bg: #f59e0b;
+  --play-text: #0c0c0e;
+  --wave-played: #f59e0b;
+  --wave-idle: #292524;
+  --cue-bg: rgba(245, 158, 11, 0.16);
+  --cue-text: #fef3c7;
+  --cue-ring: rgba(245, 158, 11, 0.36);
+  --badge-bg: rgba(245, 158, 11, 0.14);
+  --badge-text: #fcd34d;
+  --scroll-thumb: rgba(168, 162, 158, 0.22);
+  --scroll-thumb-hover: rgba(245, 158, 11, 0.45);
+  --selection-bg: rgba(245, 158, 11, 0.32);
+  --selection-text: #ffffff;
+}
+
+/* 4. Pro Paper Light (Apple Notes / Notion aesthetic) */
+:root[data-theme="paperlight"] {
+  color-scheme: light;
+  --bg-canvas: #f6f6f7;
+  --bg-sidebar: #fbfbfb;
+  --bg-panel: #ffffff;
+  --bg-article: #ffffff;
+  --bg-ctrl: #f4f4f5;
+  --bg-hover: rgba(17, 24, 39, 0.05);
+  --border-subtle: rgba(15, 23, 42, 0.09);
+  --border-ctrl: rgba(15, 23, 42, 0.12);
+  --border-focus: rgba(17, 24, 39, 0.45);
+  --text-primary: #111827;
+  --text-secondary: #4b5563;
+  --text-muted: #6b7280;
+  --nav-active-bg: rgba(17, 24, 39, 0.07);
+  --nav-active-text: #111827;
+  --accent-dot: #111827;
+  --accent-text: #1f2937;
+  --cta-bg: #111827;
+  --cta-text: #ffffff;
+  --play-bg: #111827;
+  --play-text: #ffffff;
+  --wave-played: #1f2937;
+  --wave-idle: #e4e4e7;
+  --cue-bg: rgba(37, 99, 235, 0.1);
+  --cue-text: #111827;
+  --cue-ring: rgba(37, 99, 235, 0.26);
+  --badge-bg: rgba(17, 24, 39, 0.06);
+  --badge-text: #374151;
+  --scroll-thumb: #d4d4d8;
+  --scroll-thumb-hover: #a1a1aa;
+  --selection-bg: #dbeafe;
+  --selection-text: #0f172a;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, Roboto, sans-serif;
+  }
+
+  ::selection,
+  textarea::selection,
+  input::selection {
+    background-color: var(--selection-bg);
+    color: var(--selection-text);
+  }
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+}

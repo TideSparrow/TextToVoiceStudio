@@ -1,0 +1,255 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Check,
+  ChevronDown,
+  Clock,
+  Loader2,
+  Search,
+  Square,
+  Volume2,
+} from "lucide-react";
+import type { VoiceInfo } from "../lib/types";
+
+interface VoicePickerDropdownProps {
+  voices: VoiceInfo[];
+  recentVoices: VoiceInfo[];
+  recommendedVoices: VoiceInfo[];
+  otherVoices: VoiceInfo[];
+  selectedVoice: string;
+  onSelect: (shortName: string) => void;
+  onPreview: (voice: VoiceInfo) => void;
+  loadingPreviewVoice: string | null;
+  playingPreviewVoice: string | null;
+  recentLabel: string;
+  recommendedLabel: string;
+  allVoicesLabel: string;
+  isDark: boolean;
+}
+
+export function VoicePickerDropdown({
+  voices,
+  recentVoices,
+  recommendedVoices,
+  otherVoices,
+  selectedVoice,
+  onSelect,
+  onPreview,
+  loadingPreviewVoice,
+  playingPreviewVoice,
+  recentLabel,
+  recommendedLabel,
+  allVoicesLabel,
+  isDark: _isDark,
+}: VoicePickerDropdownProps) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const activeVoice = useMemo(
+    () => voices.find((v) => v.shortName === selectedVoice) ?? voices[0],
+    [voices, selectedVoice]
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    window.setTimeout(() => searchInputRef.current?.focus(), 20);
+
+    function handleOutsideClick(e: globalThis.MouseEvent) {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  const { filteredRecent, filteredRec, filteredOther } = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const matches = (v: VoiceInfo) =>
+      !q ||
+      v.friendlyName.toLowerCase().includes(q) ||
+      v.shortName.toLowerCase().includes(q) ||
+      v.locale.toLowerCase().includes(q);
+    const recentMatched = recentVoices.filter(matches);
+    const recentIds = new Set(recentMatched.map((v) => v.shortName));
+    return {
+      filteredRecent: recentMatched,
+      filteredRec: recommendedVoices.filter(
+        (v) => !recentIds.has(v.shortName) && matches(v)
+      ),
+      filteredOther: otherVoices
+        .filter((v) => !recentIds.has(v.shortName) && matches(v))
+        .slice(0, 80),
+    };
+  }, [query, recentVoices, recommendedVoices, otherVoices]);
+
+  function renderVoiceRow(v: VoiceInfo, isRecommended: boolean) {
+    const isSelected = v.shortName === selectedVoice;
+    const isLoading = loadingPreviewVoice === v.shortName;
+    const isPlaying = playingPreviewVoice === v.shortName;
+
+    return (
+      <div
+        key={v.shortName}
+        className="group flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 transition"
+        style={{
+          backgroundColor: isSelected ? "var(--nav-active-bg)" : "transparent",
+          color: isSelected ? "var(--nav-active-text)" : "var(--text-primary)",
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            onSelect(v.shortName);
+            setOpen(false);
+          }}
+          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+        >
+          <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+            {isSelected ? (
+              <Check className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+            ) : isRecommended ? (
+              <span className="text-[10px] text-[var(--accent-text)]">★</span>
+            ) : null}
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-xs font-medium">{v.friendlyName}</div>
+            <div className="truncate font-mono text-[10px] text-[var(--text-muted)]">
+              {v.locale} · {v.gender}
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onPreview(v);
+          }}
+          disabled={isLoading}
+          title="Preview voice"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition disabled:opacity-60"
+          style={{
+            backgroundColor: isPlaying ? "var(--play-bg)" : "var(--bg-ctrl)",
+            borderColor: isPlaying ? "transparent" : "var(--border-ctrl)",
+            color: isPlaying ? "var(--play-text)" : "var(--text-secondary)",
+          }}
+        >
+          {isLoading ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : isPlaying ? (
+            <Square className="h-2.5 w-2.5 fill-current" />
+          ) : (
+            <Volume2 className="h-3.5 w-3.5" />
+          )}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div ref={rootRef} data-no-drag className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex max-w-[235px] items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition"
+        style={{
+          backgroundColor: open ? "var(--nav-active-bg)" : "var(--bg-ctrl)",
+          borderColor: open ? "var(--border-focus)" : "var(--border-ctrl)",
+          color: "var(--text-primary)",
+        }}
+      >
+        <Volume2 className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
+        <span className="truncate">
+          {activeVoice?.friendlyName ?? selectedVoice}
+        </span>
+        <ChevronDown
+          className={`h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-transform ${
+            open ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div
+          className="absolute right-0 top-full z-50 mt-2 w-80 overflow-hidden rounded-xl border shadow-2xl"
+          style={{
+            backgroundColor: "var(--bg-panel)",
+            borderColor: "var(--border-ctrl)",
+            color: "var(--text-primary)",
+          }}
+        >
+          {/* Search input */}
+          <div
+            className="flex items-center gap-2 border-b px-3 py-2.5"
+            style={{ borderColor: "var(--border-subtle)" }}
+          >
+            <Search className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search voice (zh-CN, en-US, Yunxi...)"
+              className="w-full bg-transparent text-xs text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)]"
+            />
+          </div>
+
+          {/* Scrollable Voice List */}
+          <div className="max-h-80 overflow-y-auto p-2">
+            {filteredRecent.length > 0 && (
+              <div className="mb-2">
+                <div className="flex items-center gap-1 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  <Clock className="h-3 w-3" />
+                  <span>{recentLabel}</span>
+                </div>
+                <div className="space-y-0.5">
+                  {filteredRecent.map((v) => renderVoiceRow(v, false))}
+                </div>
+              </div>
+            )}
+
+            {filteredRec.length > 0 && (
+              <div className="mb-2">
+                <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  {recommendedLabel}
+                </div>
+                <div className="space-y-0.5">
+                  {filteredRec.map((v) => renderVoiceRow(v, true))}
+                </div>
+              </div>
+            )}
+
+            {filteredOther.length > 0 && (
+              <div>
+                <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  {allVoicesLabel}
+                </div>
+                <div className="space-y-0.5">
+                  {filteredOther.map((v) => renderVoiceRow(v, false))}
+                </div>
+              </div>
+            )}
+
+            {filteredRecent.length === 0 &&
+              filteredRec.length === 0 &&
+              filteredOther.length === 0 && (
+                <div className="py-6 text-center text-xs text-[var(--text-muted)]">
+                  No matching voices
+                </div>
+              )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

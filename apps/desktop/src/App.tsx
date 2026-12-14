@@ -1,0 +1,2241 @@
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type MouseEvent,
+} from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import {
+  Check,
+  Clock,
+  Coffee,
+  Copy,
+  Download,
+  FileAudio,
+  FileCode2,
+  FileText,
+  FileUp,
+  FolderDown,
+  Globe,
+  HelpCircle,
+  Layers,
+  Loader2,
+  Mic,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Pause,
+  Play,
+  Plus,
+  Settings,
+  Share2,
+  Sparkles,
+  Square,
+  Trash2,
+  Volume2,
+  X,
+} from "lucide-react";
+import {
+  detectInitialLocale,
+  LOCALE_OPTIONS,
+  TRANSLATIONS,
+  type LocaleCode,
+} from "./i18n/locales";
+import { VoicePickerDropdown } from "./components/VoicePickerDropdown";
+import { SettingsModal } from "./components/SettingsModal";
+import { HelpModal } from "./components/HelpModal";
+import { ThemePickerDropdown } from "./components/ThemePicker";
+import {
+  isDarkTheme,
+  loadSavedTheme,
+  type ThemeId,
+} from "./lib/theme";
+import {
+  buildEmbedSnippet,
+  buildStandaloneHtml,
+  BUY_ME_A_COFFEE_URL,
+  checkForAppUpdate,
+  downloadBase64Mp3,
+  downloadTextFile,
+  exportWebBundleBridge,
+  FALLBACK_VOICES,
+  fetchVoices,
+  getAppVersion,
+  getBundledPlayerJs,
+  getSampleTextForLocale,
+  isTauriRuntime,
+  openExternalUrl,
+  parseMarkdownClient,
+  previewVoiceBridge,
+  readDroppedFilesBridge,
+  slugifyTitle,
+  synthesizeDocumentBridge,
+  type EmbedHostingMode,
+  type UpdateInfo,
+} from "./lib/ttsBridge";
+import type {
+  Cue,
+  StudioDocument,
+  SynthesisResponse,
+  VoiceInfo,
+} from "./lib/types";
+
+type NavTab = "docs" | "batch" | "voices" | "export";
+
+const SPEEDS = [1, 1.25, 1.5, 1.75, 2];
+
+const WAVEFORM_BARS = [
+  28, 45, 62, 38, 76, 92, 54, 41, 68, 84, 96, 60, 48, 72, 88, 52, 34, 65, 90, 74,
+  46, 58, 82, 94, 64, 40, 70, 86, 55, 42, 78, 91, 63, 49, 73, 85, 57, 36, 66, 80,
+  50, 44, 69, 83, 61, 39, 54, 72,
+];
+
+function getInitialDocs(locale: LocaleCode): StudioDocument[] {
+  if (locale === "zh-CN") {
+    return [
+      {
+        id: "doc-welcome",
+        title: "快速上手 Text to Voice Studio",
+        updatedAt: "示例",
+        markdown: `# 欢迎使用 Text to Voice Studio
+
+Text to Voice Studio 可以把 Markdown 文稿直接合成为 MP3 音频与 SRT/VTT 字幕，内置 300+ 微软 Edge 神经语音，无需 API Key，开箱即用。
+
+<!-- voice: zh-CN-XiaoxiaoNeural -->
+你可以给不同段落指定不同音色。点击右侧预览中的任意一句话，播放器会自动跳转到那一句开始朗读，并实时高亮当前句子。
+
+<!-- voice: zh-CN-YunxiNeural -->
+修改其中某一段文案后，SHA-256 增量哈希会自动跳过未改动段落，只重新合成改过的部分。点底部按钮即可导出 MP3、字幕或离线网页播放器。`,
+      },
+      {
+        id: "doc-podcast",
+        title: "双语播客开场示例",
+        updatedAt: "示例",
+        markdown: `# 每周科技播客
+
+<!-- voice: zh-CN-YunxiNeural -->
+大家好，欢迎收听本期节目。今天我们来聊聊如何零成本给静态博客加上逐句高亮的语音朗读。
+
+<!-- voice: en-US-AndrewMultilingualNeural -->
+With a single lightweight Web Component and an aligned cues file, readers can click any sentence to jump straight to that moment in the audio.
+
+<!-- voice: ja-JP-NanamiNeural -->
+ブラウザだけで動く軽量な Web コンポーネントを使えば、記事の好きな文からすぐ再生できます。`,
+      },
+    ];
+  }
+
+  return [
+    {
+      id: "doc-welcome",
+      title: "Getting Started with Text to Voice Studio",
+      updatedAt: "Sample",
+      markdown: `# Welcome to Text to Voice Studio
+
+Text to Voice Studio turns Markdown files into MP3 audio and SRT/VTT subtitles using 300+ built-in Microsoft Edge neural voices, with no API key required.
+
+<!-- voice: en-US-AvaMultilingualNeural -->
+You can assign a different voice to any paragraph. Click any sentence in the live preview on the right to jump straight to that line with real-time highlight sync.
+
+<!-- voice: zh-CN-YunxiNeural -->
+同样支持中英日韩等多语种混排。修改单段文案时，SHA-256 增量缓存会自动跳过未改动的段落，只重新合成变化的部分。`,
+    },
+    {
+      id: "doc-podcast",
+      title: "Multilingual Podcast Intro",
+      updatedAt: "Sample",
+      markdown: `# Weekly Tech Briefing
+
+Today's episode covers how static blogs add synced audio playback with two static files and no backend server.
+
+<!-- voice: ja-JP-NanamiNeural -->
+ブラウザだけで動く軽量な Web コンポーネントを使えば、記事の好きな文からすぐ再生できます。`,
+    },
+  ];
+}
+
+function formatClock(secs: number): string {
+  if (!Number.isFinite(secs) || secs < 0) return "0:00";
+  const m = Math.floor(secs / 60);
+  const s = Math.floor(secs % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+function loadSavedDocs(locale: LocaleCode): StudioDocument[] {
+  const defaults = getInitialDocs(locale);
+  if (typeof window === "undefined") return defaults;
+  try {
+    const raw = window.localStorage.getItem("ets-docs-v1");
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as StudioDocument[];
+    if (!Array.isArray(parsed) || parsed.length === 0) return defaults;
+    return parsed.map((doc) => {
+      if (
+        doc.id === "doc-welcome" &&
+        doc.markdown.includes("# Edge TTS Studio Audio Demo")
+      ) {
+        return defaults[0];
+      }
+      if (doc.id === "doc-podcast" && doc.title === "Bilingual Podcast Intro") {
+        return defaults[1];
+      }
+      return doc;
+    });
+  } catch {
+    return defaults;
+  }
+}
+
+function loadRecentVoiceIds(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem("ets-recent-voices");
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as string[];
+    return Array.isArray(parsed) ? parsed.slice(0, 6) : [];
+  } catch {
+    return [];
+  }
+}
+
+function formatNowLabel(): string {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, "0")}:${String(
+    now.getMinutes()
+  ).padStart(2, "0")}`;
+}
+
+export default function App() {
+  const [locale, setLocale] = useState<LocaleCode>(() => detectInitialLocale());
+  const t = TRANSLATIONS[locale];
+
+  const [theme, setTheme] = useState<ThemeId>(() => loadSavedTheme());
+  const isDark = isDarkTheme(theme);
+  const [immersive, setImmersive] = useState<boolean>(false);
+  const [isDragOver, setIsDragOver] = useState<boolean>(false);
+
+  const [activeTab, setActiveTab] = useState<NavTab>("docs");
+  const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [helpOpen, setHelpOpen] = useState<boolean>(false);
+  const [docs, setDocs] = useState<StudioDocument[]>(() =>
+    loadSavedDocs(detectInitialLocale())
+  );
+  const [activeDocId, setActiveDocId] = useState<string>(() => {
+    const saved =
+      typeof window !== "undefined"
+        ? window.localStorage.getItem("ets-active-doc-id")
+        : null;
+    const loaded = loadSavedDocs(detectInitialLocale());
+    return saved && loaded.some((d) => d.id === saved) ? saved : loaded[0].id;
+  });
+
+  const [voices, setVoices] = useState<VoiceInfo[]>(FALLBACK_VOICES);
+  const [recentVoiceIds, setRecentVoiceIds] = useState<string[]>(() =>
+    loadRecentVoiceIds()
+  );
+  const [selectedVoice, setSelectedVoice] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      const saved = window.localStorage.getItem("ets-selected-voice");
+      if (saved) return saved;
+    }
+    return (
+      LOCALE_OPTIONS.find((l) => l.code === detectInitialLocale())
+        ?.recommendedVoices[0] ?? "en-US-AndrewMultilingualNeural"
+    );
+  });
+  const [rate, setRate] = useState<string>("+0%");
+  const [pitch, setPitch] = useState<string>("+0Hz");
+  const [voiceSearch, setVoiceSearch] = useState<string>("");
+  const [voiceLocaleFilter, setVoiceLocaleFilter] = useState<string>("all");
+  const [customPreviewText, setCustomPreviewText] = useState<string>("");
+  const [loadingPreviewVoice, setLoadingPreviewVoice] = useState<string | null>(
+    null
+  );
+  const [playingPreviewVoice, setPlayingPreviewVoice] = useState<string | null>(
+    null
+  );
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  const [isSynthesizing, setIsSynthesizing] = useState(false);
+  const [synthesis, setSynthesis] = useState<SynthesisResponse | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Playback state
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [playbackSpeedIdx, setPlaybackSpeedIdx] = useState(0);
+  const simRafRef = useRef<number | null>(null);
+
+  // Updater & Export state
+  const [appVersion, setAppVersion] = useState("0.1.0");
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [exportToast, setExportToast] = useState<string | null>(null);
+  const [copiedEmbed, setCopiedEmbed] = useState(false);
+  const [embedHostingMode, setEmbedHostingMode] =
+    useState<EmbedHostingMode>("self-hosted");
+  const [embedBaseUrl, setEmbedBaseUrl] = useState<string>("./audio");
+  const [embedTheme, setEmbedTheme] = useState<"light" | "dark">("dark");
+  const [lastExportedDir, setLastExportedDir] = useState<string | null>(null);
+  const [defaultExportDir, setDefaultExportDir] = useState<string>(() => {
+    if (typeof window === "undefined") return "";
+    return window.localStorage.getItem("ets-default-export-dir") ?? "";
+  });
+  const [customMcpBinaryPath, setCustomMcpBinaryPath] = useState<string>(() => {
+    if (typeof window === "undefined") return "";
+    return window.localStorage.getItem("ets-mcp-binary-path") ?? "";
+  });
+
+  const inTauri = isTauriRuntime();
+
+  function handleWindowDragMouseDown(e: MouseEvent<HTMLElement>) {
+    if (!inTauri || e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (
+      target?.closest(
+        "button, input, select, option, textarea, a, [data-no-drag]"
+      )
+    ) {
+      return;
+    }
+    if (e.detail === 2) {
+      void getCurrentWindow().toggleMaximize();
+    } else {
+      void getCurrentWindow().startDragging();
+    }
+  }
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    window.localStorage.setItem("ets-theme", theme);
+  }, [theme]);
+
+  useEffect(() => {
+    window.localStorage.setItem("ets-default-export-dir", defaultExportDir);
+  }, [defaultExportDir]);
+
+  useEffect(() => {
+    window.localStorage.setItem("ets-mcp-binary-path", customMcpBinaryPath);
+  }, [customMcpBinaryPath]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === ",") {
+        e.preventDefault();
+        setSettingsOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("ets-docs-v1", JSON.stringify(docs));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [docs]);
+
+  useEffect(() => {
+    window.localStorage.setItem("ets-active-doc-id", activeDocId);
+  }, [activeDocId]);
+
+  useEffect(() => {
+    window.localStorage.setItem("ets-selected-voice", selectedVoice);
+  }, [selectedVoice]);
+
+  useEffect(() => {
+    window.localStorage.setItem(
+      "ets-recent-voices",
+      JSON.stringify(recentVoiceIds)
+    );
+  }, [recentVoiceIds]);
+
+  function recordRecentVoice(shortName: string) {
+    setRecentVoiceIds((prev) =>
+      [shortName, ...prev.filter((id) => id !== shortName)].slice(0, 6)
+    );
+  }
+
+  function handleSelectVoice(shortName: string) {
+    setSelectedVoice(shortName);
+    recordRecentVoice(shortName);
+  }
+
+  const recentVoices = useMemo(() => {
+    const byId = new Map(voices.map((v) => [v.shortName, v]));
+    return recentVoiceIds
+      .map((id) => byId.get(id))
+      .filter((v): v is VoiceInfo => Boolean(v));
+  }, [voices, recentVoiceIds]);
+
+  const activeDoc = useMemo(
+    () => docs.find((d) => d.id === activeDocId) ?? docs[0],
+    [docs, activeDocId]
+  );
+
+  const parsedBlocks = useMemo(
+    () => parseMarkdownClient(activeDoc.markdown, selectedVoice, rate, pitch),
+    [activeDoc.markdown, selectedVoice, rate, pitch]
+  );
+
+  const recommendedVoiceSet = useMemo(() => {
+    const opt = LOCALE_OPTIONS.find((l) => l.code === locale);
+    return new Set(opt?.recommendedVoices ?? []);
+  }, [locale]);
+
+  const { recommendedVoices, otherVoices } = useMemo(() => {
+    const rec: VoiceInfo[] = [];
+    const rest: VoiceInfo[] = [];
+    for (const v of voices) {
+      if (recommendedVoiceSet.has(v.shortName)) {
+        rec.push(v);
+      } else {
+        rest.push(v);
+      }
+    }
+    return { recommendedVoices: rec, otherVoices: rest };
+  }, [voices, recommendedVoiceSet]);
+
+  useEffect(() => {
+    void fetchVoices().then(setVoices);
+    void getAppVersion().then(setAppVersion);
+    void checkForAppUpdate().then((info) => {
+      if (info) setUpdateInfo(info);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!synthesis && !inTauri) {
+      void handleSynthesize();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.playbackRate = SPEEDS[playbackSpeedIdx];
+  }, [playbackSpeedIdx]);
+
+  useEffect(() => {
+    return () => {
+      if (simRafRef.current !== null) cancelAnimationFrame(simRafRef.current);
+      if (previewAudioRef.current) {
+        previewAudioRef.current.pause();
+        previewAudioRef.current = null;
+      }
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  const totalDuration = synthesis?.summary.durationSecs ?? 0;
+
+  const activeCueId = useMemo(() => {
+    if (!synthesis) return null;
+    const found = synthesis.summary.cues.find(
+      (c) => currentTime >= c.start && currentTime <= c.end + 0.08
+    );
+    return found?.id ?? null;
+  }, [synthesis, currentTime]);
+
+  function stopSimLoop() {
+    if (simRafRef.current !== null) {
+      cancelAnimationFrame(simRafRef.current);
+      simRafRef.current = null;
+    }
+  }
+
+  function startSimLoop(startAt: number) {
+    stopSimLoop();
+    let cur = startAt;
+    let lastTs = performance.now();
+    setIsPlaying(true);
+
+    const tick = (now: number) => {
+      const dt = ((now - lastTs) / 1000) * SPEEDS[playbackSpeedIdx];
+      lastTs = now;
+      cur += dt;
+      if (totalDuration > 0 && cur >= totalDuration) {
+        setCurrentTime(0);
+        setIsPlaying(false);
+        return;
+      }
+      setCurrentTime(cur);
+      simRafRef.current = requestAnimationFrame(tick);
+    };
+    simRafRef.current = requestAnimationFrame(tick);
+  }
+
+  async function handleSynthesize() {
+    setIsSynthesizing(true);
+    setErrorMsg(null);
+    stopSimLoop();
+    setIsPlaying(false);
+    setCurrentTime(0);
+
+    try {
+      recordRecentVoice(selectedVoice);
+      const res = await synthesizeDocumentBridge({
+        title: activeDoc.title,
+        markdown: activeDoc.markdown,
+        defaultVoice: selectedVoice,
+        defaultRate: rate,
+        defaultPitch: pitch,
+      });
+      setSynthesis(res);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsSynthesizing(false);
+    }
+  }
+
+  function handleTogglePlay() {
+    if (!synthesis || synthesis.summary.cues.length === 0) return;
+
+    if (!synthesis.isSimulated && audioRef.current && synthesis.audioUrl) {
+      if (audioRef.current.paused) {
+        void audioRef.current.play();
+        setIsPlaying(true);
+      } else {
+        audioRef.current.pause();
+        setIsPlaying(false);
+      }
+      return;
+    }
+
+    if (isPlaying) {
+      stopSimLoop();
+      setIsPlaying(false);
+    } else {
+      startSimLoop(currentTime);
+    }
+  }
+
+  function handleSeek(seconds: number, autoplay = false) {
+    const clamped = Math.max(0, Math.min(seconds, totalDuration || 0));
+    setCurrentTime(clamped);
+
+    if (synthesis && !synthesis.isSimulated && audioRef.current && synthesis.audioUrl) {
+      audioRef.current.currentTime = clamped;
+      if (autoplay) {
+        void audioRef.current.play();
+        setIsPlaying(true);
+      }
+      return;
+    }
+
+    if (autoplay) {
+      startSimLoop(clamped);
+    }
+  }
+
+  function handleCueClick(cue: Cue) {
+    handleSeek(cue.start, true);
+  }
+
+  function updateActiveDoc(patch: Partial<StudioDocument>) {
+    setDocs((prev) =>
+      prev.map((d) =>
+        d.id === activeDoc.id
+          ? { ...d, ...patch, updatedAt: formatNowLabel() }
+          : d
+      )
+    );
+  }
+
+  function handleDeleteDoc(id: string) {
+    setDocs((prev) => {
+      if (prev.length <= 1) return prev;
+      const next = prev.filter((d) => d.id !== id);
+      if (activeDocId === id) {
+        setActiveDocId(next[0].id);
+      }
+      return next;
+    });
+  }
+
+  function importDocuments(items: Array<{ title: string; content: string }>) {
+    if (items.length === 0) return;
+    const now = Date.now();
+    const created: StudioDocument[] = items.map((item, idx) => ({
+      id: `doc-${now}-${idx}`,
+      title: item.title,
+      markdown: item.content,
+      updatedAt: "Imported",
+    }));
+    setDocs((prev) => [...created, ...prev]);
+    setActiveDocId(created[0].id);
+    setActiveTab("docs");
+    setSynthesis(null);
+    setCurrentTime(0);
+    setIsPlaying(false);
+    stopSimLoop();
+  }
+
+  // Native Tauri OS file drag-and-drop listener
+  useEffect(() => {
+    if (!inTauri) return;
+    let unlisten: (() => void) | null = null;
+    let disposed = false;
+
+    void getCurrentWindow()
+      .onDragDropEvent((event) => {
+        if (disposed) return;
+        const payload = event.payload;
+        if (payload.type === "enter" || payload.type === "over") {
+          setIsDragOver(true);
+        } else if (payload.type === "leave") {
+          setIsDragOver(false);
+        } else if (payload.type === "drop") {
+          setIsDragOver(false);
+          if (payload.paths.length > 0) {
+            void readDroppedFilesBridge(payload.paths)
+              .then((files) => {
+                if (files.length > 0) {
+                  importDocuments(files);
+                }
+              })
+              .catch((err) => {
+                setErrorMsg(err instanceof Error ? err.message : String(err));
+              });
+          }
+        }
+      })
+      .then((fn) => {
+        if (disposed) {
+          fn();
+        } else {
+          unlisten = fn;
+        }
+      });
+
+    return () => {
+      disposed = true;
+      if (unlisten) unlisten();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inTauri]);
+
+  function handleHtmlDragOver(e: DragEvent<HTMLDivElement>) {
+    if (inTauri) return;
+    if (e.dataTransfer?.types.includes("Files")) {
+      e.preventDefault();
+      setIsDragOver(true);
+    }
+  }
+
+  function handleHtmlDragLeave(e: DragEvent<HTMLDivElement>) {
+    if (inTauri) return;
+    if (e.currentTarget === e.target) {
+      setIsDragOver(false);
+    }
+  }
+
+  async function handleHtmlDrop(e: DragEvent<HTMLDivElement>) {
+    if (inTauri) return;
+    e.preventDefault();
+    setIsDragOver(false);
+    const files = Array.from(e.dataTransfer.files);
+    const imported: Array<{ title: string; content: string }> = [];
+    for (const file of files) {
+      if (!/\.(md|markdown|txt|mdx|rst|srt|vtt)$/i.test(file.name)) continue;
+      const content = await file.text();
+      const title = file.name.replace(/\.[^.]+$/, "") || "Imported Script";
+      imported.push({ title, content });
+    }
+    importDocuments(imported);
+  }
+
+  function handleNewDoc() {
+    const id = `doc-${Date.now()}`;
+    const next: StudioDocument = {
+      id,
+      title: `Untitled Script ${docs.length + 1}`,
+      updatedAt: "Just now",
+      markdown: `# New Audio Article\n\nWrite or paste your Markdown content here, then click Synthesize to generate aligned MP3 and subtitles.`,
+    };
+    setDocs((prev) => [next, ...prev]);
+    setActiveDocId(id);
+    setActiveTab("docs");
+  }
+
+  function handleInsertVoiceDirective(voiceShortName: string) {
+    const snippet = `\n\n<!-- voice: ${voiceShortName} -->\n`;
+    updateActiveDoc({ markdown: activeDoc.markdown + snippet });
+  }
+
+  function triggerExportToast(label: string) {
+    setExportToast(label);
+    window.setTimeout(() => {
+      setExportToast((cur) => (cur === label ? null : cur));
+    }, 6500);
+  }
+
+  function handleExportFormat(
+    kind: "mp3" | "srt" | "vtt" | "cues" | "standalone" | "playerjs"
+  ) {
+    if (!synthesis && kind !== "playerjs") return;
+    const slug = slugifyTitle(activeDoc.title);
+
+    if (kind === "playerjs") {
+      downloadTextFile(
+        "edge-tts-player.js",
+        getBundledPlayerJs(),
+        "text/javascript;charset=utf-8"
+      );
+      triggerExportToast("edge-tts-player.js");
+      return;
+    }
+
+    if (!synthesis) return;
+
+    if (kind === "mp3") {
+      if (synthesis.audioBase64) {
+        downloadBase64Mp3(`${slug}.mp3`, synthesis.audioBase64);
+      }
+      triggerExportToast(`${slug}.mp3`);
+    } else if (kind === "srt") {
+      downloadTextFile(`${slug}.srt`, synthesis.summary.srt);
+      triggerExportToast(`${slug}.srt`);
+    } else if (kind === "vtt") {
+      downloadTextFile(
+        `${slug}.vtt`,
+        synthesis.summary.vtt,
+        "text/vtt;charset=utf-8"
+      );
+      triggerExportToast(`${slug}.vtt`);
+    } else if (kind === "standalone") {
+      const html = buildStandaloneHtml({
+        title: activeDoc.title,
+        cuesJson: synthesis.summary.cuesJson,
+        audioBase64: synthesis.audioBase64,
+        theme: embedTheme,
+      });
+      downloadTextFile(
+        `${slug}.standalone.html`,
+        html,
+        "text/html;charset=utf-8"
+      );
+      triggerExportToast(`${slug}.standalone.html`);
+    } else {
+      downloadTextFile(
+        `${slug}.cues.json`,
+        synthesis.summary.cuesJson,
+        "application/json;charset=utf-8"
+      );
+      triggerExportToast(`${slug}.cues.json`);
+    }
+  }
+
+  async function handleExportWebBundle() {
+    if (!synthesis) return;
+    try {
+      const res = await exportWebBundleBridge({
+        title: activeDoc.title,
+        audioBase64: synthesis.audioBase64,
+        srt: synthesis.summary.srt,
+        vtt: synthesis.summary.vtt,
+        cuesJson: synthesis.summary.cuesJson,
+        theme: embedTheme,
+        defaultExportDir: defaultExportDir || undefined,
+      });
+      if (!res) return;
+      if (res.exportedDir) {
+        setLastExportedDir(res.exportedDir);
+      }
+      triggerExportToast(
+        res.exportedDir
+          ? `${res.files.length} files`
+          : res.files[0] ?? "web-bundle"
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  const embedSnippet = useMemo(
+    () =>
+      buildEmbedSnippet({
+        title: activeDoc.title,
+        baseName: slugifyTitle(activeDoc.title),
+        baseUrl: embedBaseUrl,
+        hostingMode: embedHostingMode,
+        theme: embedTheme,
+      }),
+    [activeDoc.title, embedBaseUrl, embedHostingMode, embedTheme]
+  );
+
+  async function handleCopyEmbed() {
+    await navigator.clipboard.writeText(embedSnippet);
+    setCopiedEmbed(true);
+    triggerExportToast("<edge-tts-player>");
+    window.setTimeout(() => setCopiedEmbed(false), 2000);
+  }
+
+  async function handleManualUpdateCheck() {
+    setCheckingUpdate(true);
+    const info = await checkForAppUpdate();
+    setUpdateInfo(info);
+    setCheckingUpdate(false);
+  }
+
+  const cuesByBlock = useMemo(() => {
+    const map = new Map<string, Cue[]>();
+    for (const cue of synthesis?.summary.cues ?? []) {
+      const list = map.get(cue.blockId) ?? [];
+      list.push(cue);
+      map.set(cue.blockId, list);
+    }
+    return map;
+  }, [synthesis]);
+
+  function stopVoicePreview() {
+    if (previewAudioRef.current) {
+      previewAudioRef.current.pause();
+      previewAudioRef.current = null;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setPlayingPreviewVoice(null);
+    setLoadingPreviewVoice(null);
+  }
+
+  async function handlePreviewVoice(v: VoiceInfo) {
+    if (playingPreviewVoice === v.shortName) {
+      stopVoicePreview();
+      return;
+    }
+
+    stopVoicePreview();
+    setErrorMsg(null);
+    const sampleText =
+      customPreviewText.trim() || getSampleTextForLocale(v.locale);
+
+    if (inTauri) {
+      setLoadingPreviewVoice(v.shortName);
+      try {
+        const audioUrl = await previewVoiceBridge(v.shortName, sampleText);
+        if (!audioUrl) {
+          setLoadingPreviewVoice(null);
+          return;
+        }
+        const audio = new Audio(audioUrl);
+        previewAudioRef.current = audio;
+        audio.onended = () => {
+          setPlayingPreviewVoice((cur) =>
+            cur === v.shortName ? null : cur
+          );
+        };
+        audio.onerror = () => {
+          setPlayingPreviewVoice((cur) =>
+            cur === v.shortName ? null : cur
+          );
+        };
+        setLoadingPreviewVoice(null);
+        setPlayingPreviewVoice(v.shortName);
+        await audio.play();
+      } catch (err) {
+        setLoadingPreviewVoice(null);
+        setPlayingPreviewVoice(null);
+        setErrorMsg(err instanceof Error ? err.message : String(err));
+      }
+      return;
+    }
+
+    // Browser preview fallback using Web Speech API
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      const utter = new SpeechSynthesisUtterance(sampleText);
+      utter.lang = v.locale;
+      utter.onend = () =>
+        setPlayingPreviewVoice((cur) => (cur === v.shortName ? null : cur));
+      utter.onerror = () =>
+        setPlayingPreviewVoice((cur) => (cur === v.shortName ? null : cur));
+      setPlayingPreviewVoice(v.shortName);
+      window.speechSynthesis.speak(utter);
+    }
+  }
+
+  const filteredVoices = useMemo(() => {
+    const q = voiceSearch.trim().toLowerCase();
+    return voices.filter((v) => {
+      if (
+        voiceLocaleFilter !== "all" &&
+        !v.locale.toLowerCase().startsWith(voiceLocaleFilter)
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        v.shortName.toLowerCase().includes(q) ||
+        v.friendlyName.toLowerCase().includes(q) ||
+        v.locale.toLowerCase().includes(q)
+      );
+    });
+  }, [voices, voiceSearch, voiceLocaleFilter]);
+
+  const progressRatio = totalDuration > 0 ? currentTime / totalDuration : 0;
+
+  // Theme-aware semantic utility classes (driven by CSS variables in index.css)
+  const surfaceBorder = "border-[var(--border-subtle)]";
+  const softBorder = "border-[var(--border-subtle)]";
+  const panelBg = "bg-[var(--bg-panel)]";
+  const controlCls =
+    "rounded-lg border border-[var(--border-ctrl)] bg-[var(--bg-ctrl)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] outline-none transition hover:border-[var(--border-focus)] focus:border-[var(--border-focus)]";
+
+  return (
+    <div
+      onDragOver={handleHtmlDragOver}
+      onDragLeave={handleHtmlDragLeave}
+      onDrop={(e) => void handleHtmlDrop(e)}
+      className="relative flex h-screen w-screen overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)] transition-colors duration-200"
+    >
+      {/* Hidden native audio element for real MP3 playback */}
+      {synthesis?.audioUrl && (
+        <audio
+          ref={audioRef}
+          src={synthesis.audioUrl}
+          onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+          onEnded={() => setIsPlaying(false)}
+        />
+      )}
+
+      {/* Left Sidebar (hidden in immersive focus mode) */}
+      {!immersive && (
+        <aside
+          className={`flex w-64 shrink-0 flex-col border-r ${surfaceBorder} bg-[var(--bg-sidebar)]`}
+        >
+          {/* Integrated macOS Overlay Traffic-Light Drag Region */}
+          <div
+            data-tauri-drag-region
+            onMouseDown={handleWindowDragMouseDown}
+            className={`flex select-none items-center justify-between gap-2 border-b ${softBorder} px-4 pb-4 ${
+              inTauri ? "pt-10" : "pt-4"
+            }`}
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <img
+                src="/app-icon.png"
+                alt="Text to Voice Studio"
+                className="h-9 w-9 shrink-0 rounded-lg"
+              />
+              <div className="min-w-0">
+                <div className="truncate text-sm font-semibold tracking-tight text-[var(--text-primary)]">
+                  Text to Voice Studio
+                </div>
+                <div className="truncate text-[11px] text-[var(--text-muted)]">
+                  {t.appTagline}
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setImmersive(true)}
+              title={t.immersiveMode}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            >
+              <PanelLeftClose className="h-4 w-4" />
+            </button>
+          </div>
+
+          {/* Navigation */}
+          <nav className="space-y-0.5 px-2.5 py-3">
+            {(
+              [
+                { id: "docs", label: t.navDocs, icon: FileText },
+                { id: "batch", label: t.navBatch, icon: Layers },
+                { id: "voices", label: t.navVoices, icon: Mic },
+                { id: "export", label: t.navExport, icon: Share2 },
+              ] as const
+            ).map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium transition hover:bg-[var(--bg-hover)]"
+                  style={{
+                    backgroundColor: active
+                      ? "var(--nav-active-bg)"
+                      : undefined,
+                    color: active
+                      ? "var(--nav-active-text)"
+                      : "var(--text-secondary)",
+                  }}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Saved Markdown Docs */}
+          <div className={`flex-1 overflow-y-auto border-t ${softBorder} px-3 py-3`}>
+            <div className="mb-2 flex items-center justify-between px-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                {t.documents}
+              </span>
+              <button
+                type="button"
+                onClick={handleNewDoc}
+                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium transition ${
+                  isDark
+                    ? "text-teal-400 hover:bg-teal-500/15"
+                    : "text-teal-700 hover:bg-teal-50"
+                }`}
+              >
+                <Plus className="h-3 w-3" />
+                {t.newDoc}
+              </button>
+            </div>
+            <div className="space-y-1">
+              {docs.map((doc) => {
+                const selected = doc.id === activeDoc.id;
+                return (
+                  <div
+                    key={doc.id}
+                    className={`group flex items-center gap-1 rounded-lg px-2.5 py-2 transition ${
+                      selected
+                        ? isDark
+                          ? "bg-slate-800/80 text-slate-50 ring-1 ring-slate-700/80"
+                          : "bg-slate-100 text-slate-900"
+                        : isDark
+                          ? "text-slate-400 hover:bg-slate-800/40 hover:text-slate-200"
+                          : "text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveDocId(doc.id);
+                        setActiveTab("docs");
+                      }}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <div className="truncate text-xs font-medium">
+                        {doc.title}
+                      </div>
+                      <div className="mt-0.5 text-[10px] text-slate-500">
+                        {doc.updatedAt}
+                      </div>
+                    </button>
+                    {docs.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteDoc(doc.id)}
+                        title="Delete document"
+                        className="opacity-0 transition group-hover:opacity-100 rounded p-1 text-slate-500 hover:text-rose-400"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Bottom Sidebar: Settings & Help Entry */}
+          <div className={`flex items-center gap-1.5 border-t ${softBorder} p-3`}>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="flex min-w-0 flex-1 items-center justify-between rounded-lg border px-3 py-2 text-xs font-medium transition hover:border-[var(--border-focus)]"
+              style={{
+                backgroundColor: settingsOpen
+                  ? "var(--nav-active-bg)"
+                  : "var(--bg-ctrl)",
+                borderColor: settingsOpen
+                  ? "var(--border-focus)"
+                  : "var(--border-subtle)",
+                color: settingsOpen
+                  ? "var(--nav-active-text)"
+                  : "var(--text-primary)",
+              }}
+            >
+              <span className="inline-flex min-w-0 items-center gap-2">
+                <Settings className="h-4 w-4 shrink-0" />
+                <span className="truncate">{t.navSettings}</span>
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-[10px] opacity-70">
+                {updateInfo && (
+                  <span
+                    className="h-2 w-2 rounded-full"
+                    style={{ backgroundColor: "var(--accent-dot)" }}
+                    title={t.updateAvailable}
+                  />
+                )}
+                v{appVersion}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setHelpOpen(true)}
+              title={t.helpLabel}
+              aria-label={t.helpLabel}
+              className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-lg border transition hover:border-[var(--border-focus)]"
+              style={{
+                backgroundColor: helpOpen
+                  ? "var(--nav-active-bg)"
+                  : "var(--bg-ctrl)",
+                borderColor: helpOpen
+                  ? "var(--border-focus)"
+                  : "var(--border-subtle)",
+                color: helpOpen
+                  ? "var(--nav-active-text)"
+                  : "var(--text-secondary)",
+              }}
+            >
+              <HelpCircle className="h-4 w-4" />
+            </button>
+          </div>
+        </aside>
+      )}
+
+      {/* Main Column */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Integrated Immersive Top Bar */}
+        <header
+          data-tauri-drag-region
+          onMouseDown={handleWindowDragMouseDown}
+          className={`flex select-none flex-wrap items-center justify-between gap-2.5 border-b ${surfaceBorder} ${panelBg} py-3 pr-5 ${
+            inTauri && immersive ? "pl-24" : "pl-5"
+          }`}
+        >
+          <div
+            data-tauri-drag-region
+            className="flex min-w-[180px] flex-1 items-center gap-2"
+          >
+            {immersive && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setImmersive(false)}
+                  title={t.exitImmersive}
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition ${
+                    isDark
+                      ? "border-slate-700/70 bg-[#0F1924] text-teal-300 hover:border-teal-400/60"
+                      : "border-slate-200 bg-slate-50 text-teal-700 hover:border-teal-600"
+                  }`}
+                >
+                  <PanelLeftOpen className="h-4 w-4" />
+                </button>
+                <img
+                  src="/app-icon.png"
+                  alt="Text to Voice Studio"
+                  className="h-6 w-6 shrink-0 rounded-md"
+                />
+              </>
+            )}
+            <input
+              type="text"
+              value={activeDoc.title}
+              onChange={(e) => updateActiveDoc({ title: e.target.value })}
+              aria-label="Document title"
+              className={`w-64 max-w-full bg-transparent text-sm font-semibold outline-none focus:underline ${
+                isDark ? "text-slate-100" : "text-slate-900"
+              }`}
+            />
+            <div data-tauri-drag-region className="h-6 flex-1" />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Custom Voice Picker with Recent History + Inline Audition */}
+            <VoicePickerDropdown
+              voices={voices}
+              recentVoices={recentVoices}
+              recommendedVoices={recommendedVoices}
+              otherVoices={otherVoices}
+              selectedVoice={selectedVoice}
+              onSelect={handleSelectVoice}
+              onPreview={(v) => void handlePreviewVoice(v)}
+              loadingPreviewVoice={loadingPreviewVoice}
+              playingPreviewVoice={playingPreviewVoice}
+              recentLabel={t.recentVoicesGroup}
+              recommendedLabel={t.recommendedGroup}
+              allVoicesLabel={t.allVoicesGroup}
+              isDark={isDark}
+            />
+
+            {/* Rate & Pitch */}
+            <select
+              value={rate}
+              onChange={(e) => setRate(e.target.value)}
+              aria-label={t.rateLabel}
+              className={controlCls}
+            >
+              <option value="-20%">{t.rateLabel} 0.8x</option>
+              <option value="-10%">{t.rateLabel} 0.9x</option>
+              <option value="+0%">{t.rateLabel} 1.0x</option>
+              <option value="+15%">{t.rateLabel} 1.15x</option>
+              <option value="+30%">{t.rateLabel} 1.3x</option>
+            </select>
+
+            <select
+              value={pitch}
+              onChange={(e) => setPitch(e.target.value)}
+              aria-label={t.pitchLabel}
+              className={controlCls}
+            >
+              <option value="-4Hz">{t.pitchLabel} -4Hz</option>
+              <option value="+0Hz">{t.pitchLabel} 0Hz</option>
+              <option value="+4Hz">{t.pitchLabel} +4Hz</option>
+            </select>
+
+            {/* Language Switcher */}
+            <div
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 ${
+                isDark
+                  ? "border-slate-700/70 bg-[#0F1924] text-slate-200"
+                  : "border-slate-200 bg-slate-50 text-slate-700"
+              }`}
+            >
+              <Globe className="h-3.5 w-3.5 text-slate-400" />
+              <select
+                value={locale}
+                onChange={(e) => setLocale(e.target.value as LocaleCode)}
+                aria-label="Language"
+                className="bg-transparent text-xs font-medium outline-none"
+              >
+                {LOCALE_OPTIONS.map((opt) => (
+                  <option
+                    key={opt.code}
+                    value={opt.code}
+                    className={isDark ? "bg-[#0F1924] text-slate-100" : ""}
+                  >
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Theme Picker Dropdown with Visual Mini Previews */}
+            <ThemePickerDropdown
+              theme={theme}
+              onChange={setTheme}
+              t={t}
+            />
+
+            {/* Synthesize CTA */}
+            <button
+              type="button"
+              onClick={() => void handleSynthesize()}
+              disabled={isSynthesizing}
+              className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition hover:opacity-90 disabled:opacity-60"
+              style={{
+                backgroundColor: "var(--cta-bg)",
+                color: "var(--cta-text)",
+              }}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>{isSynthesizing ? t.synthesizing : t.synthesize}</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Browser Preview Notice */}
+        {!inTauri && (
+          <div
+            className={`border-b px-5 py-1.5 text-[11px] ${
+              isDark
+                ? "border-amber-500/20 bg-amber-500/10 text-amber-300"
+                : "border-amber-200 bg-amber-50 text-amber-800"
+            }`}
+          >
+            {t.browserPreviewNote}
+          </div>
+        )}
+
+        {errorMsg && (
+          <div
+            className={`border-b px-5 py-2 text-xs ${
+              isDark
+                ? "border-rose-500/30 bg-rose-500/10 text-rose-300"
+                : "border-rose-200 bg-rose-50 text-rose-700"
+            }`}
+          >
+            {errorMsg}
+          </div>
+        )}
+
+        {/* Workspace Content */}
+        <main className="min-h-0 flex-1 overflow-hidden">
+          {activeTab === "docs" && (
+            <div
+              className={`grid h-full grid-cols-1 divide-y lg:grid-cols-2 lg:divide-x lg:divide-y-0 ${
+                isDark ? "divide-slate-800/80" : "divide-slate-200"
+              }`}
+            >
+              {/* Center: Markdown / Script Editor */}
+              <section className="flex min-h-0 flex-col bg-[var(--bg-panel)]">
+                <div
+                  className={`flex items-center justify-between border-b ${softBorder} px-5 py-2.5`}
+                >
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`text-xs font-semibold ${
+                        isDark ? "text-slate-200" : "text-slate-700"
+                      }`}
+                    >
+                      {t.editorTitle}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                        isDark
+                          ? "bg-slate-800 text-slate-400"
+                          : "bg-slate-100 text-slate-500"
+                      }`}
+                    >
+                      {parsedBlocks.length} {t.blocksCount}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleInsertVoiceDirective(selectedVoice)}
+                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition ${
+                      isDark
+                        ? "border-slate-700/80 bg-slate-900/80 text-slate-300 hover:border-teal-400/60 hover:text-teal-300"
+                        : "border-slate-200 bg-slate-50 text-slate-600 hover:border-teal-600 hover:text-teal-700"
+                    }`}
+                  >
+                    <Mic className="h-3 w-3" />
+                    <span>+ {t.insertVoiceChip}</span>
+                  </button>
+                </div>
+
+                {/* Detected Block Voice Chips */}
+                <div
+                  className={`flex flex-wrap gap-1.5 border-b ${softBorder} px-5 py-2 ${
+                    isDark ? "bg-slate-950/40" : "bg-slate-50/70"
+                  }`}
+                >
+                  {parsedBlocks.map((blk) => (
+                    <span
+                      key={blk.id}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] ${
+                        isDark
+                          ? "border-slate-800 bg-[#0F1924] text-slate-300"
+                          : "border-slate-200 bg-white text-slate-600"
+                      }`}
+                      title={`SHA-256: ${blk.contentHash}`}
+                    >
+                      <span className="font-mono text-[10px] text-slate-500">
+                        {blk.id}
+                      </span>
+                      <span
+                        className={`font-medium ${
+                          isDark ? "text-teal-400" : "text-teal-700"
+                        }`}
+                      >
+                        {blk.voice.replace("Neural", "")}
+                      </span>
+                    </span>
+                  ))}
+                </div>
+
+                <textarea
+                  value={activeDoc.markdown}
+                  onChange={(e) => updateActiveDoc({ markdown: e.target.value })}
+                  spellCheck={false}
+                  className={`min-h-0 flex-1 resize-none bg-transparent p-5 font-mono text-[13px] leading-6 outline-none ${
+                    isDark ? "text-slate-200" : "text-slate-800"
+                  }`}
+                />
+              </section>
+
+              {/* Right: Live Interactive Reader Preview */}
+              <section className="flex min-h-0 flex-col">
+                <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-5 py-2.5">
+                  <div>
+                    <span
+                      className={`text-xs font-semibold ${
+                        isDark ? "text-slate-200" : "text-slate-800"
+                      }`}
+                    >
+                      {t.previewTitle}
+                    </span>
+                    <span className="ml-2 text-[11px] text-slate-500">
+                      {t.clickToJumpHint}
+                    </span>
+                  </div>
+                  {synthesis && (
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium ${
+                        isDark
+                          ? "bg-teal-500/15 text-teal-300 ring-1 ring-teal-400/25"
+                          : "bg-teal-50 text-teal-800"
+                      }`}
+                    >
+                      {synthesis.summary.cacheHits} cached ·{" "}
+                      {synthesis.summary.synthesizedCount} new
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex-1 overflow-y-auto px-7 py-6">
+                  <article className="mx-auto max-w-2xl rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-article)] p-7 transition">
+                    {synthesis && synthesis.summary.blocks.length > 0 ? (
+                      <div className="space-y-4">
+                        {synthesis.summary.blocks.map((blk) => {
+                          const blkCues = cuesByBlock.get(blk.id) ?? [];
+                          const isHeading = blk.kind.type === "heading";
+                          const isQuote = blk.kind.type === "quote";
+                          const isList = blk.kind.type === "listItem";
+                          return (
+                            <div
+                              key={blk.id}
+                              className={
+                                isHeading
+                                  ? "text-xl font-bold tracking-tight text-[var(--text-primary)]"
+                                  : isQuote
+                                    ? "border-l-2 border-[var(--border-focus)] pl-4 text-[15px] italic leading-8 text-[var(--text-secondary)]"
+                                    : isList
+                                      ? "pl-4 text-[15px] leading-8 text-[var(--text-secondary)] before:mr-2 before:text-[var(--text-muted)] before:content-['•']"
+                                      : "text-[15px] leading-8 text-[var(--text-secondary)]"
+                              }
+                            >
+                              {blkCues.map((cue) => {
+                                const isActive = cue.id === activeCueId;
+                                return (
+                                  <span
+                                    key={cue.id}
+                                    onClick={() => handleCueClick(cue)}
+                                    title={`${formatClock(cue.start)} – ${formatClock(cue.end)}`}
+                                    className="cursor-pointer rounded-md px-1 py-0.5 transition hover:bg-[var(--bg-hover)]"
+                                    style={
+                                      isActive
+                                        ? {
+                                            backgroundColor: "var(--cue-bg)",
+                                            color: "var(--cue-text)",
+                                            boxShadow:
+                                              "0 0 0 1px var(--cue-ring)",
+                                          }
+                                        : undefined
+                                    }
+                                  >
+                                    {cue.text}{" "}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : parsedBlocks.length > 0 ? (
+                      <div className="space-y-4">
+                        {parsedBlocks.map((blk) => {
+                          const isHeading = blk.kind.type === "heading";
+                          const isQuote = blk.kind.type === "quote";
+                          const isList = blk.kind.type === "listItem";
+                          return (
+                            <div
+                              key={blk.id}
+                              className={
+                                isHeading
+                                  ? "text-xl font-bold tracking-tight text-[var(--text-primary)]"
+                                  : isQuote
+                                    ? "border-l-2 border-[var(--border-focus)] pl-4 text-[15px] italic leading-8 text-[var(--text-secondary)]"
+                                    : isList
+                                      ? "pl-4 text-[15px] leading-8 text-[var(--text-secondary)] before:mr-2 before:text-[var(--text-muted)] before:content-['•']"
+                                      : "text-[15px] leading-8 text-[var(--text-secondary)]"
+                              }
+                            >
+                              {blk.plainText}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-[var(--text-muted)]">
+                        {t.clickToJumpHint}
+                      </p>
+                    )}
+                  </article>
+                </div>
+              </section>
+            </div>
+          )}
+
+          {activeTab === "batch" && (
+            <div className="h-full overflow-y-auto p-6">
+              <div className="mx-auto max-w-4xl space-y-4">
+                <div>
+                  <h2
+                    className={`text-base font-semibold ${
+                      isDark ? "text-slate-100" : "text-slate-900"
+                    }`}
+                  >
+                    {t.batchHeading}
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {t.batchDescription}
+                  </p>
+                </div>
+                <div
+                  className={`overflow-hidden rounded-xl border ${surfaceBorder} ${
+                    isDark ? "bg-[#0D1520]/90" : "bg-white"
+                  }`}
+                >
+                  <table className="w-full text-left text-xs">
+                    <thead
+                      className={`border-b ${surfaceBorder} ${
+                        isDark
+                          ? "bg-slate-900/70 text-slate-400"
+                          : "bg-slate-50 text-slate-500"
+                      }`}
+                    >
+                      <tr>
+                        <th className="px-4 py-2.5 font-medium">Block</th>
+                        <th className="px-4 py-2.5 font-medium">Voice</th>
+                        <th className="px-4 py-2.5 font-medium">SHA-256</th>
+                        <th className="px-4 py-2.5 font-medium">Preview</th>
+                      </tr>
+                    </thead>
+                    <tbody
+                      className={`divide-y ${
+                        isDark ? "divide-slate-800/70" : "divide-slate-100"
+                      }`}
+                    >
+                      {parsedBlocks.map((blk) => (
+                        <tr
+                          key={blk.id}
+                          className={
+                            isDark ? "hover:bg-slate-800/40" : "hover:bg-slate-50"
+                          }
+                        >
+                          <td className="px-4 py-2.5 font-mono text-[11px] text-slate-500">
+                            {blk.id}
+                          </td>
+                          <td
+                            className={`px-4 py-2.5 font-medium ${
+                              isDark ? "text-teal-400" : "text-teal-700"
+                            }`}
+                          >
+                            {blk.voice}
+                          </td>
+                          <td className="px-4 py-2.5 font-mono text-[11px] text-slate-500">
+                            {blk.contentHash.slice(0, 12)}
+                          </td>
+                          <td
+                            className={`max-w-md truncate px-4 py-2.5 ${
+                              isDark ? "text-slate-300" : "text-slate-700"
+                            }`}
+                          >
+                            {blk.plainText}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === "voices" && (
+            <div className="h-full overflow-y-auto p-6">
+              <div className="mx-auto max-w-5xl space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2
+                      className={`text-base font-semibold ${
+                        isDark ? "text-slate-100" : "text-slate-900"
+                      }`}
+                    >
+                      {t.voicesHeading}
+                    </h2>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {t.voicesDescription}
+                    </p>
+                  </div>
+                  <input
+                    type="search"
+                    value={voiceSearch}
+                    onChange={(e) => setVoiceSearch(e.target.value)}
+                    placeholder="Filter voices (e.g. zh-CN, en-US, ja-JP)..."
+                    className={`w-64 ${controlCls}`}
+                  />
+                </div>
+
+                {/* Locale Filter Pills + Custom Audition Line */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { id: "all", label: `All (${voices.length})` },
+                        { id: "zh", label: "中文" },
+                        { id: "en", label: "English" },
+                        { id: "ja", label: "日本語" },
+                        { id: "ko", label: "한국어" },
+                        { id: "es", label: "Español" },
+                        { id: "fr", label: "Français" },
+                      ] as const
+                    ).map((chip) => {
+                      const active = voiceLocaleFilter === chip.id;
+                      return (
+                        <button
+                          key={chip.id}
+                          type="button"
+                          onClick={() => setVoiceLocaleFilter(chip.id)}
+                          className={`rounded-full px-3 py-1 text-[11px] font-medium transition ${
+                            active
+                              ? isDark
+                                ? "bg-teal-500 text-slate-950 shadow-[0_0_12px_rgba(45,212,191,0.3)]"
+                                : "bg-teal-700 text-white"
+                              : isDark
+                                ? "border border-slate-800 bg-[#0D1520] text-slate-400 hover:border-slate-700 hover:text-slate-200"
+                                : "border border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                          }`}
+                        >
+                          {chip.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <input
+                    type="text"
+                    value={customPreviewText}
+                    onChange={(e) => setCustomPreviewText(e.target.value)}
+                    placeholder={t.previewTextPlaceholder}
+                    className={`min-w-[260px] flex-1 max-w-md ${controlCls}`}
+                  />
+                </div>
+
+                {/* Recently Used Voices Quick Bar */}
+                {recentVoices.length > 0 && (
+                  <div
+                    className={`rounded-xl border p-3 ${surfaceBorder} ${
+                      isDark ? "bg-[#0B141E]/80" : "bg-white"
+                    }`}
+                  >
+                    <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-cyan-400">
+                      <Clock className="h-3.5 w-3.5" />
+                      <span>{t.recentVoicesGroup}</span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {recentVoices.map((v) => {
+                        const isSelected = v.shortName === selectedVoice;
+                        const isPlaying = playingPreviewVoice === v.shortName;
+                        return (
+                          <div
+                            key={v.shortName}
+                            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition ${
+                              isSelected
+                                ? isDark
+                                  ? "border-teal-400/50 bg-teal-500/15 text-teal-200"
+                                  : "border-teal-600 bg-teal-50 text-teal-900"
+                                : isDark
+                                  ? "border-slate-800 bg-[#0F1924] text-slate-300"
+                                  : "border-slate-200 bg-slate-50 text-slate-700"
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleSelectVoice(v.shortName)}
+                              className="font-medium hover:underline"
+                            >
+                              {v.friendlyName}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handlePreviewVoice(v)}
+                              title={t.previewVoice}
+                              className={`rounded p-0.5 transition ${
+                                isPlaying
+                                  ? "text-teal-300"
+                                  : "text-slate-400 hover:text-teal-300"
+                              }`}
+                            >
+                              {isPlaying ? (
+                                <Square className="h-2.5 w-2.5 fill-current" />
+                              ) : (
+                                <Volume2 className="h-3 w-3" />
+                              )}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {filteredVoices.map((v) => {
+                    const isRec = recommendedVoiceSet.has(v.shortName);
+                    const isSelected = selectedVoice === v.shortName;
+                    const isPreviewLoading = loadingPreviewVoice === v.shortName;
+                    const isPreviewPlaying = playingPreviewVoice === v.shortName;
+                    return (
+                      <div
+                        key={v.shortName}
+                        className={`flex flex-col justify-between rounded-xl border p-3.5 transition ${
+                          isSelected || isPreviewPlaying
+                            ? isDark
+                              ? "border-teal-400/60 bg-teal-500/10 shadow-[0_0_18px_rgba(20,184,166,0.16)]"
+                              : "border-teal-600 bg-teal-50/50"
+                            : isDark
+                              ? "border-slate-800 bg-[#0D1520]/85 hover:border-slate-700"
+                              : "border-slate-200 bg-white hover:border-slate-300"
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`truncate text-xs font-semibold ${
+                                isDark ? "text-slate-100" : "text-slate-900"
+                              }`}
+                            >
+                              {v.friendlyName}
+                            </span>
+                            {isRec && (
+                              <span
+                                className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                                  isDark
+                                    ? "bg-teal-500/20 text-teal-300"
+                                    : "bg-teal-100 text-teal-800"
+                                }`}
+                              >
+                                ★
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-1 truncate font-mono text-[11px] text-slate-500">
+                            {v.shortName}
+                          </div>
+                        </div>
+
+                        <div className="mt-3 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 text-[10px] text-slate-500">
+                            <span>{v.locale}</span>
+                            <span>·</span>
+                            <span>{v.gender}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => void handlePreviewVoice(v)}
+                              disabled={isPreviewLoading}
+                              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium transition disabled:opacity-60 ${
+                                isPreviewPlaying
+                                  ? isDark
+                                    ? "bg-teal-400 text-slate-950 shadow-[0_0_12px_rgba(45,212,191,0.4)]"
+                                    : "bg-teal-700 text-white"
+                                  : isDark
+                                    ? "border border-slate-700/80 bg-slate-900/90 text-teal-300 hover:border-teal-400/60"
+                                    : "border border-slate-200 bg-slate-50 text-teal-700 hover:border-teal-600"
+                              }`}
+                            >
+                              {isPreviewLoading ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : isPreviewPlaying ? (
+                                <Square className="h-2.5 w-2.5 fill-current" />
+                              ) : (
+                                <Volume2 className="h-3 w-3" />
+                              )}
+                              <span>
+                                {isPreviewLoading
+                                  ? t.loadingPreview
+                                  : isPreviewPlaying
+                                    ? t.stopPreview
+                                    : t.previewVoice}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleSelectVoice(v.shortName)}
+                              className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                                isSelected
+                                  ? isDark
+                                    ? "bg-teal-500/20 text-teal-300 ring-1 ring-teal-400/40"
+                                    : "bg-teal-100 text-teal-800"
+                                  : isDark
+                                    ? "bg-slate-800/80 text-slate-300 hover:bg-slate-700"
+                                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                              }`}
+                            >
+                              {isSelected ? t.selectedVoice : t.useVoice}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === "export" && (
+            <div className="h-full overflow-y-auto p-6">
+              <div className="mx-auto max-w-3xl space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2
+                      className={`text-base font-semibold ${
+                        isDark ? "text-slate-100" : "text-slate-900"
+                      }`}
+                    >
+                      {t.exportHeading}
+                    </h2>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {t.exportDescription}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleExportFormat("standalone")}
+                      disabled={!synthesis}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition disabled:opacity-50 ${
+                        isDark
+                          ? "border-slate-700 bg-[#0F1924] text-slate-200 hover:border-teal-400/60 hover:text-teal-300"
+                          : "border-slate-200 bg-white text-slate-800 hover:border-teal-600 hover:text-teal-700"
+                      }`}
+                    >
+                      <FileCode2
+                        className={`h-4 w-4 ${
+                          isDark ? "text-teal-400" : "text-teal-700"
+                        }`}
+                      />
+                      <span>{t.exportStandaloneHtml}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleExportWebBundle()}
+                      disabled={!synthesis}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition disabled:opacity-50 ${
+                        isDark
+                          ? "bg-gradient-to-r from-teal-500 to-cyan-400 text-slate-950 shadow-[0_0_18px_rgba(45,212,191,0.3)] hover:brightness-110"
+                          : "bg-teal-700 text-white shadow-xs hover:bg-teal-800"
+                      }`}
+                    >
+                      <FolderDown className="h-4 w-4" />
+                      <span>{t.exportWebBundle}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {lastExportedDir && (
+                  <div
+                    className={`rounded-xl border px-4 py-2.5 text-xs ${
+                      isDark
+                        ? "border-teal-500/30 bg-teal-500/10 text-teal-200"
+                        : "border-teal-200 bg-teal-50 text-teal-900"
+                    }`}
+                  >
+                    Exported 7 files to{" "}
+                    <span className="font-mono font-medium">
+                      {lastExportedDir}
+                    </span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+                  {(
+                    [
+                      { id: "mp3", label: t.exportMp3, icon: FileAudio },
+                      { id: "srt", label: t.exportSrt, icon: Download },
+                      { id: "vtt", label: t.exportVtt, icon: Download },
+                      { id: "cues", label: "cues.json", icon: Download },
+                      { id: "playerjs", label: t.exportPlayerJs, icon: FileCode2 },
+                    ] as const
+                  ).map((btn) => {
+                    const Icon = btn.icon;
+                    return (
+                      <button
+                        key={btn.id}
+                        type="button"
+                        onClick={() => handleExportFormat(btn.id)}
+                        disabled={!synthesis && btn.id !== "playerjs"}
+                        className={`flex flex-col items-center gap-1.5 rounded-xl border p-3.5 text-xs font-semibold transition disabled:opacity-50 ${
+                          isDark
+                            ? "border-slate-800 bg-[#0D1520]/90 text-slate-200 hover:border-teal-400/60"
+                            : "border-slate-200 bg-white text-slate-800 hover:border-teal-600"
+                        }`}
+                      >
+                        <Icon
+                          className={`h-4 w-4 ${
+                            isDark ? "text-teal-400" : "text-teal-700"
+                          }`}
+                        />
+                        <span>{btn.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div
+                  className={`space-y-3 rounded-xl border p-4 ${surfaceBorder} ${
+                    isDark ? "bg-[#0D1520]/90" : "bg-white"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span
+                      className={`text-xs font-semibold ${
+                        isDark ? "text-slate-100" : "text-slate-800"
+                      }`}
+                    >
+                      &lt;edge-tts-player&gt;
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setEmbedHostingMode("self-hosted")}
+                        className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                          embedHostingMode === "self-hosted"
+                            ? isDark
+                              ? "bg-teal-500 text-slate-950"
+                              : "bg-teal-700 text-white"
+                            : isDark
+                              ? "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                        }`}
+                      >
+                        {t.hostingSelfHosted}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEmbedHostingMode("cdn")}
+                        className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                          embedHostingMode === "cdn"
+                            ? isDark
+                              ? "bg-teal-500 text-slate-950"
+                              : "bg-teal-700 text-white"
+                            : isDark
+                              ? "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                        }`}
+                      >
+                        {t.hostingCdn}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEmbedTheme((cur) =>
+                            cur === "light" ? "dark" : "light"
+                          )
+                        }
+                        className={`rounded-md border px-2 py-1 text-[11px] font-medium ${
+                          isDark
+                            ? "border-slate-700 bg-slate-900 text-slate-300 hover:border-teal-400"
+                            : "border-slate-200 bg-white text-slate-600 hover:border-teal-600"
+                        }`}
+                      >
+                        {embedTheme === "light" ? "Light" : "Dark"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyEmbed()}
+                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                          isDark
+                            ? "bg-slate-100 text-slate-950 hover:bg-white"
+                            : "bg-slate-900 text-white hover:bg-slate-800"
+                        }`}
+                      >
+                        {copiedEmbed ? (
+                          <Check className="h-3.5 w-3.5 text-teal-600" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        <span>{copiedEmbed ? t.copiedEmbed : t.copyEmbed}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-500">
+                      {t.baseUrlLabel}
+                    </label>
+                    <input
+                      type="text"
+                      value={embedBaseUrl}
+                      onChange={(e) => setEmbedBaseUrl(e.target.value)}
+                      placeholder="./audio or https://cdn.yoursite.com/audio"
+                      className={`w-full font-mono ${controlCls}`}
+                    />
+                  </div>
+
+                  <pre className="overflow-x-auto rounded-lg border border-slate-800 bg-[#05090E] p-3 text-[11px] leading-5 text-teal-200">
+                    <code>{embedSnippet}</code>
+                  </pre>
+
+                  <div
+                    className={`rounded-lg p-3 text-[11px] leading-5 ${
+                      isDark
+                        ? "bg-slate-900/70 text-slate-400"
+                        : "bg-slate-50 text-slate-600"
+                    }`}
+                  >
+                    <div
+                      className={`font-semibold ${
+                        isDark ? "text-slate-200" : "text-slate-800"
+                      }`}
+                    >
+                      {t.embedHowToTitle}
+                    </div>
+                    <ol className="mt-1 list-decimal space-y-0.5 pl-4">
+                      <li>{t.embedStep1}</li>
+                      <li>{t.embedStep2}</li>
+                      <li>{t.embedStep3}</li>
+                    </ol>
+                  </div>
+                </div>
+
+                <div
+                  className={`rounded-xl border border-dashed p-4 text-xs ${
+                    isDark
+                      ? "border-slate-800 bg-slate-900/40 text-slate-500"
+                      : "border-slate-300 bg-slate-50 text-slate-500"
+                  }`}
+                >
+                  {t.r2ComingSoon}
+                </div>
+              </div>
+            </div>
+          )}
+        </main>
+
+        {/* Bottom Waveform Player Bar */}
+        <footer
+          className={`flex flex-wrap items-center gap-4 border-t ${surfaceBorder} ${panelBg} px-5 py-3`}
+        >
+          <button
+            type="button"
+            onClick={handleTogglePlay}
+            aria-label={isPlaying ? "Pause" : "Play"}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:opacity-90"
+            style={{
+              backgroundColor: "var(--play-bg)",
+              color: "var(--play-text)",
+            }}
+          >
+            {isPlaying ? (
+              <Pause className="h-4 w-4" />
+            ) : (
+              <Play className="ml-0.5 h-4 w-4" />
+            )}
+          </button>
+
+          {/* Waveform Scrubber */}
+          <div className="flex min-w-[200px] flex-1 flex-col gap-1">
+            <div
+              className="flex h-7 cursor-pointer items-end gap-[3px]"
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const ratio = Math.max(
+                  0,
+                  Math.min(1, (e.clientX - rect.left) / rect.width)
+                );
+                handleSeek(ratio * totalDuration, isPlaying);
+              }}
+            >
+              {WAVEFORM_BARS.map((height, idx) => {
+                const barRatio = idx / WAVEFORM_BARS.length;
+                const played = barRatio <= progressRatio;
+                return (
+                  <div
+                    key={idx}
+                    style={{
+                      height: `${Math.max(20, height)}%`,
+                      backgroundColor: played
+                        ? "var(--wave-played)"
+                        : "var(--wave-idle)",
+                    }}
+                    className="flex-1 rounded-full transition-colors"
+                  />
+                );
+              })}
+            </div>
+            <div className="flex justify-between font-mono text-[10px] text-[var(--text-muted)]">
+              <span>{formatClock(currentTime)}</span>
+              <span>{formatClock(totalDuration)}</span>
+            </div>
+          </div>
+
+          {/* Speed Selector */}
+          <button
+            type="button"
+            onClick={() => setPlaybackSpeedIdx((i) => (i + 1) % SPEEDS.length)}
+            className={`font-mono font-semibold ${controlCls}`}
+          >
+            {SPEEDS[playbackSpeedIdx]}x
+          </button>
+
+          {/* Quick Export Actions */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => handleExportFormat("mp3")}
+              className={`font-medium ${controlCls}`}
+            >
+              {t.exportMp3}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExportFormat("srt")}
+              className={`font-medium ${controlCls}`}
+            >
+              {t.exportSrt}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleExportWebBundle()}
+              disabled={!synthesis}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-ctrl)] bg-[var(--nav-active-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--nav-active-text)] transition hover:border-[var(--border-focus)] disabled:opacity-50"
+            >
+              <FolderDown className="h-3.5 w-3.5" />
+              <span>{t.exportWebBundle}</span>
+            </button>
+          </div>
+        </footer>
+      </div>
+
+      {/* Settings Modal with Side Navigation */}
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        isDark={isDark}
+        t={t}
+        locale={locale}
+        onChangeLocale={setLocale}
+        theme={theme}
+        onChangeTheme={setTheme}
+        defaultExportDir={defaultExportDir}
+        onChangeDefaultExportDir={setDefaultExportDir}
+        customMcpBinaryPath={customMcpBinaryPath}
+        onChangeCustomMcpBinaryPath={setCustomMcpBinaryPath}
+        appVersion={appVersion}
+        updateInfo={updateInfo}
+        checkingUpdate={checkingUpdate}
+        onCheckUpdate={() => void handleManualUpdateCheck()}
+        controlCls={controlCls}
+      />
+
+      {/* Help & Usage Limits Modal */}
+      <HelpModal
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        locale={locale}
+      />
+
+      {/* Full-Window Drag & Drop Import Overlay */}
+      {isDragOver && (
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-md">
+          <div className="flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-teal-400/70 bg-[#0B141E]/95 px-10 py-8 text-center shadow-[0_0_50px_rgba(45,212,191,0.22)]">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-500/15 text-teal-300 ring-1 ring-teal-400/40">
+              <FileUp className="h-6 w-6" />
+            </div>
+            <div className="text-sm font-semibold text-slate-100">
+              {t.dropOverlayTitle}
+            </div>
+            <div className="text-xs text-slate-400">
+              {t.dropOverlaySubtitle}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Top-Right Auto-Updater Toast */}
+      {updateInfo && (
+        <div
+          className={`fixed right-4 top-14 z-50 w-80 rounded-xl border p-4 shadow-xl ${
+            isDark
+              ? "border-teal-500/30 bg-[#0D1622]/95 text-slate-100 backdrop-blur-xl"
+              : "border-teal-200 bg-white text-slate-900"
+          }`}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div
+                className={`text-xs font-semibold ${
+                  isDark ? "text-teal-300" : "text-teal-800"
+                }`}
+              >
+                {t.updateAvailable}: v{updateInfo.version}
+              </div>
+              {updateInfo.body && (
+                <p className="mt-1 line-clamp-2 text-[11px] text-slate-400">
+                  {updateInfo.body}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setUpdateInfo(null)}
+              className="text-slate-500 hover:text-slate-300"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="mt-3 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setUpdateInfo(null)}
+              className="rounded-lg px-2.5 py-1 text-xs text-slate-400 hover:bg-slate-800/60"
+            >
+              {t.dismiss}
+            </button>
+            <button
+              type="button"
+              onClick={() => void updateInfo.install()}
+              className="rounded-lg bg-teal-500 px-3 py-1 text-xs font-semibold text-slate-950 hover:bg-teal-400"
+            >
+              {t.installUpdate}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Export-Complete Toast with Buy Me a Coffee */}
+      {exportToast && (
+        <div
+          className={`fixed bottom-20 right-4 z-40 w-80 rounded-xl border p-4 shadow-xl ${
+            isDark
+              ? "border-slate-700/80 bg-[#0D1622]/95 text-slate-100 backdrop-blur-xl"
+              : "border-slate-200 bg-white text-slate-900"
+          }`}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold">
+                {t.exportCompleteTitle} ({exportToast})
+              </div>
+              <p className="mt-0.5 text-[11px] text-slate-400">
+                {t.exportCompleteBody}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setExportToast(null)}
+              className="text-slate-500 hover:text-slate-300"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => void openExternalUrl(BUY_ME_A_COFFEE_URL)}
+            className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#FFDD00] px-3 py-1.5 text-xs font-semibold text-slate-950 hover:brightness-95"
+          >
+            <Coffee className="h-3.5 w-3.5" />
+            <span>{t.supportProject}</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

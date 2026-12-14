@@ -1,30 +1,67 @@
-# Edge TTS Studio
+<div align="center">
 
-**Application de bureau gratuite et légère pour la synthèse vocale neuronale (Edge Neural TTS et voix locales hors ligne) : conversion par lots de Markdown en MP3, sous-titres SRT/VTT, surlignage synchronisé phrase par phrase et lecteur web en 1 ligne. Sans clé API.**
+<img src="apps/desktop/app-icon.png" alt="Text to Voice Studio" width="112" height="112" />
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-0F766E.svg)](LICENSE)
-[![Release platforms](https://img.shields.io/badge/Release-macOS%20%7C%20Windows%20%7C%20Linux-475569)](https://github.com/TideSparrow/edge-tts-studio/releases/latest)
-[![GitHub stars](https://img.shields.io/github/stars/TideSparrow/edge-tts-studio?style=flat)](https://github.com/TideSparrow/edge-tts-studio/stargazers)
-[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?logo=buymeacoffee&logoColor=000000)](https://buymeacoffee.com/marklongpcm)
+# Text to Voice Studio
 
-[English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | Français
+**Studio gratuit de synthèse vocale et lecteur synchronisé avec Microsoft Edge Neural TTS.**  
+Convertissez vos fichiers Markdown en MP3, sous-titres SRT/VTT et lecteurs web auto-hébergés avec saut au clic. Sans clé API.
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-18181B.svg?style=flat-square)](LICENSE)
+[![Release](https://img.shields.io/badge/Download-macOS%20%7C%20Windows-2563EB.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
+[![Bundle Size](https://img.shields.io/badge/macOS%20DMG-5.3%20MB-18181B.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
+[![GitHub Stars](https://img.shields.io/github/stars/TideSparrow/TextToVoiceStudio?style=flat-square&color=18181B)](https://github.com/TideSparrow/TextToVoiceStudio/stargazers)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=000000)](https://buymeacoffee.com/marklongpcm)
+
+<br />
+
+[English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · **Français**
+
+</div>
 
 ---
 
 ## Fonctionnalités clés
 
-- **100 % gratuit et sans configuration (~10 Mo)** : Application native Tauri 2.0 + Rust pur (aucune installation de Python ou Node requise). Plus de 300 voix neuronales (`fr-FR-DeniseNeural`, `en-US-AndrewMultilingualNeural`, `zh-CN-YunxiNeural`, etc.) sans clé API.
-- **Surlignage synchronisé phrase par phrase** : Capture les horodatages `SentenceBoundary` alignés sur votre texte (`cues.json`) pour suivre la lecture en direct et cliquer sur n'importe quelle phrase pour y accéder.
-- **Traitement Markdown par lots et synthèse incrémentale** : Attribuez différentes voix par bloc et ne regénérez que les paragraphes modifiés grâce au hachage SHA-256.
-- **Export multi-format en un clic** : Exportez `MP3`, sous-titres `SRT / VTT`, `cues.json` et le composant `<edge-tts-player>` intégrable en 1 ligne sur n'importe quel site.
-- **Mise à jour intégrée et interface multilingue** : Mises à jour automatiques via GitHub Releases et interface traduite (anglais, chinois, japonais, coréen, espagnol, français).
-- **Moteurs extensibles** : Edge Neural TTS par défaut, avec prise en charge prévue des modèles locaux hors ligne (`Kokoro` / `Sherpa-ONNX`) et APIs BYOK (`OpenAI`, `MiniMax`, `Azure`).
+| Capacité | Détail |
+| :--- | :--- |
+| **Moteur Rust pur (sans configuration)** | Application native Tauri 2.0 (~5,3 Mo DMG) avec client Edge Neural TTS (Sec-MS-GEC v2). Plus de 310 voix sans Python, Node ni clé API. |
+| **Surlignage synchronisé et saut au clic** | Capture les horodatages `SentenceBoundary` (`cues.json`) exacts. Cliquez sur n'importe quelle phrase pour y accéder immédiatement. |
+| **Glisser-déposer et nettoyage Markdown** | Déposez un ou plusieurs fichiers `.md` / `.txt` dans la fenêtre. Supprime automatiquement badges, images, URLs, séparateurs et blocs de code. |
+| **Synthèse incrémentale SHA-256** | Changez de voix par bloc avec `<!-- voice: fr-FR-DeniseNeural -->`. Seuls les paragraphes modifiés sont regénérés (3 en parallèle). |
+| **Pack web sans CDN et HTML autonome** | Exportez MP3, SRT, VTT, `cues.json`, `edge-tts-player.js` (4 Ko), `index.html` et un fichier unique `*.standalone.html` lisible hors ligne. |
+| **Écoute instantanée et historique** | Testez chaque voix directement depuis le menu déroulant ou la galerie, avec historique des voix récentes et sauvegarde automatique des documents. |
+| **4 thèmes studio et 6 langues** | Choisissez entre **Obsidienne**, **Bleu Pro**, **Ambre Studio** et **Papier clair** avec aperçus visuels, et interface traduite en 6 langues. |
 
-## Soutenir le projet
+---
 
-Si Edge TTS Studio vous fait gagner du temps, vous pouvez [m'offrir un café sur Buy Me a Coffee](https://buymeacoffee.com/marklongpcm) pour soutenir la maintenance du projet.
+## Démarrage rapide
+
+Téléchargez l'installeur macOS ou Windows depuis [GitHub Releases](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest), ou lancez depuis les sources :
+
+```bash
+git clone https://github.com/TideSparrow/TextToVoiceStudio.git
+cd TextToVoiceStudio
+pnpm install
+pnpm tauri:dev
+```
+
+## Intégration sur n'importe quel site (sans backend ni CDN)
+
+Exportez le pack web, envoyez le dossier sur votre hébergement statique, Cloudflare R2 ou GitHub Pages, puis ajoutez deux lignes :
+
+```html
+<script type="module" src="./audio/edge-tts-player.js"></script>
+<edge-tts-player src="./audio/article.mp3" cues="./audio/article.cues.json" title="Mon article" theme="dark"></edge-tts-player>
+```
+
+---
+
+## Licence et soutien
+
+Distribué sous [MIT License](LICENSE). Si Text to Voice Studio vous fait gagner du temps, vous pouvez [m'offrir un café sur Buy Me a Coffee](https://buymeacoffee.com/marklongpcm).
 
 ## Autres projets de TideSparrow
 
-- [Browser Game Hub](https://browsergamehub.net/?utm_source=edge_tts_studio&utm_medium=referral&utm_campaign=github_readme&utm_content=fr) — Jouez gratuitement dans votre navigateur sans téléchargement.
-- [Shadowing English](https://github.com/TideSparrow/shadowing-english) — Application multiplateforme de shadowing et d'entraînement à l'anglais avec sous-titres.
+- [Browser Game Hub](https://browsergamehub.net/?utm_source=edge_tts_studio&utm_medium=referral&utm_campaign=github_readme&utm_content=fr) : Jouez gratuitement dans votre navigateur sans téléchargement.
+- [Shadowing English](https://github.com/TideSparrow/shadowing-english) : Application multiplateforme de shadowing et d'entraînement à l'anglais avec sous-titres.
