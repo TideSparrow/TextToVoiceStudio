@@ -44,7 +44,7 @@ jobs:
           else
             gh release create "$TAG" \
               --title "Text to Voice Studio $TAG" \
-              --notes "Cross-platform release for macOS, Windows, Linux, Android, and standalone \`edge-tts-mcp\` binaries. See \`docs/ROADMAP_1.0.md\` for the 15-day roadmap to v1.0.0." \
+              --notes "Cross-platform release for macOS, Windows, Linux, and Android. See \`docs/ROADMAP_1.0.md\` for the 15-day roadmap to v1.0.0." \
               --draft=false \
               --prerelease=false
           fi
@@ -58,19 +58,15 @@ jobs:
           - platform: macos-latest
             rust_target: aarch64-apple-darwin
             tauri_args: "--target aarch64-apple-darwin --bundles dmg"
-            mcp_artifact: edge-tts-mcp-macos-arm64
           - platform: macos-latest
             rust_target: x86_64-apple-darwin
             tauri_args: "--target x86_64-apple-darwin --bundles dmg"
-            mcp_artifact: edge-tts-mcp-macos-x64
           - platform: windows-latest
             rust_target: x86_64-pc-windows-msvc
             tauri_args: "--bundles nsis"
-            mcp_artifact: edge-tts-mcp-windows-x64.exe
           - platform: ubuntu-22.04
             rust_target: x86_64-unknown-linux-gnu
             tauri_args: "--bundles appimage"
-            mcp_artifact: edge-tts-mcp-linux-x64
 
     runs-on: ${{ matrix.platform }}
 
@@ -119,17 +115,6 @@ jobs:
             pnpm --filter @edge-tts-studio/desktop tauri build ${{ matrix.tauri_args }}
           else
             pnpm --filter @edge-tts-studio/desktop tauri build
-          fi
-
-      - name: Build standalone edge-tts-mcp binary
-        shell: bash
-        run: |
-          cargo build --release -p tts-mcp --target ${{ matrix.rust_target }}
-          mkdir -p dist-release
-          if [[ "${{ matrix.platform }}" == windows* ]]; then
-            cp "target/${{ matrix.rust_target }}/release/edge-tts-mcp.exe" "dist-release/${{ matrix.mcp_artifact }}"
-          else
-            cp "target/${{ matrix.rust_target }}/release/edge-tts-mcp" "dist-release/${{ matrix.mcp_artifact }}"
           fi
 
       - name: Collect desktop installers & upload to Release
