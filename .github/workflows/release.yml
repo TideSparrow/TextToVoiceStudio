@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.1.0)"
+        description: "Release tag (e.g. v0.1.2)"
         required: true
-        default: "v0.1.0"
+        default: "v0.1.2"
 
 permissions:
   contents: write
@@ -19,6 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -32,7 +33,9 @@ jobs:
           else
             TAG="${GITHUB_REF_NAME}"
           fi
+          VERSION="${TAG#v}"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Create or update GitHub Release
         env:
@@ -44,7 +47,7 @@ jobs:
           else
             gh release create "$TAG" \
               --title "Text to Voice Studio $TAG" \
-              --notes "Cross-platform release for macOS, Windows, Linux, and Android. See \`docs/ROADMAP_1.0.md\` for the 15-day roadmap to v1.0.0." \
+              --notes "Cross-platform release for macOS, Windows, Linux, and Android with built-in MCP sidecar and signed in-app auto-updater. See \`docs/ROADMAP_1.0.md\` for the 15-day roadmap to v1.0.0." \
               --draft=false \
               --prerelease=false
           fi
@@ -57,16 +60,24 @@ jobs:
         include:
           - platform: macos-latest
             rust_target: aarch64-apple-darwin
-            tauri_args: "--target aarch64-apple-darwin --bundles dmg"
+            tauri_args: "--target aarch64-apple-darwin --bundles app,dmg"
+            updater_platform: darwin-aarch64
+            arch_label: aarch64
           - platform: macos-latest
             rust_target: x86_64-apple-darwin
-            tauri_args: "--target x86_64-apple-darwin --bundles dmg"
+            tauri_args: "--target x86_64-apple-darwin --bundles app,dmg"
+            updater_platform: darwin-x86_64
+            arch_label: x64
           - platform: windows-latest
             rust_target: x86_64-pc-windows-msvc
             tauri_args: "--bundles nsis"
+            updater_platform: windows-x86_64
+            arch_label: x64
           - platform: ubuntu-22.04
             rust_target: x86_64-unknown-linux-gnu
             tauri_args: "--bundles appimage"
+            updater_platform: linux-x86_64
+            arch_label: amd64
 
     runs-on: ${{ matrix.platform }}
 
@@ -121,9 +132,10 @@ jobs:
                "apps/desktop/src-tauri/binaries/edge-tts-mcp-${{ matrix.rust_target }}"
             chmod +x "apps/desktop/src-tauri/binaries/edge-tts-mcp-${{ matrix.rust_target }}"
           fi
-          ls -lh apps/desktop/src-tauri/binaries/
 
-      - name: Build Tauri desktop app
+      - name: Build signed Tauri desktop app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         shell: bash
         run: |
           if [ -n "${{ matrix.tauri_args }}" ]; then
@@ -132,29 +144,119 @@ jobs:
             pnpm --filter @edge-tts-studio/desktop tauri build
           fi
 
-      - name: Collect desktop installers & upload to Release
+      - name: Collect installers, updater packages & signatures
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.prepare-release.outputs.tag }}
+          VERSION: ${{ needs.prepare-release.outputs.version }}
+          UPDATER_PLATFORM: ${{ matrix.updater_platform }}
+          ARCH_LABEL: ${{ matrix.arch_label }}
+          REPO: ${{ github.repository }}
         shell: bash
         run: |
-          mkdir -p dist-release
-          shopt -s nullglob
-          BUNDLE_DIRS=(
-            "target/${{ matrix.rust_target }}/release/bundle"
-            "target/release/bundle"
-          )
-          for bdir in "${BUNDLE_DIRS[@]}"; do
-            if [ -d "$bdir" ]; then
-              find "$bdir" -type f ! -name "linuxdeploy*" \( \
-                -name "*.dmg" -o \
-                -name "*-setup.exe" -o \
-                -name "*.AppImage" \
-              \) -exec cp -f {} dist-release/ \;
+          mkdir -p dist-release updater-meta
+          BUNDLE_DIR="target/${{ matrix.rust_target }}/release/bundle"
+          if [ ! -d "$BUNDLE_DIR" ]; then
+            BUNDLE_DIR="target/release/bundle"
+          fi
+
+          UPDATER_ASSET=""
+          SIG_FILE=""
+
+          if [[ "${{ matrix.platform }}" == macos* ]]; then
+            DMG=$(find "$BUNDLE_DIR" -type f -name "*.dmg" | head -n 1)
+            if [ -n "$DMG" ]; then
+              DMG_NAME=$(basename "$DMG" | tr ' ' '.')
+              cp "$DMG" "dist-release/$DMG_NAME"
             fi
-          done
+            TARGZ=$(find "$BUNDLE_DIR" -type f -name "*.app.tar.gz" | head -n 1)
+            SIG_FILE=$(find "$BUNDLE_DIR" -type f -name "*.app.tar.gz.sig" | head -n 1)
+            if [ -n "$TARGZ" ]; then
+              UPDATER_ASSET="Text.to.Voice.Studio_${VERSION}_${ARCH_LABEL}.app.tar.gz"
+              cp "$TARGZ" "dist-release/$UPDATER_ASSET"
+            fi
+          elif [[ "${{ matrix.platform }}" == windows* ]]; then
+            EXE=$(find "$BUNDLE_DIR" -type f -name "*-setup.exe" | head -n 1)
+            SIG_FILE=$(find "$BUNDLE_DIR" -type f -name "*-setup.exe.sig" | head -n 1)
+            if [ -n "$EXE" ]; then
+              UPDATER_ASSET=$(basename "$EXE" | tr ' ' '.')
+              cp "$EXE" "dist-release/$UPDATER_ASSET"
+            fi
+          else
+            APPIMG=$(find "$BUNDLE_DIR" -type f ! -name "linuxdeploy*" -name "*.AppImage" | head -n 1)
+            SIG_FILE=$(find "$BUNDLE_DIR" -type f ! -name "linuxdeploy*" -name "*.AppImage.sig" | head -n 1)
+            if [ -n "$APPIMG" ]; then
+              UPDATER_ASSET=$(basename "$APPIMG" | tr ' ' '.')
+              cp "$APPIMG" "dist-release/$UPDATER_ASSET"
+            fi
+          fi
+
           ls -lh dist-release/
           gh release upload "$TAG" dist-release/* --clobber
+
+          if [ -n "$UPDATER_ASSET" ] && [ -n "$SIG_FILE" ] && [ -f "$SIG_FILE" ]; then
+            node -e '
+              const fs = require("fs");
+              const sig = fs.readFileSync(process.argv[1], "utf8").trim();
+              const meta = {
+                platform: process.argv[2],
+                url: `https://github.com/${process.argv[3]}/releases/download/${process.argv[4]}/${process.argv[5]}`,
+                signature: sig,
+              };
+              fs.writeFileSync(`updater-meta/${process.argv[2]}.json`, JSON.stringify(meta, null, 2));
+            ' "$SIG_FILE" "$UPDATER_PLATFORM" "$REPO" "$TAG" "$UPDATER_ASSET"
+          fi
+
+      - name: Upload updater metadata artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: updater-meta-${{ matrix.updater_platform }}
+          path: updater-meta/*.json
+          if-no-files-found: warn
+
+  publish-latest-json:
+    needs: [prepare-release, build-desktop]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all updater metadata artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: updater-meta-*
+          path: updater-meta
+          merge-multiple: true
+
+      - name: Generate and upload latest.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare-release.outputs.tag }}
+          VERSION: ${{ needs.prepare-release.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const dir = "updater-meta";
+            const platforms = {};
+            if (fs.existsSync(dir)) {
+              for (const file of fs.readdirSync(dir)) {
+                if (!file.endsWith(".json")) continue;
+                const item = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8"));
+                platforms[item.platform] = {
+                  signature: item.signature,
+                  url: item.url,
+                };
+              }
+            }
+            const manifest = {
+              version: process.env.VERSION,
+              notes: `Text to Voice Studio ${process.env.TAG} — see https://github.com/${process.env.REPO}/releases/tag/${process.env.TAG}`,
+              pub_date: new Date().toISOString(),
+              platforms,
+            };
+            fs.writeFileSync("latest.json", JSON.stringify(manifest, null, 2) + "\n");
+            console.log(fs.readFileSync("latest.json", "utf8"));
+          '
+          gh release upload "$TAG" latest.json --clobber
 
   build-android:
     needs: prepare-release
@@ -200,7 +302,6 @@ jobs:
           echo "ANDROID_SDK_ROOT=${ANDROID_HOME}" >> "$GITHUB_ENV"
           echo "NDK_HOME=${NDK_DIR}" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=${NDK_DIR}" >> "$GITHUB_ENV"
-          echo "Using ANDROID_HOME=${ANDROID_HOME}, NDK_HOME=${NDK_DIR}"
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
@@ -225,7 +326,6 @@ jobs:
             echo "No APK found!"
             exit 1
           fi
-          echo "Found APK: $UNSIGNED_APK"
 
           BUILD_TOOLS=$(ls -d "${ANDROID_HOME}/build-tools/"* | sort -V | tail -n 1)
           OUT_APK="text-to-voice-studio-${TAG}-android-arm64.apk"
@@ -235,7 +335,7 @@ jobs:
             -alias edge-tts-studio \
             -keyalg RSA -keysize 2048 -validity 10000 \
             -storepass android -keypass android \
-            -dname "CN=TideSparrow, O=EdgeTTSStudio, C=US"
+            -dname "CN=TideSparrow, O=TextToVoiceStudio, C=US"
 
           "${BUILD_TOOLS}/zipalign" -f -v 4 "$UNSIGNED_APK" /tmp/aligned.apk >/dev/null
           "${BUILD_TOOLS}/apksigner" sign \
