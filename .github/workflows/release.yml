@@ -256,7 +256,7 @@ jobs:
             fs.writeFileSync("latest.json", JSON.stringify(manifest, null, 2) + "\n");
             console.log(fs.readFileSync("latest.json", "utf8"));
           '
-          gh release upload "$TAG" latest.json --clobber
+          gh release upload "$TAG" latest.json --repo "$REPO" --clobber
 
   build-android:
     needs: prepare-release
