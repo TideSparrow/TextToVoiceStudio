@@ -112,38 +112,52 @@ jobs:
       - name: Build player & desktop frontend
         run: pnpm build:player && pnpm build:desktop
 
-      - name: Build Tauri desktop app & upload to Release
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          projectPath: apps/desktop
-          tagName: ${{ needs.prepare-release.outputs.tag }}
-          releaseName: "Text to Voice Studio ${{ needs.prepare-release.outputs.tag }}"
-          releaseDraft: false
-          prerelease: false
-          includeUpdaterJson: false
-          args: ${{ matrix.tauri_args }}
+      - name: Build Tauri desktop app
+        shell: bash
+        run: |
+          if [ -n "${{ matrix.tauri_args }}" ]; then
+            pnpm --filter @edge-tts-studio/desktop tauri build ${{ matrix.tauri_args }}
+          else
+            pnpm --filter @edge-tts-studio/desktop tauri build
+          fi
 
       - name: Build standalone edge-tts-mcp binary
         shell: bash
         run: |
           cargo build --release -p tts-mcp --target ${{ matrix.rust_target }}
-          mkdir -p dist-mcp
+          mkdir -p dist-release
           if [[ "${{ matrix.platform }}" == windows* ]]; then
-            cp "target/${{ matrix.rust_target }}/release/edge-tts-mcp.exe" "dist-mcp/${{ matrix.mcp_artifact }}"
+            cp "target/${{ matrix.rust_target }}/release/edge-tts-mcp.exe" "dist-release/${{ matrix.mcp_artifact }}"
           else
-            cp "target/${{ matrix.rust_target }}/release/edge-tts-mcp" "dist-mcp/${{ matrix.mcp_artifact }}"
+            cp "target/${{ matrix.rust_target }}/release/edge-tts-mcp" "dist-release/${{ matrix.mcp_artifact }}"
           fi
 
-      - name: Upload edge-tts-mcp binary to Release
+      - name: Collect desktop installers & upload to Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare-release.outputs.tag }}
         shell: bash
         run: |
-          gh release upload "${{ needs.prepare-release.outputs.tag }}" \
-            "dist-mcp/${{ matrix.mcp_artifact }}" \
-            --clobber
+          mkdir -p dist-release
+          shopt -s nullglob
+          BUNDLE_DIRS=(
+            "target/${{ matrix.rust_target }}/release/bundle"
+            "target/release/bundle"
+          )
+          for bdir in "${BUNDLE_DIRS[@]}"; do
+            if [ -d "$bdir" ]; then
+              find "$bdir" -type f \( \
+                -name "*.dmg" -o \
+                -name "*.msi" -o \
+                -name "*.exe" -o \
+                -name "*.AppImage" -o \
+                -name "*.deb" -o \
+                -name "*.rpm" \
+              \) -exec cp -f {} dist-release/ \;
+            fi
+          done
+          ls -lh dist-release/
+          gh release upload "$TAG" dist-release/* --clobber
 
   build-android:
     needs: prepare-release
