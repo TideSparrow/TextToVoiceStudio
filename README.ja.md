@@ -26,6 +26,18 @@ Markdown や原稿から MP3 音声、SRT/VTT 字幕、クリックで即ジャ�
 
 ---
 
+## 紹介動画
+
+<div align="center">
+  <a href="docs/videos/promo-ja.mp4">
+    <img src="docs/videos/promo-ja-poster.jpg" alt="Text to Voice Studio 日本語デモ動画を見る" width="88%" />
+  </a>
+  <br />
+  <sub>▶ <a href="docs/videos/promo-ja.mp4"><b>82秒の日本語デモ動画を見る（MP4 / 1080p）</b></a> — ナレーションと字幕はすべて内蔵 MCP サーバーでライブ生成。</sub>
+</div>
+
+---
+
 ## スクリーンショット
 
 <table>

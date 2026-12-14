@@ -26,6 +26,18 @@ Convierte Markdown y guiones en audio MP3, subtítulos SRT/VTT y reproductores w
 
 ---
 
+## Video demostrativo
+
+<div align="center">
+  <a href="docs/videos/promo-es.mp4">
+    <img src="docs/videos/promo-es-poster.jpg" alt="Ver video demostrativo de Text to Voice Studio (Español)" width="88%" />
+  </a>
+  <br />
+  <sub>▶ <a href="docs/videos/promo-es.mp4"><b>Ver video demostrativo de 85 s (MP4, 1080p)</b></a> — narración y subtítulos generados en vivo mediante nuestro servidor MCP integrado.</sub>
+</div>
+
+---
+
 ## Capturas de pantalla
 
 <table>

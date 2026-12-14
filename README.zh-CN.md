@@ -26,6 +26,18 @@
 
 ---
 
+## 视频演示
+
+<div align="center">
+  <a href="docs/videos/promo-zh-CN.mp4">
+    <img src="docs/videos/promo-zh-CN-poster.jpg" alt="观看 Text to Voice Studio 中文场景演示视频" width="88%" />
+  </a>
+  <br />
+  <sub>▶ <a href="docs/videos/promo-zh-CN.mp4"><b>观看 76 秒中文场景演示视频（MP4，1080p）</b></a> — 全片配音与字幕均由本软件内置 MCP 服务现场生成。</sub>
+</div>
+
+---
+
 ## 界面预览
 
 <table>

@@ -23,3 +23,6 @@ Thumbs.db
 *.wav
 *.srt
 *.vtt
+
+# OpenFilm working project (rendered outputs live in docs/videos/)
+promo-film/

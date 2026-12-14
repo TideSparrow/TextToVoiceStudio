@@ -26,6 +26,18 @@ Markdown과 원고를 MP3 오디오, SRT/VTT 자막, 클릭으로 바로 이동�
 
 ---
 
+## 소개 영상
+
+<div align="center">
+  <a href="docs/videos/promo-ko.mp4">
+    <img src="docs/videos/promo-ko-poster.jpg" alt="Text to Voice Studio 한국어 데모 영상 보기" width="88%" />
+  </a>
+  <br />
+  <sub>▶ <a href="docs/videos/promo-ko.mp4"><b>89초 한국어 소개 영상 보기 (MP4, 1080p)</b></a> — 모든 내레이션과 자막은 내장 MCP 서버로 실시간 생성되었습니다.</sub>
+</div>
+
+---
+
 ## 스크린샷
 
 <table>

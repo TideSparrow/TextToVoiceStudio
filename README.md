@@ -26,6 +26,18 @@ Turn Markdown and scripts into MP3 audio, SRT/VTT subtitles, and click-to-jump w
 
 ---
 
+## Video Walkthrough
+
+<div align="center">
+  <a href="docs/videos/promo-en.mp4">
+    <img src="docs/videos/promo-en-poster.jpg" alt="Watch the Text to Voice Studio walkthrough video (English)" width="88%" />
+  </a>
+  <br />
+  <sub>▶ <a href="docs/videos/promo-en.mp4"><b>Watch the 80-second walkthrough (MP4, 1080p)</b></a> — voice-over &amp; subtitles generated live via our built-in MCP server.</sub>
+</div>
+
+---
+
 ## Screenshots
 
 <table>
