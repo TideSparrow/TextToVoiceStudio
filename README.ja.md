@@ -17,26 +17,15 @@ Markdown や原稿から MP3 音声、SRT/VTT 字幕、クリックで即ジャ�
 
 [English](README.md) · [简体中文](README.zh-CN.md) · **日本語** · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md)
 
-<br />
-<br />
-
-<img src="docs/screenshots/studio-dark.png" alt="Text to Voice Studio" width="100%" />
-
 </div>
 
 ---
 
 ## 紹介動画
 
-<div align="center">
-  <a href="docs/videos/promo-ja.mp4">
-    <img src="docs/videos/promo-ja-poster.jpg" alt="Text to Voice Studio 日本語デモ動画を見る" width="88%" />
-  </a>
-  <br />
-  <sub>▶ <a href="docs/videos/promo-ja.mp4"><b>82秒の日本語デモ動画を見る（MP4 / 1080p）</b></a> — ナレーションと字幕はすべて内蔵 MCP サーバーでライブ生成。</sub>
-</div>
+https://github.com/user-attachments/assets/add1c501-b5bf-4649-95f5-4cdd6a8298d0
 
----
+[MP4 を直接開く](docs/videos/promo-ja.mp4) · ナレーションと字幕はすべて内蔵 MCP サーバーでライブ生成。
 
 ## スクリーンショット
 

@@ -17,26 +17,15 @@ Convertissez vos fichiers Markdown en MP3, sous-titres SRT/VTT et lecteurs web a
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · **Français**
 
-<br />
-<br />
-
-<img src="docs/screenshots/studio-dark.png" alt="Text to Voice Studio" width="100%" />
-
 </div>
 
 ---
 
 ## Vidéo de démonstration
 
-<div align="center">
-  <a href="docs/videos/promo-fr.mp4">
-    <img src="docs/videos/promo-fr-poster.jpg" alt="Regarder la vidéo de démonstration de Text to Voice Studio (Français)" width="88%" />
-  </a>
-  <br />
-  <sub>▶ <a href="docs/videos/promo-fr.mp4"><b>Regarder la démonstration de 81 s (MP4, 1080p)</b></a> — voix off et sous-titres générés en direct via notre serveur MCP intégré.</sub>
-</div>
+https://github.com/user-attachments/assets/614b7d96-62b7-4ab3-ba62-32ca3350aa3c
 
----
+[Ouvrir le MP4 directement](docs/videos/promo-fr.mp4) · Voix off et sous-titres générés en direct via notre serveur MCP intégré.
 
 ## Captures d'écran
 

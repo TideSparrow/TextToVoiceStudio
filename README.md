@@ -17,26 +17,15 @@ Turn Markdown and scripts into MP3 audio, SRT/VTT subtitles, and click-to-jump w
 
 **English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md)
 
-<br />
-<br />
-
-<img src="docs/screenshots/studio-dark.png" alt="Text to Voice Studio — Markdown Editor & Live Sentence Highlight Preview" width="100%" />
-
 </div>
 
 ---
 
 ## Video Walkthrough
 
-<div align="center">
-  <a href="docs/videos/promo-en.mp4">
-    <img src="docs/videos/promo-en-poster.jpg" alt="Watch the Text to Voice Studio walkthrough video (English)" width="88%" />
-  </a>
-  <br />
-  <sub>▶ <a href="docs/videos/promo-en.mp4"><b>Watch the 80-second walkthrough (MP4, 1080p)</b></a> — voice-over &amp; subtitles generated live via our built-in MCP server.</sub>
-</div>
+https://github.com/user-attachments/assets/49270434-dd3e-4945-ab35-c2d1e9cf87c7
 
----
+[Direct MP4](docs/videos/promo-en.mp4) · Voice-over & subtitles generated live via our built-in MCP server.
 
 ## Screenshots
 

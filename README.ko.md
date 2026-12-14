@@ -17,26 +17,15 @@ Markdown과 원고를 MP3 오디오, SRT/VTT 자막, 클릭으로 바로 이동�
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · **한국어** · [Español](README.es.md) · [Français](README.fr.md)
 
-<br />
-<br />
-
-<img src="docs/screenshots/studio-dark.png" alt="Text to Voice Studio" width="100%" />
-
 </div>
 
 ---
 
 ## 소개 영상
 
-<div align="center">
-  <a href="docs/videos/promo-ko.mp4">
-    <img src="docs/videos/promo-ko-poster.jpg" alt="Text to Voice Studio 한국어 데모 영상 보기" width="88%" />
-  </a>
-  <br />
-  <sub>▶ <a href="docs/videos/promo-ko.mp4"><b>89초 한국어 소개 영상 보기 (MP4, 1080p)</b></a> — 모든 내레이션과 자막은 내장 MCP 서버로 실시간 생성되었습니다.</sub>
-</div>
+https://github.com/user-attachments/assets/e290ea26-de61-41fc-9b49-e7204ef806cc
 
----
+[MP4 직접 열기](docs/videos/promo-ko.mp4) · 모든 내레이션과 자막은 내장 MCP 서버로 실시간 생성되었습니다.
 
 ## 스크린샷
 

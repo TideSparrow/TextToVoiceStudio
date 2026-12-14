@@ -17,26 +17,15 @@
 
 [English](README.md) · **简体中文** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md)
 
-<br />
-<br />
-
-<img src="docs/screenshots/studio-dark.png" alt="Text to Voice Studio — Markdown 编辑器与实时句级高亮预览" width="100%" />
-
 </div>
 
 ---
 
-## 视频演示
+## 视频简介
 
-<div align="center">
-  <a href="docs/videos/promo-zh-CN.mp4">
-    <img src="docs/videos/promo-zh-CN-poster.jpg" alt="观看 Text to Voice Studio 中文场景演示视频" width="88%" />
-  </a>
-  <br />
-  <sub>▶ <a href="docs/videos/promo-zh-CN.mp4"><b>观看 76 秒中文场景演示视频（MP4，1080p）</b></a> — 全片配音与字幕均由本软件内置 MCP 服务现场生成。</sub>
-</div>
+https://github.com/user-attachments/assets/d487f977-71c1-4636-9a5e-4788ebc7af54
 
----
+[直接打开 MP4](docs/videos/promo-zh-CN.mp4) · 全片配音与字幕均由本软件内置 MCP 服务现场生成。
 
 ## 界面预览
 
