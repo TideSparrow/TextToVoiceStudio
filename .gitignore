@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+target/
+*.dmg
+*.exe
+*.msi
+*.AppImage
+
+# Local env & OS
+.env
+.env.local
+.DS_Store
+Thumbs.db
+
+# Generated audio cache
+.voicesync-cache/
+*.mp3
+*.wav
+*.srt
+*.vtt
