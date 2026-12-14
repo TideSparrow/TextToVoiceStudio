@@ -8,7 +8,7 @@
 Turn Markdown and scripts into MP3 audio, SRT/VTT subtitles, and click-to-jump web players with no API key.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-18181B.svg?style=flat-square)](LICENSE)
-[![Release](https://img.shields.io/badge/Download-macOS%20%7C%20Windows-2563EB.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
+[![Release](https://img.shields.io/badge/Download-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android-2563EB.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
 [![Bundle Size](https://img.shields.io/badge/macOS%20DMG-5.3%20MB-18181B.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
 [![GitHub Stars](https://img.shields.io/github/stars/TideSparrow/TextToVoiceStudio?style=flat-square&color=18181B)](https://github.com/TideSparrow/TextToVoiceStudio/stargazers)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=000000)](https://buymeacoffee.com/marklongpcm)
@@ -17,9 +17,39 @@ Turn Markdown and scripts into MP3 audio, SRT/VTT subtitles, and click-to-jump w
 
 **English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md)
 
+<br />
+<br />
+
+<img src="docs/screenshots/studio-dark.png" alt="Text to Voice Studio — Markdown Editor & Live Sentence Highlight Preview" width="100%" />
+
 </div>
 
 ---
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/studio-light.png" alt="Paper Light Theme" width="100%" /><br />
+      <sub><b>Paper Light Theme</b> — Distraction-free Markdown editor & click-to-jump preview</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/settings-mcp.png" alt="Built-in AI Agent MCP Integration" width="100%" /><br />
+      <sub><b>AI Agent (MCP)</b> — One-click connect for Antigravity, Cursor, Claude Desktop & Claude Code</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/voices-pack.png" alt="310+ Neural Voices" width="100%" /><br />
+      <sub><b>310+ Neural Voices</b> — Filter by language, audition inline & switch per paragraph</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/studio-dark.png" alt="Obsidian Dark Theme" width="100%" /><br />
+      <sub><b>Obsidian Dark & Waveform Player</b> — SHA-256 incremental cache, MP3/SRT/Web Bundle export</sub>
+    </td>
+  </tr>
+</table>
 
 ## Highlights
 

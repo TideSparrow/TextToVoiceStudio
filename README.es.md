@@ -8,7 +8,7 @@
 Convierte Markdown y guiones en audio MP3, subtítulos SRT/VTT y reproductores web autoalojados con salto al hacer clic. Sin clave API.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-18181B.svg?style=flat-square)](LICENSE)
-[![Release](https://img.shields.io/badge/Download-macOS%20%7C%20Windows-2563EB.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
+[![Release](https://img.shields.io/badge/Download-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android-2563EB.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
 [![Bundle Size](https://img.shields.io/badge/macOS%20DMG-5.3%20MB-18181B.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
 [![GitHub Stars](https://img.shields.io/github/stars/TideSparrow/TextToVoiceStudio?style=flat-square&color=18181B)](https://github.com/TideSparrow/TextToVoiceStudio/stargazers)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=000000)](https://buymeacoffee.com/marklongpcm)
@@ -17,9 +17,27 @@ Convierte Markdown y guiones en audio MP3, subtítulos SRT/VTT y reproductores w
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **Español** · [Français](README.fr.md)
 
+<br />
+<br />
+
+<img src="docs/screenshots/studio-dark.png" alt="Text to Voice Studio" width="100%" />
+
 </div>
 
 ---
+
+## Capturas de pantalla
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/studio-light.png" alt="Paper Light" width="100%" /><br /><sub><b>Paper Light</b> — Editor Markdown y lector sincronizado</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/settings-mcp.png" alt="MCP Integration" width="100%" /><br /><sub><b>Agente IA (MCP)</b> — Conexión en un clic para Antigravity, Cursor y Claude</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/voices-pack.png" alt="310+ Neural Voices" width="100%" /><br /><sub><b>310+ voces neuronales</b> — Filtro por idioma y vista previa al instante</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/studio-dark.png" alt="Obsidian Dark" width="100%" /><br /><sub><b>Obsidian Dark</b> — Caché SHA-256 y exportación MP3 / SRT / Web Bundle</sub></td>
+  </tr>
+</table>
 
 ## Características principales
 

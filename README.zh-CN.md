@@ -8,7 +8,7 @@
 把 Markdown 和文稿转成 MP3 音频、SRT/VTT 字幕，以及逐句高亮、点哪句跳哪句的自托管网页播放器，免 API Key 开箱即用。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-18181B.svg?style=flat-square)](LICENSE)
-[![Release](https://img.shields.io/badge/下载-macOS%20%7C%20Windows-2563EB.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
+[![Release](https://img.shields.io/badge/下载-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android-2563EB.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
 [![Bundle Size](https://img.shields.io/badge/macOS%20DMG-5.3%20MB-18181B.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
 [![GitHub Stars](https://img.shields.io/github/stars/TideSparrow/TextToVoiceStudio?style=flat-square&color=18181B)](https://github.com/TideSparrow/TextToVoiceStudio/stargazers)
 [![请我喝杯咖啡](https://img.shields.io/badge/请我喝杯咖啡-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=000000)](https://buymeacoffee.com/marklongpcm)
@@ -17,9 +17,39 @@
 
 [English](README.md) · **简体中文** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md)
 
+<br />
+<br />
+
+<img src="docs/screenshots/studio-dark.png" alt="Text to Voice Studio — Markdown 编辑器与实时句级高亮预览" width="100%" />
+
 </div>
 
 ---
+
+## 界面预览
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/studio-light.png" alt="纸感浅色主题" width="100%" /><br />
+      <sub><b>纸感浅色主题</b> — 沉浸式 Markdown 编辑与点击任意句子跳播预览</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/settings-mcp.png" alt="内置 AI Agent MCP 一键接入" width="100%" /><br />
+      <sub><b>AI Agent (MCP)</b> — 一键接入 Antigravity / Cursor / Claude Desktop / Claude Code</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/voices-pack.png" alt="310+ 免费神经语音库" width="100%" /><br />
+      <sub><b>310+ 免费神经语音库</b> — 按语种筛选、即时试听、支持多角色分段配音</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/studio-dark.png" alt="极简炭黑与波形播放器" width="100%" /><br />
+      <sub><b>极简炭黑 & 波形播放条</b> — SHA-256 增量缓存，一键导出 MP3 / SRT / 离线网页包</sub>
+    </td>
+  </tr>
+</table>
 
 ## 核心特性
 

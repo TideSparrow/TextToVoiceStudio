@@ -8,7 +8,7 @@
 Markdown や原稿から MP3 音声、SRT/VTT 字幕、クリックで即ジャンプできるセルフホスト Web プレイヤーを生成。API キー不要。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-18181B.svg?style=flat-square)](LICENSE)
-[![Release](https://img.shields.io/badge/Download-macOS%20%7C%20Windows-2563EB.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
+[![Release](https://img.shields.io/badge/Download-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android-2563EB.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
 [![Bundle Size](https://img.shields.io/badge/macOS%20DMG-5.3%20MB-18181B.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
 [![GitHub Stars](https://img.shields.io/github/stars/TideSparrow/TextToVoiceStudio?style=flat-square&color=18181B)](https://github.com/TideSparrow/TextToVoiceStudio/stargazers)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=000000)](https://buymeacoffee.com/marklongpcm)
@@ -17,9 +17,27 @@ Markdown や原稿から MP3 音声、SRT/VTT 字幕、クリックで即ジャ�
 
 [English](README.md) · [简体中文](README.zh-CN.md) · **日本語** · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md)
 
+<br />
+<br />
+
+<img src="docs/screenshots/studio-dark.png" alt="Text to Voice Studio" width="100%" />
+
 </div>
 
 ---
+
+## スクリーンショット
+
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/studio-light.png" alt="Paper Light" width="100%" /><br /><sub><b>Paper Light</b> — Markdown 編集と文クリック再生</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/settings-mcp.png" alt="MCP Integration" width="100%" /><br /><sub><b>AI Agent (MCP)</b> — Antigravity / Cursor / Claude ワンクリック接続</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/voices-pack.png" alt="310+ Neural Voices" width="100%" /><br /><sub><b>310+ ニューラル音声</b> — 言語フィルタ＆その場で試聴</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/studio-dark.png" alt="Obsidian Dark" width="100%" /><br /><sub><b>Obsidian Dark</b> — SHA-256 差分キャッシュ＆Web バンドル書き出し</sub></td>
+  </tr>
+</table>
 
 ## 主な特徴
 
