@@ -247,6 +247,7 @@ impl ToolState {
                         rate: rate.clone(),
                         pitch: pitch.clone(),
                         content_hash: compute_block_hash(text, &voice, &rate, &pitch),
+                        pause_before_ms: 0,
                     };
                     let manifest = CuesManifest {
                         version: "1.0".to_string(),
@@ -677,7 +678,7 @@ pub fn tool_definitions() -> Vec<Value> {
         }),
         json!({
             "name": "synthesize_markdown",
-            "description": "Batch-synthesize a Markdown document or multi-speaker script into a combined MP3 plus SRT, VTT, and cues.json files. Supports per-block voice switching via `<!-- voice: zh-CN-YunxiNeural -->` or `[voice: en-US-AvaMultilingualNeural]` and incremental SHA-256 block caching.",
+            "description": "Batch-synthesize a Markdown document or multi-speaker script into a combined MP3 plus SRT, VTT, and cues.json files. Supports per-block voice switching (`<!-- voice: zh-CN-YunxiNeural -->` or `[voice: en-US-AvaMultilingualNeural]`), silence insertion (`<!-- pause: 600ms -->` or `[pause: 1.5s]`), automatic long-text chunking, and incremental SHA-256 block caching.",
             "inputSchema": {
                 "type": "object",
                 "required": ["output_dir"],

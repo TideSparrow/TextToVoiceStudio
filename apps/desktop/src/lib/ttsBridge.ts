@@ -444,6 +444,7 @@ export function parseMarkdownClient(
   const lines = markdown.split(/\r?\n/);
   let current: string[] = [];
   let pendingVoice: string | null = null;
+  let pendingPauseMs = 0;
   let inCode = false;
 
   const flush = () => {
@@ -482,6 +483,8 @@ export function parseMarkdownClient(
 
     const voice = pendingVoice ?? defaultVoice;
     pendingVoice = null;
+    const pauseBeforeMs = pendingPauseMs;
+    pendingPauseMs = 0;
     const index = blocks.length;
     blocks.push({
       id: `blk-${String(index + 1).padStart(3, "0")}`,
@@ -493,6 +496,7 @@ export function parseMarkdownClient(
       rate: defaultRate,
       pitch: defaultPitch,
       contentHash: simpleHash(`${plainText}|${voice}|${defaultRate}|${defaultPitch}`),
+      ...(pauseBeforeMs > 0 ? { pauseBeforeMs } : {}),
     });
   };
 
@@ -511,6 +515,20 @@ export function parseMarkdownClient(
       flush();
       pendingVoice = (commentVoice?.[1] ?? bracketVoice?.[1] ?? "").trim();
       continue;
+    }
+
+    const commentPause = trimmed.match(/^<!--\s*pause:\s*([0-9.]+)\s*(ms|s)?\s*-->$/i);
+    const bracketPause = trimmed.match(/^\[pause:\s*([0-9.]+)\s*(ms|s)?\]$/i);
+    const pauseMatch = commentPause ?? bracketPause;
+    if (pauseMatch) {
+      const val = Number.parseFloat(pauseMatch[1]);
+      const unit = (pauseMatch[2] ?? "ms").toLowerCase();
+      if (Number.isFinite(val) && val > 0) {
+        flush();
+        const ms = unit === "s" ? Math.round(val * 1000) : Math.round(val);
+        pendingPauseMs = Math.min(30_000, pendingPauseMs + ms);
+        continue;
+      }
     }
 
     if (

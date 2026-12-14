@@ -24,6 +24,12 @@ pub struct DocumentBlock {
     pub rate: String,
     pub pitch: String,
     pub content_hash: String,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub pause_before_ms: u32,
+}
+
+fn is_zero_u32(v: &u32) -> bool {
+    *v == 0
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -59,16 +65,19 @@ pub fn compute_block_hash(plain_text: &str, voice: &str, rate: &str, pitch: &str
 }
 
 /// Parses Markdown or plain text into structured speech blocks.
-/// Supports inline voice directives such as `<!-- voice: zh-CN-YunxiNeural -->`
-/// or `[voice: en-US-AvaMultilingualNeural]` placed on the line before a block.
+/// Supports inline voice directives (`<!-- voice: zh-CN-YunxiNeural -->` or
+/// `[voice: en-US-AvaMultilingualNeural]`) and pause directives (`<!-- pause: 600ms -->`,
+/// `[pause: 1.5s]`) placed between blocks or speakers.
 pub fn parse_markdown_blocks(input: &str, options: &ParseOptions) -> Vec<DocumentBlock> {
     let mut blocks = Vec::new();
     let mut current_lines: Vec<&str> = Vec::new();
     let mut pending_voice: Option<String> = None;
+    let mut pending_pause_ms: u32 = 0;
     let mut in_code_fence = false;
 
     let flush = |lines: &mut Vec<&str>,
                  pending_voice: &mut Option<String>,
+                 pending_pause_ms: &mut u32,
                  blocks: &mut Vec<DocumentBlock>| {
         if lines.is_empty() {
             return;
@@ -88,6 +97,7 @@ pub fn parse_markdown_blocks(input: &str, options: &ParseOptions) -> Vec<Documen
         let voice = pending_voice
             .take()
             .unwrap_or_else(|| options.default_voice.clone());
+        let pause_before_ms = std::mem::take(pending_pause_ms);
         let index = blocks.len();
         let hash = compute_block_hash(
             &plain_text,
@@ -106,6 +116,7 @@ pub fn parse_markdown_blocks(input: &str, options: &ParseOptions) -> Vec<Documen
             rate: options.default_rate.clone(),
             pitch: options.default_pitch.clone(),
             content_hash: hash,
+            pause_before_ms,
         });
     };
 
@@ -114,7 +125,7 @@ pub fn parse_markdown_blocks(input: &str, options: &ParseOptions) -> Vec<Documen
 
         if trimmed.starts_with("```") {
             in_code_fence = !in_code_fence;
-            flush(&mut current_lines, &mut pending_voice, &mut blocks);
+            flush(&mut current_lines, &mut pending_voice, &mut pending_pause_ms, &mut blocks);
             continue;
         }
         if in_code_fence {
@@ -122,13 +133,19 @@ pub fn parse_markdown_blocks(input: &str, options: &ParseOptions) -> Vec<Documen
         }
 
         if let Some(voice) = extract_voice_directive(trimmed) {
-            flush(&mut current_lines, &mut pending_voice, &mut blocks);
+            flush(&mut current_lines, &mut pending_voice, &mut pending_pause_ms, &mut blocks);
             pending_voice = Some(voice);
             continue;
         }
 
+        if let Some(pause_ms) = extract_pause_directive(trimmed) {
+            flush(&mut current_lines, &mut pending_voice, &mut pending_pause_ms, &mut blocks);
+            pending_pause_ms = pending_pause_ms.saturating_add(pause_ms).min(MAX_PAUSE_MS);
+            continue;
+        }
+
         if trimmed.is_empty() || is_non_speakable_md_line(trimmed) {
-            flush(&mut current_lines, &mut pending_voice, &mut blocks);
+            flush(&mut current_lines, &mut pending_voice, &mut pending_pause_ms, &mut blocks);
             continue;
         }
 
@@ -137,16 +154,16 @@ pub fn parse_markdown_blocks(input: &str, options: &ParseOptions) -> Vec<Documen
             || trimmed.starts_with("* ")
             || trimmed.starts_with("> ")
         {
-            flush(&mut current_lines, &mut pending_voice, &mut blocks);
+            flush(&mut current_lines, &mut pending_voice, &mut pending_pause_ms, &mut blocks);
             current_lines.push(line);
-            flush(&mut current_lines, &mut pending_voice, &mut blocks);
+            flush(&mut current_lines, &mut pending_voice, &mut pending_pause_ms, &mut blocks);
             continue;
         }
 
         current_lines.push(line);
     }
 
-    flush(&mut current_lines, &mut pending_voice, &mut blocks);
+    flush(&mut current_lines, &mut pending_voice, &mut pending_pause_ms, &mut blocks);
     blocks
 }
 
@@ -177,6 +194,8 @@ pub fn has_speakable_content(text: &str) -> bool {
     text.chars().any(|c| c.is_alphanumeric())
 }
 
+const MAX_PAUSE_MS: u32 = 30_000;
+
 fn extract_voice_directive(line: &str) -> Option<String> {
     if let Some(inner) = line.strip_prefix("<!--").and_then(|s| s.strip_suffix("-->")) {
         let inner = inner.trim();
@@ -194,6 +213,51 @@ fn extract_voice_directive(line: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// Parses `<!-- pause: 600ms -->`, `<!-- pause: 1.5s -->`, `[pause: 600ms]`, or `[pause: 1.5s]`.
+pub fn extract_pause_directive(line: &str) -> Option<u32> {
+    let raw_val = if let Some(inner) = line.strip_prefix("<!--").and_then(|s| s.strip_suffix("-->"))
+    {
+        let inner = inner.trim();
+        let lower = inner.to_ascii_lowercase();
+        if lower.starts_with("pause:") {
+            Some(inner[6..].trim())
+        } else {
+            None
+        }
+    } else if line.starts_with('[') && line.ends_with(']') {
+        let inner = line[1..line.len() - 1].trim();
+        let lower = inner.to_ascii_lowercase();
+        if lower.starts_with("pause:") {
+            Some(inner[6..].trim())
+        } else {
+            None
+        }
+    } else {
+        None
+    }?;
+
+    parse_pause_duration_ms(raw_val)
+}
+
+fn parse_pause_duration_ms(raw: &str) -> Option<u32> {
+    let s = raw.trim().to_ascii_lowercase();
+    if s.is_empty() {
+        return None;
+    }
+    let ms_f64 = if let Some(num) = s.strip_suffix("ms") {
+        num.trim().parse::<f64>().ok()?
+    } else if let Some(num) = s.strip_suffix('s') {
+        num.trim().parse::<f64>().ok()? * 1000.0
+    } else {
+        // Bare number defaults to milliseconds.
+        s.parse::<f64>().ok()?
+    };
+    if !ms_f64.is_finite() || ms_f64 <= 0.0 {
+        return None;
+    }
+    Some((ms_f64.round() as u32).min(MAX_PAUSE_MS))
 }
 
 fn classify_block(raw: &str) -> (BlockKind, String) {
@@ -461,5 +525,31 @@ Visit https://example.com and <b>read</b> [Docs](https://example.com/docs).
         let plan = plan_incremental_synthesis(&blocks, &cache);
         assert_eq!(plan.cache_hits.len(), 2);
         assert_eq!(plan.to_synthesize, vec![blocks[2].id.clone()]);
+    }
+
+    #[test]
+    fn parses_pause_directives_and_preserves_content_hash() {
+        let md = r#"
+First speaker line.
+
+<!-- pause: 600ms -->
+<!-- voice: zh-CN-YunxiNeural -->
+Second speaker line.
+
+[pause: 1.5s]
+Third speaker line.
+"#;
+        let blocks = parse_markdown_blocks(md, &ParseOptions::default());
+        assert_eq!(blocks.len(), 3);
+        assert_eq!(blocks[0].pause_before_ms, 0);
+        assert_eq!(blocks[1].pause_before_ms, 600);
+        assert_eq!(blocks[1].voice, "zh-CN-YunxiNeural");
+        assert_eq!(blocks[2].pause_before_ms, 1500);
+
+        // Changing pause duration must not invalidate the block's audio cache hash.
+        let md_changed_pause = md.replace("600ms", "1200ms");
+        let blocks2 = parse_markdown_blocks(&md_changed_pause, &ParseOptions::default());
+        assert_eq!(blocks2[1].pause_before_ms, 1200);
+        assert_eq!(blocks[1].content_hash, blocks2[1].content_hash);
     }
 }

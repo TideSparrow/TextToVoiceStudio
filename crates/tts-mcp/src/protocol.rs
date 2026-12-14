@@ -10,8 +10,8 @@ const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024
 const SERVER_INSTRUCTIONS: &str = "\
 Edge TTS Studio MCP server provides free Microsoft Edge Neural text-to-speech (no API key required). \
 Use `list_voices` to discover voices by locale/gender/keyword (e.g. locale='zh-CN' or 'en-US'). \
-Use `synthesize_speech` to generate an MP3 file (and optional SRT/VTT/cues.json subtitles) from plain text. \
-Use `synthesize_markdown` to batch-synthesize a Markdown document or multi-speaker script using inline directives like `<!-- voice: zh-CN-YunxiNeural -->` or `[voice: en-US-AvaMultilingualNeural]`, with automatic incremental caching. \
+Use `synthesize_speech` to generate an MP3 file (and optional SRT/VTT/cues.json subtitles) from plain text (automatically chunks long articles on sentence boundaries). \
+Use `synthesize_markdown` to batch-synthesize a Markdown document or multi-speaker script using inline directives like `<!-- voice: zh-CN-YunxiNeural -->`, `[voice: en-US-AvaMultilingualNeural]`, `<!-- pause: 600ms -->`, or `[pause: 1.5s]`, with automatic incremental caching. \
 Use `parse_markdown_script` to preview how Markdown will be split into speech blocks before synthesizing.";
 
 #[derive(Debug, Deserialize)]

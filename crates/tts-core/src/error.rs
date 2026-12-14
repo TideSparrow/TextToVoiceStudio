@@ -14,6 +14,9 @@ pub enum TtsError {
     #[error("Invalid header or URL: {0}")]
     InvalidRequest(String),
 
+    #[error("Request timed out: {0}")]
+    Timeout(String),
+
     #[error("Empty synthesis text")]
     EmptyText,
 

@@ -24,6 +24,7 @@ export interface DocumentBlock {
   rate: string;
   pitch: string;
   contentHash: string;
+  pauseBeforeMs?: number;
 }
 
 export interface Cue {

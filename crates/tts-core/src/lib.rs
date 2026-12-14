@@ -8,7 +8,7 @@ pub mod parser;
 use std::collections::HashMap;
 
 use aligner::{align_block_cues, Cue};
-use edge::{BoundaryEvent, EdgeTtsClient, SynthesizeRequest};
+use edge::{generate_mp3_silence, BoundaryEvent, EdgeTtsClient, SynthesizeRequest};
 use error::{Result, TtsError};
 use export::{to_cues_json, to_srt, to_vtt, CuesManifest};
 use parser::{parse_markdown_blocks, DocumentBlock, ParseOptions};
@@ -88,13 +88,8 @@ pub async fn synthesize_markdown_document(
 
             futs.push(async move {
                 let _permit = permit_sem.acquire_owned().await.expect("semaphore closed");
-                // Retry once on transient network/timeout errors
-                let first = client.synthesize(&req).await;
-                let res = match first {
-                    Ok(out) => Ok(out),
-                    Err(TtsError::NoAudioReceived) | Err(TtsError::EmptyText) => first,
-                    Err(_) => client.synthesize(&req).await,
-                };
+                // `EdgeTtsClient::synthesize` handles automatic long-text chunking and per-chunk retries.
+                let res = client.synthesize(&req).await;
                 (hash, res)
             });
         }
@@ -127,6 +122,12 @@ pub async fn synthesize_markdown_document(
         };
         if !seen_missing_hashes.contains(&block.content_hash) {
             cache_hits += 1;
+        }
+
+        if block.pause_before_ms > 0 {
+            let (silence_mp3, silence_secs) = generate_mp3_silence(block.pause_before_ms);
+            combined_mp3.extend_from_slice(&silence_mp3);
+            cursor_secs += silence_secs;
         }
 
         combined_mp3.extend_from_slice(&entry.audio_mp3);

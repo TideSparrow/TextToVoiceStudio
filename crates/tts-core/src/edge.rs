@@ -11,12 +11,15 @@ use uuid::Uuid;
 
 use crate::drm::generate_sec_ms_gec_v2;
 use crate::error::{Result, TtsError};
+use crate::parser::has_speakable_content;
 
 pub const TRUSTED_CLIENT_TOKEN: &str = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
 pub const CHROMIUM_FULL_VERSION: &str = "143.0.3650.75";
 pub const CHROMIUM_MAJOR_VERSION: &str = "143";
 pub const SEC_MS_GEC_VERSION: &str = "2-143.0.3650.75";
 pub const DEFAULT_OUTPUT_FORMAT: &str = "audio-24khz-48kbitrate-mono-mp3";
+pub const DEFAULT_MAX_CHUNK_CHARS: usize = 1200;
+pub const DEFAULT_MAX_CHUNK_BYTES: usize = 1800;
 
 const VOICES_LIST_URL: &str =
     "https://speech.platform.bing.com/consumer/speech/synthesize/readaloud/voices/list";
@@ -225,7 +228,116 @@ impl EdgeTtsClient {
     }
 
     /// Synthesizes text to MP3 bytes and captures `SentenceBoundary` & `WordBoundary` metadata.
+    /// Automatically splits long inputs on sentence/clause boundaries, synthesizes each chunk
+    /// with retries and per-frame idle timeouts, and stitches MP3 audio + shifted timestamps.
     pub async fn synthesize(&self, req: &SynthesizeRequest) -> Result<RawSynthesisOutput> {
+        let trimmed = req.text.trim();
+        if trimmed.is_empty() {
+            return Err(TtsError::EmptyText);
+        }
+
+        let chunks = split_text_for_tts(trimmed, DEFAULT_MAX_CHUNK_CHARS, DEFAULT_MAX_CHUNK_BYTES);
+        if chunks.len() <= 1 {
+            return self.synthesize_chunk_with_retry(req).await;
+        }
+
+        let speakable_chunks: Vec<String> = chunks
+            .into_iter()
+            .filter(|c| has_speakable_content(c))
+            .collect();
+        if speakable_chunks.is_empty() {
+            return Err(TtsError::NoAudioReceived);
+        }
+
+        // Synthesize chunks with bounded concurrency (up to 3 in parallel) while preserving order.
+        let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(3));
+        let mut futs = Vec::with_capacity(speakable_chunks.len());
+        for chunk in speakable_chunks {
+            let chunk_req = SynthesizeRequest {
+                text: chunk,
+                voice: req.voice.clone(),
+                rate: req.rate.clone(),
+                pitch: req.pitch.clone(),
+                volume: req.volume.clone(),
+            };
+            let permit_sem = sem.clone();
+            futs.push(async move {
+                let _permit = permit_sem.acquire_owned().await.expect("semaphore closed");
+                self.synthesize_chunk_with_retry(&chunk_req).await
+            });
+        }
+
+        let results = futures_util::future::join_all(futs).await;
+
+        let mut combined_mp3: Vec<u8> = Vec::new();
+        let mut combined_boundaries: Vec<BoundaryEvent> = Vec::new();
+        let mut cursor_secs = 0.0_f64;
+
+        for res in results {
+            let chunk_out = match res {
+                Ok(out) => out,
+                Err(TtsError::NoAudioReceived) | Err(TtsError::EmptyText) => continue,
+                Err(err) => return Err(err),
+            };
+
+            let chunk_mp3_dur = estimate_mp3_duration_secs(&chunk_out.audio_mp3);
+            let chunk_dur = if chunk_mp3_dur > 0.0 {
+                chunk_mp3_dur
+            } else {
+                chunk_out.duration_secs
+            };
+
+            combined_mp3.extend_from_slice(&chunk_out.audio_mp3);
+            for mut b in chunk_out.boundaries {
+                b.offset_secs += cursor_secs;
+                combined_boundaries.push(b);
+            }
+            cursor_secs += chunk_dur;
+        }
+
+        if combined_mp3.is_empty() {
+            return Err(TtsError::NoAudioReceived);
+        }
+
+        let boundary_max = combined_boundaries
+            .iter()
+            .map(|b| b.offset_secs + b.duration_secs)
+            .fold(0.0_f64, f64::max);
+
+        Ok(RawSynthesisOutput {
+            audio_mp3: combined_mp3,
+            boundaries: combined_boundaries,
+            duration_secs: cursor_secs.max(boundary_max),
+        })
+    }
+
+    async fn synthesize_chunk_with_retry(
+        &self,
+        req: &SynthesizeRequest,
+    ) -> Result<RawSynthesisOutput> {
+        const MAX_ATTEMPTS: usize = 3;
+        let mut last_err: Option<TtsError> = None;
+
+        for attempt in 0..MAX_ATTEMPTS {
+            match self.synthesize_single_chunk(req).await {
+                Ok(out) => return Ok(out),
+                Err(err @ TtsError::NoAudioReceived)
+                | Err(err @ TtsError::EmptyText)
+                | Err(err @ TtsError::InvalidRequest(_)) => return Err(err),
+                Err(err) => {
+                    last_err = Some(err);
+                    if attempt + 1 < MAX_ATTEMPTS {
+                        let backoff_ms = if attempt == 0 { 300 } else { 800 };
+                        tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
+                    }
+                }
+            }
+        }
+
+        Err(last_err.unwrap_or(TtsError::NoAudioReceived))
+    }
+
+    async fn synthesize_single_chunk(&self, req: &SynthesizeRequest) -> Result<RawSynthesisOutput> {
         let trimmed = req.text.trim();
         if trimmed.is_empty() {
             return Err(TtsError::EmptyText);
@@ -271,7 +383,7 @@ impl EdgeTtsClient {
 
         let (mut ws_stream, _) = timeout(Duration::from_secs(15), connect_async(ws_req))
             .await
-            .map_err(|_| TtsError::InvalidRequest("Edge TTS WebSocket connect timed out".into()))??;
+            .map_err(|_| TtsError::Timeout("Edge TTS WebSocket connect timed out".into()))??;
 
         let timestamp = format_rfc1123_now();
         let config_payload = format!(
@@ -296,7 +408,13 @@ impl EdgeTtsClient {
         let mut boundaries: Vec<BoundaryEvent> = Vec::new();
 
         let receive_loop = async {
-            while let Some(frame) = ws_stream.next().await {
+            loop {
+                let next_frame = timeout(Duration::from_secs(20), ws_stream.next())
+                    .await
+                    .map_err(|_| TtsError::Timeout("Edge TTS stream idle timed out".into()))?;
+                let Some(frame) = next_frame else {
+                    break;
+                };
                 match frame? {
                     Message::Text(text) => {
                         let s = text.as_str();
@@ -328,18 +446,20 @@ impl EdgeTtsClient {
             Ok::<(), TtsError>(())
         };
 
-        timeout(Duration::from_secs(25), receive_loop)
+        timeout(Duration::from_secs(60), receive_loop)
             .await
-            .map_err(|_| TtsError::InvalidRequest("Edge TTS synthesis timed out".into()))??;
+            .map_err(|_| TtsError::Timeout("Edge TTS synthesis timed out".into()))??;
 
         if audio_mp3.is_empty() {
             return Err(TtsError::NoAudioReceived);
         }
 
-        let duration_secs = boundaries
+        let boundary_dur = boundaries
             .iter()
             .map(|b| b.offset_secs + b.duration_secs)
             .fold(0.0_f64, f64::max);
+        let mp3_dur = estimate_mp3_duration_secs(&audio_mp3);
+        let duration_secs = mp3_dur.max(boundary_dur);
 
         Ok(RawSynthesisOutput {
             audio_mp3,
@@ -402,6 +522,236 @@ fn format_rfc1123_now() -> String {
     format!("Thu Jan 01 1970 00:00:00 GMT+0000 (Coordinated Universal Time) {secs}")
 }
 
+/// Splits long text into chunks that fit comfortably inside a single Edge TTS SSML request,
+/// preferring paragraph/newline, sentence, clause, and whitespace boundaries.
+pub fn split_text_for_tts(text: &str, max_chars: usize, max_utf8_bytes: usize) -> Vec<String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    let max_chars = max_chars.max(1);
+    let max_utf8_bytes = max_utf8_bytes.max(4);
+
+    if trimmed.chars().count() <= max_chars && trimmed.len() <= max_utf8_bytes {
+        return vec![trimmed.to_string()];
+    }
+
+    let mut chunks = Vec::new();
+    let mut remaining = trimmed;
+
+    while !remaining.is_empty() {
+        remaining = remaining.trim_start();
+        if remaining.is_empty() {
+            break;
+        }
+
+        // Find the largest valid UTF-8 byte boundary <= max_chars and <= max_utf8_bytes.
+        let mut limit_byte = 0usize;
+        let mut char_count = 0usize;
+        for (byte_idx, ch) in remaining.char_indices() {
+            let next_byte = byte_idx + ch.len_utf8();
+            if char_count >= max_chars || next_byte > max_utf8_bytes {
+                break;
+            }
+            limit_byte = next_byte;
+            char_count += 1;
+        }
+
+        if limit_byte == 0 {
+            // Single character exceeds max_utf8_bytes; take one char to guarantee progress.
+            if let Some(ch) = remaining.chars().next() {
+                limit_byte = ch.len_utf8();
+            } else {
+                break;
+            }
+        }
+
+        if limit_byte >= remaining.len() {
+            let piece = remaining.trim();
+            if !piece.is_empty() {
+                chunks.push(piece.to_string());
+            }
+            break;
+        }
+
+        let window = &remaining[..limit_byte];
+        let split_at = find_best_split_point(window, limit_byte);
+
+        let piece = remaining[..split_at].trim();
+        if !piece.is_empty() {
+            chunks.push(piece.to_string());
+        }
+        remaining = &remaining[split_at..];
+    }
+
+    chunks
+}
+
+fn find_best_split_point(window: &str, limit_byte: usize) -> usize {
+    // 1. Prefer newline boundary.
+    if let Some(pos) = window.rfind('\n') {
+        if pos > 0 {
+            return pos + 1;
+        }
+    }
+
+    // 2. Prefer sentence-ending punctuation (keeping trailing closing quotes/brackets).
+    let mut last_sentence_end: Option<usize> = None;
+    let mut iter = window.char_indices().peekable();
+    while let Some((idx, ch)) = iter.next() {
+        let is_sentence_punct = match ch {
+            '。' | '！' | '？' | '；' | '…' | '!' | '?' | ';' => true,
+            '.' => {
+                // Avoid splitting inside decimals (1.5), dates (2025.12), or filenames (a.png).
+                match iter.peek() {
+                    None => true,
+                    Some(&(_, next_ch)) => {
+                        next_ch.is_whitespace() || is_closing_punct(next_ch) || !next_ch.is_ascii_alphanumeric()
+                    }
+                }
+            }
+            _ => false,
+        };
+        if is_sentence_punct {
+            let mut end = idx + ch.len_utf8();
+            while let Some(&(_, next_ch)) = iter.peek() {
+                if is_closing_punct(next_ch) && end + next_ch.len_utf8() <= limit_byte {
+                    end += next_ch.len_utf8();
+                    iter.next();
+                } else {
+                    break;
+                }
+            }
+            last_sentence_end = Some(end);
+        }
+    }
+    if let Some(end) = last_sentence_end {
+        if end > 0 {
+            return end;
+        }
+    }
+
+    // 3. Fallback to clause-level punctuation.
+    if let Some((idx, ch)) = window
+        .char_indices()
+        .rev()
+        .find(|&(_, c)| matches!(c, '，' | ',' | '、' | '：' | ':'))
+    {
+        let end = idx + ch.len_utf8();
+        if end > 0 {
+            return end;
+        }
+    }
+
+    // 4. Fallback to whitespace boundary.
+    if let Some((idx, ch)) = window.char_indices().rev().find(|&(_, c)| c.is_whitespace()) {
+        if idx > 0 {
+            return idx + ch.len_utf8();
+        }
+    }
+
+    // 5. Hard char boundary.
+    limit_byte
+}
+
+fn is_closing_punct(ch: char) -> bool {
+    matches!(ch, '”' | '’' | '」' | '』' | '）' | '】' | '》' | '"' | '\'' | ')' | ']')
+}
+
+/// Generates valid silent MPEG-2 Layer III frames matching `DEFAULT_OUTPUT_FORMAT`
+/// (`audio-24khz-48kbitrate-mono-mp3`: 144 bytes/frame, 24ms/frame).
+/// Returns `(mp3_bytes, exact_duration_secs)`.
+pub fn generate_mp3_silence(duration_ms: u32) -> (Vec<u8>, f64) {
+    if duration_ms == 0 {
+        return (Vec::new(), 0.0);
+    }
+    const FRAME_BYTES: usize = 144;
+    const FRAME_DURATION_SECS: f64 = 576.0 / 24_000.0; // 0.024s per frame
+
+    let frame_count = ((duration_ms as f64) / 24.0).round().max(1.0) as usize;
+    let mut out = vec![0u8; frame_count * FRAME_BYTES];
+    for idx in 0..frame_count {
+        let off = idx * FRAME_BYTES;
+        // MPEG-2, Layer III, no CRC, 48 kbps, 24 kHz, no padding, mono, original=1.
+        out[off] = 0xFF;
+        out[off + 1] = 0xF3;
+        out[off + 2] = 0x64;
+        out[off + 3] = 0xC4;
+    }
+
+    (out, frame_count as f64 * FRAME_DURATION_SECS)
+}
+
+/// Computes exact playback duration in seconds by scanning MPEG-1/2/2.5 Layer III frames.
+/// Returns `0.0` if no valid MP3 frames are found.
+pub fn estimate_mp3_duration_secs(mp3: &[u8]) -> f64 {
+    const BITRATES_V1_L3: [u32; 16] = [
+        0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0,
+    ];
+    const BITRATES_V2_L3: [u32; 16] = [
+        0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0,
+    ];
+    const SR_V1: [u32; 4] = [44_100, 48_000, 32_000, 0];
+    const SR_V2: [u32; 4] = [22_050, 24_000, 16_000, 0];
+    const SR_V25: [u32; 4] = [11_025, 12_000, 8_000, 0];
+
+    let mut i = 0usize;
+    let mut total_secs = 0.0_f64;
+
+    // Skip optional ID3v2 header at the start.
+    if mp3.len() >= 10 && &mp3[0..3] == b"ID3" {
+        let size = (((mp3[6] & 0x7F) as usize) << 21)
+            | (((mp3[7] & 0x7F) as usize) << 14)
+            | (((mp3[8] & 0x7F) as usize) << 7)
+            | ((mp3[9] & 0x7F) as usize);
+        i = (10 + size).min(mp3.len());
+    }
+
+    while i + 4 <= mp3.len() {
+        if mp3[i] != 0xFF || (mp3[i + 1] & 0xE0) != 0xE0 {
+            i += 1;
+            continue;
+        }
+
+        let version_bits = (mp3[i + 1] >> 3) & 0x03;
+        let layer_bits = (mp3[i + 1] >> 1) & 0x03;
+        let bitrate_idx = ((mp3[i + 2] >> 4) & 0x0F) as usize;
+        let sr_idx = ((mp3[i + 2] >> 2) & 0x03) as usize;
+        let padding = ((mp3[i + 2] >> 1) & 0x01) as usize;
+
+        // Only Layer III (layer_bits == 1) and valid MPEG versions (0, 2, 3).
+        if layer_bits != 1 || version_bits == 1 {
+            i += 1;
+            continue;
+        }
+
+        let (bitrate_kbps, sample_rate, samples_per_frame, coeff) = match version_bits {
+            3 => (BITRATES_V1_L3[bitrate_idx], SR_V1[sr_idx], 1152_usize, 144_usize),
+            2 => (BITRATES_V2_L3[bitrate_idx], SR_V2[sr_idx], 576_usize, 72_usize),
+            0 => (BITRATES_V2_L3[bitrate_idx], SR_V25[sr_idx], 576_usize, 72_usize),
+            _ => {
+                i += 1;
+                continue;
+            }
+        };
+
+        if bitrate_kbps == 0 || sample_rate == 0 {
+            i += 1;
+            continue;
+        }
+
+        let frame_len = (coeff * (bitrate_kbps as usize) * 1000) / (sample_rate as usize) + padding;
+        if frame_len < 4 || i + frame_len > mp3.len() {
+            break;
+        }
+
+        total_secs += samples_per_frame as f64 / sample_rate as f64;
+        i += frame_len;
+    }
+
+    total_secs
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -430,5 +780,54 @@ mod tests {
         assert!((events[0].offset_secs - 0.05).abs() < 1e-6);
         assert!((events[0].duration_secs - 2.45).abs() < 1e-6);
         assert_eq!(events[0].text, "Hello world.");
+    }
+
+    #[test]
+    fn splits_long_chinese_text_on_sentences_within_limits() {
+        let para = "出海这条路是没问题的，社群教程也是没问题的，有问题的是我们自己。".repeat(40);
+        let chunks = split_text_for_tts(&para, 200, 600);
+        assert!(chunks.len() > 2);
+        for chunk in &chunks {
+            assert!(chunk.chars().count() <= 200);
+            assert!(chunk.len() <= 600);
+            assert!(chunk.ends_with('。'), "chunk should end on sentence boundary: {chunk}");
+        }
+        assert_eq!(chunks.concat(), para);
+    }
+
+    #[test]
+    fn splits_long_text_without_breaking_decimals_or_filenames() {
+        let text = "In 2025.12 we shipped img_v3.png and reached 1.5x growth. Next we scaled to 10k users.";
+        let chunks = split_text_for_tts(text, 65, 65);
+        assert_eq!(chunks.len(), 2);
+        assert_eq!(chunks[0], "In 2025.12 we shipped img_v3.png and reached 1.5x growth.");
+        assert_eq!(chunks[1], "Next we scaled to 10k users.");
+    }
+
+    #[test]
+    fn estimates_mpeg2_24khz_48kbps_mp3_duration() {
+        // MPEG-2 (version=2), Layer III (layer=1), 48kbps (idx=6), 24kHz (idx=1), padding=0
+        // Frame length = 72 * 48000 / 24000 = 144 bytes, duration = 576 / 24000 = 0.024s.
+        let mut frame = vec![0u8; 144];
+        frame[0] = 0xFF;
+        frame[1] = 0xF3;
+        frame[2] = 0x64;
+        frame[3] = 0xC4;
+
+        let mut ten_frames = Vec::with_capacity(144 * 10);
+        for _ in 0..10 {
+            ten_frames.extend_from_slice(&frame);
+        }
+        let dur = estimate_mp3_duration_secs(&ten_frames);
+        assert!((dur - 0.24).abs() < 1e-6, "expected 0.24s, got {dur}");
+    }
+
+    #[test]
+    fn generates_valid_mp3_silence_matching_estimated_duration() {
+        let (mp3, secs) = generate_mp3_silence(600);
+        assert_eq!(mp3.len(), 25 * 144);
+        assert!((secs - 0.6).abs() < 1e-6);
+        let parsed = estimate_mp3_duration_secs(&mp3);
+        assert!((parsed - 0.6).abs() < 1e-6);
     }
 }
