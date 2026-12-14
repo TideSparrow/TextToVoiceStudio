@@ -240,21 +240,21 @@ export function getSampleTextForLocale(locale: string): string {
     return "你好，我是微软神经语音，点击任意句子即可同步朗读。";
   }
   if (lower.startsWith("ja")) {
-    return "こんにちは。Edge TTS Studio のニューラル音声プレビューです。";
+    return "こんにちは。Text to Voice Studio のニューラル音声プレビューです。";
   }
   if (lower.startsWith("ko")) {
-    return "안녕하세요. Edge TTS Studio 뉴럴 음성 미리듣기입니다.";
+    return "안녕하세요. Text to Voice Studio 뉴럴 음성 미리듣기입니다.";
   }
   if (lower.startsWith("es")) {
-    return "Hola, esta es una muestra de mi voz neuronal en Edge TTS Studio.";
+    return "Hola, esta es una muestra de mi voz neuronal en Text to Voice Studio.";
   }
   if (lower.startsWith("fr")) {
-    return "Bonjour, voici un aperçu de ma voix neuronale dans Edge TTS Studio.";
+    return "Bonjour, voici un aperçu de ma voix neuronale dans Text to Voice Studio.";
   }
   if (lower.startsWith("de")) {
-    return "Hallo, dies ist eine Vorschau meiner neuronalen Stimme in Edge TTS Studio.";
+    return "Hallo, dies ist eine Vorschau meiner neuronalen Stimme in Text to Voice Studio.";
   }
-  return "Hello! This is a quick preview of my neural voice in Edge TTS Studio.";
+  return "Hello! This is a quick preview of my neural voice in Text to Voice Studio.";
 }
 
 export async function previewVoiceBridge(

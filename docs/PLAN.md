@@ -1,7 +1,7 @@
-# Edge TTS Studio — Implementation Plan
+# Text to Voice Studio — Implementation Plan
 
 ## Goal
-Build **Edge TTS Studio** (`TideSparrow/edge-tts-studio`): a lightweight (~10MB) cross-platform Tauri 2.0 desktop app + embeddable web audio reader player (`<edge-tts-player>`) + Live Demo site.
+Build **Text to Voice Studio** (`TideSparrow/TextToVoiceStudio`): a lightweight (~10MB) cross-platform Tauri 2.0 desktop app + embeddable web audio reader player (`<edge-tts-player>`) + Live Demo site.
 - **Core differentiator**: Free Edge Neural TTS (zero API key) + exact `SentenceBoundary` timestamp alignment (`cues.json`) + click-any-sentence jump + Markdown batch/incremental synthesis (SHA-256) + MP3/SRT/VTT export.
 - **Built-in auto-updater**: `tauri-plugin-updater` backed by GitHub Releases `latest.json`.
 - **Full i18n (App UI + Docs)**:

@@ -1,4 +1,4 @@
-# Edge TTS Studio — 15-Day Roadmap to v1.0.0
+# Text to Voice Studio — 15-Day Roadmap to v1.0.0
 
 > Target: Ship daily incremental updates over **15 days**, evolving from `v0.1.0` to a rock-solid, cross-platform, Agent-ready **`v1.0.0`** release across macOS, Windows, Linux, Android, and MCP.
 
