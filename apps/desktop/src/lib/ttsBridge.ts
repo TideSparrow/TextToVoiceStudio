@@ -12,7 +12,7 @@ import type {
 } from "./types";
 
 export const BUY_ME_A_COFFEE_URL = "https://buymeacoffee.com/marklongpcm";
-export const REPO_URL = "https://github.com/TideSparrow/edge-tts-studio";
+export const REPO_URL = "https://github.com/TideSparrow/TextToVoiceStudio";
 
 export const FALLBACK_VOICES: VoiceInfo[] = [
   {
