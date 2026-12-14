@@ -17,6 +17,10 @@ Convertissez vos fichiers Markdown en MP3, sous-titres SRT/VTT et lecteurs web a
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · **Français**
 
+<br /><br />
+
+<img src="docs/screenshot.png" alt="Capture d'écran de Text to Voice Studio" width="100%" />
+
 </div>
 
 ---

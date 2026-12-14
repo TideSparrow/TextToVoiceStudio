@@ -17,6 +17,10 @@ Convierte Markdown y guiones en audio MP3, subtítulos SRT/VTT y reproductores w
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **Español** · [Français](README.fr.md)
 
+<br /><br />
+
+<img src="docs/screenshot.png" alt="Captura de pantalla de Text to Voice Studio" width="100%" />
+
 </div>
 
 ---

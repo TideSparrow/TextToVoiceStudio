@@ -17,6 +17,10 @@ Markdown과 원고를 MP3 오디오, SRT/VTT 자막, 클릭으로 바로 이동�
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · **한국어** · [Español](README.es.md) · [Français](README.fr.md)
 
+<br /><br />
+
+<img src="docs/screenshot.png" alt="Text to Voice Studio 스크린샷" width="100%" />
+
 </div>
 
 ---

@@ -17,6 +17,10 @@ Markdown や原稿から MP3 音声、SRT/VTT 字幕、クリックで即ジャ�
 
 [English](README.md) · [简体中文](README.zh-CN.md) · **日本語** · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md)
 
+<br /><br />
+
+<img src="docs/screenshot.png" alt="Text to Voice Studio スクリーンショット" width="100%" />
+
 </div>
 
 ---

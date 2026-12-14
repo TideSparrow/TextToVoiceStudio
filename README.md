@@ -17,6 +17,10 @@ Turn Markdown and scripts into MP3 audio, SRT/VTT subtitles, and click-to-jump w
 
 **English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md)
 
+<br /><br />
+
+<img src="docs/screenshot.png" alt="Text to Voice Studio desktop app" width="100%" />
+
 </div>
 
 ---
