@@ -108,6 +108,21 @@ jobs:
       - name: Build player & desktop frontend
         run: pnpm build:player && pnpm build:desktop
 
+      - name: Build & stage edge-tts-mcp Tauri sidecar
+        shell: bash
+        run: |
+          cargo build --release -p tts-mcp --target ${{ matrix.rust_target }}
+          mkdir -p apps/desktop/src-tauri/binaries
+          if [[ "${{ matrix.platform }}" == windows* ]]; then
+            cp "target/${{ matrix.rust_target }}/release/edge-tts-mcp.exe" \
+               "apps/desktop/src-tauri/binaries/edge-tts-mcp-${{ matrix.rust_target }}.exe"
+          else
+            cp "target/${{ matrix.rust_target }}/release/edge-tts-mcp" \
+               "apps/desktop/src-tauri/binaries/edge-tts-mcp-${{ matrix.rust_target }}"
+            chmod +x "apps/desktop/src-tauri/binaries/edge-tts-mcp-${{ matrix.rust_target }}"
+          fi
+          ls -lh apps/desktop/src-tauri/binaries/
+
       - name: Build Tauri desktop app
         shell: bash
         run: |

@@ -1,7 +1,7 @@
 {
   "name": "edge-tts-studio",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Free, lightweight desktop app & web player for Edge Neural TTS — batch Markdown to MP3, SRT/VTT subtitles, and real-time sentence-level highlight sync.",
   "license": "MIT",
   "packageManager": "pnpm@12.4.2",

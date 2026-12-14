@@ -5,6 +5,7 @@ node_modules/
 # Build outputs
 dist/
 target/
+apps/desktop/src-tauri/binaries/
 *.dmg
 *.exe
 *.msi

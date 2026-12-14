@@ -308,21 +308,52 @@ fn mcp_binary_name() -> &'static str {
     }
 }
 
+#[cfg(target_os = "linux")]
+fn materialize_appimage_sidecar(bundled_path: &PathBuf) -> PathBuf {
+    let is_appimage = std::env::var_os("APPIMAGE").is_some()
+        || bundled_path
+            .to_str()
+            .map(|s| s.starts_with("/tmp/.mount_"))
+            .unwrap_or(false);
+    if !is_appimage {
+        return bundled_path.clone();
+    }
+    let Some(home) = user_home_dir() else {
+        return bundled_path.clone();
+    };
+    let dest_dir = home
+        .join(".local")
+        .join("share")
+        .join("text-to-voice-studio")
+        .join("bin");
+    let dest = dest_dir.join(mcp_binary_name());
+    if std::fs::create_dir_all(&dest_dir).is_ok() && std::fs::copy(bundled_path, &dest).is_ok() {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o755));
+        return dest;
+    }
+    bundled_path.clone()
+}
+
 fn locate_mcp_binary() -> (PathBuf, bool) {
     let bin_name = mcp_binary_name();
     let mut candidates: Vec<PathBuf> = Vec::new();
 
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            // If running from target/debug during development, also check target/release first
-            if let Some(target_dir) = dir.parent() {
-                let release_bin = target_dir.join("release").join(bin_name);
-                candidates.push(release_bin);
+            // 1. Bundled Tauri sidecar next to the app executable (highest priority)
+            let bundled = dir.join(bin_name);
+            if bundled.is_file() {
+                #[cfg(target_os = "linux")]
+                let bundled = materialize_appimage_sidecar(&bundled);
+                return (bundled, true);
             }
-            candidates.push(dir.join(bin_name));
+            candidates.push(bundled);
+
+            // 2. Local Cargo workspace target/release & target/debug during development
             if let Some(target_dir) = dir.parent() {
-                let debug_bin = target_dir.join("debug").join(bin_name);
-                candidates.push(debug_bin);
+                candidates.push(target_dir.join("release").join(bin_name));
+                candidates.push(target_dir.join("debug").join(bin_name));
             }
         }
     }
