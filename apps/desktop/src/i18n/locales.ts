@@ -76,6 +76,9 @@ export interface TranslationDict {
   upToDate: string;
   updateAvailable: string;
   installUpdate: string;
+  downloadingUpdate: string;
+  installingUpdate: string;
+  updateFailed: string;
   dismiss: string;
   recommendedGroup: string;
   recentVoicesGroup: string;
@@ -204,6 +207,9 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     upToDate: "Up to date",
     updateAvailable: "Update ready",
     installUpdate: "Install & Relaunch",
+    downloadingUpdate: "Downloading...",
+    installingUpdate: "Installing...",
+    updateFailed: "Update failed",
     dismiss: "Later",
     recommendedGroup: "Recommended for English",
     recentVoicesGroup: "Recently Used",
@@ -330,6 +336,9 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     upToDate: "已是最新",
     updateAvailable: "发现新版本",
     installUpdate: "安装并重启",
+    downloadingUpdate: "下载中...",
+    installingUpdate: "安装并重启中...",
+    updateFailed: "更新失败",
     dismiss: "稍后",
     recommendedGroup: "中文推荐神经语音",
     recentVoicesGroup: "最近使用",
@@ -456,6 +465,9 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     upToDate: "最新です",
     updateAvailable: "更新があります",
     installUpdate: "インストールして再起動",
+    downloadingUpdate: "ダウンロード中...",
+    installingUpdate: "インストール中...",
+    updateFailed: "更新に失敗しました",
     dismiss: "後で",
     recommendedGroup: "日本語おすすめ音声",
     recentVoicesGroup: "最近使った音声",
@@ -582,6 +594,9 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     upToDate: "최신 버전",
     updateAvailable: "업데이트 가능",
     installUpdate: "설치 및 재시작",
+    downloadingUpdate: "다운로드 중...",
+    installingUpdate: "설치 및 재시작 중...",
+    updateFailed: "업데이트 실패",
     dismiss: "나중에",
     recommendedGroup: "한국어 추천 음성",
     recentVoicesGroup: "최근 사용",
@@ -708,6 +723,9 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     upToDate: "Actualizado",
     updateAvailable: "Actualización lista",
     installUpdate: "Instalar y reiniciar",
+    downloadingUpdate: "Descargando...",
+    installingUpdate: "Instalando...",
+    updateFailed: "Error al actualizar",
     dismiss: "Luego",
     recommendedGroup: "Recomendadas en español",
     recentVoicesGroup: "Usadas recientemente",
@@ -834,6 +852,9 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     upToDate: "À jour",
     updateAvailable: "Mise à jour prête",
     installUpdate: "Installer et relancer",
+    downloadingUpdate: "Téléchargement...",
+    installingUpdate: "Installation...",
+    updateFailed: "Échec de la mise à jour",
     dismiss: "Plus tard",
     recommendedGroup: "Recommandées en français",
     recentVoicesGroup: "Utilisées récemment",

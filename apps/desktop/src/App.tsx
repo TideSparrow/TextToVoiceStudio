@@ -73,6 +73,7 @@ import {
   synthesizeDocumentBridge,
   type EmbedHostingMode,
   type UpdateInfo,
+  type UpdateInstallProgress,
 } from "./lib/ttsBridge";
 import type {
   Cue,
@@ -279,6 +280,11 @@ export default function App() {
   const [appVersion, setAppVersion] = useState("0.1.0");
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [updateProgress, setUpdateProgress] =
+    useState<UpdateInstallProgress | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [updateToastDismissed, setUpdateToastDismissed] = useState(false);
   const [exportToast, setExportToast] = useState<string | null>(null);
   const [copiedEmbed, setCopiedEmbed] = useState(false);
   const [embedHostingMode, setEmbedHostingMode] =
@@ -788,9 +794,30 @@ export default function App() {
 
   async function handleManualUpdateCheck() {
     setCheckingUpdate(true);
+    setUpdateError(null);
     const info = await checkForAppUpdate();
     setUpdateInfo(info);
+    if (info) {
+      setUpdateToastDismissed(false);
+    }
     setCheckingUpdate(false);
+  }
+
+  async function handleInstallUpdate() {
+    if (!updateInfo || installingUpdate) return;
+    setInstallingUpdate(true);
+    setUpdateError(null);
+    setUpdateProgress({ phase: "downloading", downloadedBytes: 0 });
+    try {
+      await updateInfo.install((progress) => {
+        setUpdateProgress(progress);
+      });
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      setUpdateError(detail || t.updateFailed);
+      setInstallingUpdate(false);
+      setUpdateProgress(null);
+    }
   }
 
   const cuesByBlock = useMemo(() => {
@@ -2128,7 +2155,11 @@ export default function App() {
         appVersion={appVersion}
         updateInfo={updateInfo}
         checkingUpdate={checkingUpdate}
+        installingUpdate={installingUpdate}
+        updateProgress={updateProgress}
+        updateError={updateError}
         onCheckUpdate={() => void handleManualUpdateCheck()}
+        onInstallUpdate={() => void handleInstallUpdate()}
         controlCls={controlCls}
       />
 
@@ -2157,16 +2188,16 @@ export default function App() {
       )}
 
       {/* Top-Right Auto-Updater Toast */}
-      {updateInfo && (
+      {updateInfo && !updateToastDismissed && (
         <div
-          className={`fixed right-4 top-14 z-50 w-80 rounded-xl border p-4 shadow-xl ${
+          className={`fixed right-4 top-14 z-50 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border p-4 shadow-xl ${
             isDark
               ? "border-teal-500/30 bg-[#0D1622]/95 text-slate-100 backdrop-blur-xl"
               : "border-teal-200 bg-white text-slate-900"
           }`}
         >
           <div className="flex items-start justify-between gap-2">
-            <div>
+            <div className="min-w-0 flex-1">
               <div
                 className={`text-xs font-semibold ${
                   isDark ? "text-teal-300" : "text-teal-800"
@@ -2175,33 +2206,74 @@ export default function App() {
                 {t.updateAvailable}: v{updateInfo.version}
               </div>
               {updateInfo.body && (
-                <p className="mt-1 line-clamp-2 text-[11px] text-slate-400">
+                <p className="mt-1 line-clamp-3 break-words text-[11px] leading-4 text-slate-400 [overflow-wrap:anywhere]">
                   {updateInfo.body}
                 </p>
               )}
             </div>
             <button
               type="button"
-              onClick={() => setUpdateInfo(null)}
-              className="text-slate-500 hover:text-slate-300"
+              disabled={installingUpdate}
+              onClick={() => setUpdateToastDismissed(true)}
+              className="shrink-0 text-slate-500 hover:text-slate-300 disabled:opacity-40"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
+          {installingUpdate && (
+            <div className="mt-2.5">
+              <div
+                className={`h-1.5 w-full overflow-hidden rounded-full ${
+                  isDark ? "bg-slate-800" : "bg-slate-200"
+                }`}
+              >
+                <div
+                  className={`h-full rounded-full bg-teal-400 transition-all duration-200 ${
+                    updateProgress?.percent === undefined ? "animate-pulse" : ""
+                  }`}
+                  style={{
+                    width: `${
+                      updateProgress?.phase === "installing"
+                        ? 100
+                        : (updateProgress?.percent ?? 30)
+                    }%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+          {updateError && (
+            <p className="mt-2 break-words text-[11px] leading-4 text-rose-400 [overflow-wrap:anywhere]">
+              {t.updateFailed}: {updateError}
+            </p>
+          )}
           <div className="mt-3 flex items-center justify-end gap-2">
             <button
               type="button"
-              onClick={() => setUpdateInfo(null)}
-              className="rounded-lg px-2.5 py-1 text-xs text-slate-400 hover:bg-slate-800/60"
+              disabled={installingUpdate}
+              onClick={() => setUpdateToastDismissed(true)}
+              className="rounded-lg px-2.5 py-1 text-xs text-slate-400 hover:bg-slate-800/60 disabled:opacity-40"
             >
               {t.dismiss}
             </button>
             <button
               type="button"
-              onClick={() => void updateInfo.install()}
-              className="rounded-lg bg-teal-500 px-3 py-1 text-xs font-semibold text-slate-950 hover:bg-teal-400"
+              disabled={installingUpdate}
+              onClick={() => void handleInstallUpdate()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-500 px-3 py-1 text-xs font-semibold text-slate-950 hover:bg-teal-400 disabled:cursor-wait disabled:opacity-75"
             >
-              {t.installUpdate}
+              {installingUpdate && (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              )}
+              <span>
+                {installingUpdate
+                  ? updateProgress?.phase === "installing"
+                    ? t.installingUpdate
+                    : updateProgress?.percent !== undefined
+                      ? `${t.downloadingUpdate} ${updateProgress.percent}%`
+                      : t.downloadingUpdate
+                  : t.installUpdate}
+              </span>
             </button>
           </div>
         </div>

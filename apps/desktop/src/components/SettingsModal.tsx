@@ -50,6 +50,7 @@ import {
   type McpServerInfo,
   type McpTestResult,
   type UpdateInfo,
+  type UpdateInstallProgress,
 } from "../lib/ttsBridge";
 
 export type SettingsSection = "general" | "appearance" | "mcp" | "about";
@@ -71,7 +72,11 @@ interface SettingsModalProps {
   appVersion: string;
   updateInfo: UpdateInfo | null;
   checkingUpdate: boolean;
+  installingUpdate: boolean;
+  updateProgress: UpdateInstallProgress | null;
+  updateError: string | null;
   onCheckUpdate: () => void;
+  onInstallUpdate: () => void;
   controlCls: string;
 }
 
@@ -94,7 +99,11 @@ export function SettingsModal({
   appVersion,
   updateInfo,
   checkingUpdate,
+  installingUpdate,
+  updateProgress,
+  updateError,
   onCheckUpdate,
+  onInstallUpdate,
   controlCls,
 }: SettingsModalProps) {
   const [section, setSection] = useState<SettingsSection>(initialSection);
@@ -1133,22 +1142,35 @@ export function SettingsModal({
                     {updateInfo && (
                       <button
                         type="button"
-                        onClick={() => void updateInfo.install()}
-                        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                        disabled={installingUpdate}
+                        onClick={onInstallUpdate}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition disabled:cursor-wait disabled:opacity-75 ${
                           isDark
                             ? "bg-teal-500 text-slate-950 hover:bg-teal-400"
                             : "bg-teal-700 text-white hover:bg-teal-800"
                         }`}
                       >
-                        <Download className="h-3.5 w-3.5" />
-                        <span>{t.installUpdate}</span>
+                        {installingUpdate ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Download className="h-3.5 w-3.5" />
+                        )}
+                        <span>
+                          {installingUpdate
+                            ? updateProgress?.phase === "installing"
+                              ? t.installingUpdate
+                              : updateProgress?.percent !== undefined
+                                ? `${t.downloadingUpdate} ${updateProgress.percent}%`
+                                : t.downloadingUpdate
+                            : t.installUpdate}
+                        </span>
                       </button>
                     )}
 
                     <button
                       type="button"
                       onClick={onCheckUpdate}
-                      disabled={checkingUpdate}
+                      disabled={checkingUpdate || installingUpdate}
                       className={`inline-flex items-center gap-1.5 font-medium disabled:opacity-50 ${controlCls}`}
                     >
                       <RefreshCw
@@ -1161,8 +1183,14 @@ export function SettingsModal({
                   </div>
                 </div>
 
+                {updateError && (
+                  <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs leading-5 text-rose-400 break-words [overflow-wrap:anywhere]">
+                    {t.updateFailed}: {updateError}
+                  </div>
+                )}
+
                 {updateInfo?.body && (
-                  <div className={`${subCardCls} text-xs leading-5 text-slate-400`}>
+                  <div className={`${subCardCls} break-words text-xs leading-5 text-slate-400 [overflow-wrap:anywhere]`}>
                     {updateInfo.body}
                   </div>
                 )}

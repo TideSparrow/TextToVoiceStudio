@@ -680,10 +680,17 @@ export async function synthesizeDocumentBridge(params: {
   };
 }
 
+export interface UpdateInstallProgress {
+  phase: "downloading" | "installing";
+  downloadedBytes: number;
+  totalBytes?: number;
+  percent?: number;
+}
+
 export interface UpdateInfo {
   version: string;
   body?: string;
-  install: () => Promise<void>;
+  install: (onProgress?: (progress: UpdateInstallProgress) => void) => Promise<void>;
 }
 
 export async function checkForAppUpdate(): Promise<UpdateInfo | null> {
@@ -694,8 +701,47 @@ export async function checkForAppUpdate(): Promise<UpdateInfo | null> {
     return {
       version: update.version,
       body: update.body ?? undefined,
-      install: async () => {
-        await update.downloadAndInstall();
+      install: async (onProgress) => {
+        let downloadedBytes = 0;
+        let totalBytes: number | undefined;
+        onProgress?.({ phase: "downloading", downloadedBytes: 0 });
+        await update.downloadAndInstall((event) => {
+          if (event.event === "Started") {
+            totalBytes = event.data.contentLength;
+            onProgress?.({
+              phase: "downloading",
+              downloadedBytes,
+              totalBytes,
+              percent: totalBytes && totalBytes > 0 ? 0 : undefined,
+            });
+          } else if (event.event === "Progress") {
+            downloadedBytes += event.data.chunkLength;
+            const percent =
+              totalBytes && totalBytes > 0
+                ? Math.min(100, Math.round((downloadedBytes / totalBytes) * 100))
+                : undefined;
+            onProgress?.({
+              phase: "downloading",
+              downloadedBytes,
+              totalBytes,
+              percent,
+            });
+          } else if (event.event === "Finished") {
+            onProgress?.({
+              phase: "installing",
+              downloadedBytes,
+              totalBytes,
+              percent: 100,
+            });
+          }
+        });
+        onProgress?.({
+          phase: "installing",
+          downloadedBytes,
+          totalBytes,
+          percent: 100,
+        });
+        await invoke("restart_app");
       },
     };
   } catch {

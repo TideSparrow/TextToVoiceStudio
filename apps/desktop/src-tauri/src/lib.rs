@@ -791,6 +791,14 @@ fn open_local_folder(app: tauri::AppHandle, path: String) -> Result<(), String> 
         .map_err(|e| format!("Failed to open {trimmed}: {e}"))
 }
 
+#[tauri::command]
+fn restart_app(app: tauri::AppHandle) {
+    #[cfg(desktop)]
+    app.restart();
+    #[cfg(not(desktop))]
+    let _ = app;
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let state = AppState {
@@ -821,7 +829,8 @@ pub fn run() {
             test_mcp_server,
             install_mcp_client,
             uninstall_mcp_client,
-            open_local_folder
+            open_local_folder,
+            restart_app
         ])
         .run(tauri::generate_context!())
         .expect("error while running Edge TTS Studio");
