@@ -74,7 +74,7 @@ https://github.com/user-attachments/assets/49270434-dd3e-4945-ab35-c2d1e9cf87c7
 
 ## Global Quick-Read Floating Orb
 
-<img src="docs/screenshots/quick-read-orb.png" alt="Global Quick-Read Floating Orb" width="100%" />
+<img src="docs/screenshots/quick-read-orb-en.png" alt="Global Quick-Read Floating Orb" width="100%" />
 
 Read any selected text aloud across browsers, PDFs, Notion, VS Code, or any desktop app without switching windows:
 

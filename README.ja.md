@@ -43,7 +43,7 @@ https://github.com/user-attachments/assets/add1c501-b5bf-4649-95f5-4cdd6a8298d0
     <td width="50%" align="center"><img src="docs/screenshots/studio-dark.png" alt="Obsidian Dark" width="100%" /><br /><sub><b>Obsidian Dark</b> — SHA-256 差分キャッシュ＆Web バンドル書き出し</sub></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><img src="docs/screenshots/quick-read-orb.png" alt="Global Quick-Read Floating Orb" width="100%" /><br /><sub><b>グローバル選択テキスト読み上げオーブ</b> — 任意のアプリで選択・ショートカット起動、ドラッグ可能なミニ再生バー</sub></td>
+    <td colspan="2" align="center"><img src="docs/screenshots/quick-read-orb-ja.png" alt="Global Quick-Read Floating Orb" width="100%" /><br /><sub><b>グローバル選択テキスト読み上げオーブ</b> — 任意のアプリで選択・ショートカット起動、ドラッグ可能なミニ再生バー</sub></td>
   </tr>
 </table>
 

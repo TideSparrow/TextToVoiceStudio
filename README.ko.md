@@ -43,7 +43,7 @@ https://github.com/user-attachments/assets/e290ea26-de61-41fc-9b49-e7204ef806cc
     <td width="50%" align="center"><img src="docs/screenshots/studio-dark.png" alt="Obsidian Dark" width="100%" /><br /><sub><b>Obsidian Dark</b> — SHA-256 증분 캐시 및 MP3/SRT/웹 번들 내보내기</sub></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><img src="docs/screenshots/quick-read-orb.png" alt="Global Quick-Read Floating Orb" width="100%" /><br /><sub><b>전역 텍스트 선택 플로팅 오브</b> — 어떤 앱에서든 텍스트 선택·단축키로 즉시 음성 재생 및 미니 플레이어 제어</sub></td>
+    <td colspan="2" align="center"><img src="docs/screenshots/quick-read-orb-ko.png" alt="Global Quick-Read Floating Orb" width="100%" /><br /><sub><b>전역 텍스트 선택 플로팅 오브</b> — 어떤 앱에서든 텍스트 선택·단축키로 즉시 음성 재생 및 미니 플레이어 제어</sub></td>
   </tr>
 </table>
 

@@ -74,7 +74,7 @@ https://github.com/user-attachments/assets/d487f977-71c1-4636-9a5e-4788ebc7af54
 
 ## 全局划词朗读悬浮球
 
-<img src="docs/screenshots/quick-read-orb.png" alt="全局划词朗读悬浮球" width="100%" />
+<img src="docs/screenshots/quick-read-orb-zh-CN.png" alt="全局划词朗读悬浮球" width="100%" />
 
 无需切回主窗口，在任意桌面软件（浏览器、PDF、文档、Notion、VS Code 等）里随时划词听语音：
 

@@ -43,7 +43,7 @@ https://github.com/user-attachments/assets/614b7d96-62b7-4ab3-ba62-32ca3350aa3c
     <td width="50%" align="center"><img src="docs/screenshots/studio-dark.png" alt="Obsidian Dark" width="100%" /><br /><sub><b>Obsidian Dark</b> — Cache SHA-256 et export MP3 / SRT / Pack Web</sub></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><img src="docs/screenshots/quick-read-orb.png" alt="Global Quick-Read Floating Orb" width="100%" /><br /><sub><b>Orbe flottant de lecture globale</b> — Sélectionnez du texte ou utilisez un raccourci global dans n'importe quelle app</sub></td>
+    <td colspan="2" align="center"><img src="docs/screenshots/quick-read-orb-fr.png" alt="Global Quick-Read Floating Orb" width="100%" /><br /><sub><b>Orbe flottant de lecture globale</b> — Sélectionnez du texte ou utilisez un raccourci global dans n'importe quelle app</sub></td>
   </tr>
 </table>
 
