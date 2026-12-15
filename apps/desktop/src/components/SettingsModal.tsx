@@ -44,6 +44,8 @@ import { VoicePickerDropdown } from "./VoicePickerDropdown";
 import type { VoiceAliasMap } from "../lib/voiceAliases";
 import {
   BUY_ME_A_COFFEE_URL,
+  clearAudioCacheBridge,
+  getAudioCacheStatsBridge,
   getMcpServerInfoBridge,
   installMcpClientBridge,
   openExternalUrl,
@@ -54,6 +56,7 @@ import {
   revealInFileManagerBridge,
   testMcpServerBridge,
   uninstallMcpClientBridge,
+  updateAudioCacheSettingsBridge,
   type McpClientStatus,
   type McpServerInfo,
   type McpTestResult,
@@ -63,11 +66,13 @@ import {
 
 import { invoke } from "@tauri-apps/api/core";
 import {
+  formatShortcutForDisplay,
   openAccessibilitySettingsBridge,
   resetQuickReadPermissionBridge,
   triggerQuickReadDemoBridge,
 } from "../lib/quickReadBridge";
 import type {
+  AudioCacheStats,
   QuickReadPermissionStatus,
   QuickReadSettings,
   VoiceInfo,
@@ -114,6 +119,7 @@ interface SettingsModalProps {
   onChangeQuickReadSettings: (next: QuickReadSettings) => void;
   onRefreshQuickReadPermissions: () => Promise<QuickReadPermissionStatus | void>;
   onRequestQuickReadPermission: () => Promise<QuickReadPermissionStatus | void>;
+  onAudioCacheCleared?: () => void;
 }
 
 type ConfigTab = "json" | "cli";
@@ -152,6 +158,7 @@ export function SettingsModal({
   onChangeQuickReadSettings,
   onRefreshQuickReadPermissions,
   onRequestQuickReadPermission,
+  onAudioCacheCleared,
 }: SettingsModalProps) {
   const [section, setSection] = useState<SettingsSection>(initialSection);
   const [mcpInfo, setMcpInfo] = useState<McpServerInfo | null>(null);
@@ -168,6 +175,8 @@ export function SettingsModal({
   const [checkingPerm, setCheckingPerm] = useState(false);
   const [permCheckNote, setPermCheckNote] = useState<string | null>(null);
   const [recordingShortcut, setRecordingShortcut] = useState(false);
+  const [cacheStats, setCacheStats] = useState<AudioCacheStats | null>(null);
+  const [clearingCache, setClearingCache] = useState(false);
 
   const zhVoices = useMemo(
     () => voices.filter((v) => v.locale.toLowerCase().startsWith("zh")),
@@ -271,7 +280,12 @@ export function SettingsModal({
     if (!open) return;
     setSection(initialSection);
     void refreshMcpInfo();
-  }, [open, initialSection]);
+    if (inTauri) {
+      void getAudioCacheStatsBridge()
+        .then(setCacheStats)
+        .catch(() => {});
+    }
+  }, [open, initialSection, inTauri]);
 
   useEffect(() => {
     if (!open) return;
@@ -420,6 +434,37 @@ export function SettingsModal({
       setClientError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusyClientId(null);
+    }
+  }
+
+  function formatBytes(bytes: number): string {
+    if (!Number.isFinite(bytes) || bytes <= 0) return "0 KB";
+    if (bytes < 1024 * 1024) {
+      return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    }
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  async function handleUpdateCacheSettings(patch: {
+    enabled?: boolean;
+    maxSizeMb?: number;
+  }) {
+    const next = {
+      enabled: patch.enabled ?? cacheStats?.enabled ?? true,
+      maxSizeMb: patch.maxSizeMb ?? cacheStats?.maxSizeMb ?? 200,
+    };
+    const updated = await updateAudioCacheSettingsBridge(next);
+    setCacheStats(updated);
+  }
+
+  async function handleClearAudioCache() {
+    setClearingCache(true);
+    try {
+      const updated = await clearAudioCacheBridge();
+      setCacheStats(updated);
+      onAudioCacheCleared?.();
+    } finally {
+      setClearingCache(false);
     }
   }
 
@@ -707,6 +752,115 @@ export function SettingsModal({
                     )}
                   </div>
                 </div>
+
+                {/* Local Audio Cache */}
+                {inTauri && (
+                  <div className={`border-t pt-5 ${dividerCls}`}>
+                    <div className={`${subCardCls} space-y-3`}>
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <div className="text-xs font-semibold">
+                            {isZh
+                              ? "本地文档音频缓存"
+                              : "Local Document Audio Cache"}
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                            {isZh
+                              ? "按文档自动缓存合成结果，切换文档或重启应用后直接播放，避免重复调用 TTS"
+                              : "Cache synthesized audio per document so switching docs or restarting plays instantly without re-synthesizing"}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={cacheStats?.enabled ?? true}
+                          onClick={() =>
+                            void handleUpdateCacheSettings({
+                              enabled: !(cacheStats?.enabled ?? true),
+                            })
+                          }
+                          className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition ${
+                            (cacheStats?.enabled ?? true)
+                              ? "bg-emerald-500"
+                              : isDark
+                                ? "bg-slate-700"
+                                : "bg-slate-300"
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
+                              (cacheStats?.enabled ?? true)
+                                ? "translate-x-4"
+                                : "translate-x-0.5"
+                            }`}
+                          />
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-muted)]">
+                          <span>
+                            {isZh
+                              ? `已缓存 ${cacheStats?.entryCount ?? 0} 篇文档 · ${formatBytes(cacheStats?.totalBytes ?? 0)}`
+                              : `${cacheStats?.entryCount ?? 0} docs cached · ${formatBytes(cacheStats?.totalBytes ?? 0)}`}
+                          </span>
+                          <span className="opacity-40">|</span>
+                          <label className="inline-flex items-center gap-1.5">
+                            <span>{isZh ? "空间上限" : "Limit"}</span>
+                            <select
+                              value={String(cacheStats?.maxSizeMb ?? 200)}
+                              onChange={(e) =>
+                                void handleUpdateCacheSettings({
+                                  maxSizeMb: Number(e.target.value),
+                                })
+                              }
+                              className={`${controlCls} !py-1 !text-[11px]`}
+                            >
+                              <option value="50">50 MB</option>
+                              <option value="100">100 MB</option>
+                              <option value="200">200 MB</option>
+                              <option value="500">500 MB</option>
+                              <option value="1024">1 GB</option>
+                              <option value="0">
+                                {isZh ? "无限制" : "Unlimited"}
+                              </option>
+                            </select>
+                          </label>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          {cacheStats?.cacheDir && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void openLocalPathBridge(cacheStats.cacheDir)
+                              }
+                              className={`inline-flex items-center gap-1 font-medium ${controlCls}`}
+                            >
+                              <FolderOpen className="h-3.5 w-3.5" />
+                              <span>{isZh ? "打开目录" : "Open Folder"}</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={
+                              clearingCache || (cacheStats?.entryCount ?? 0) === 0
+                            }
+                            onClick={() => void handleClearAudioCache()}
+                            className={`inline-flex items-center gap-1 font-medium disabled:opacity-45 ${controlCls}`}
+                          >
+                            {clearingCache ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-3.5 w-3.5" />
+                            )}
+                            <span>{isZh ? "清空缓存" : "Clear Cache"}</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1580,7 +1734,7 @@ export function SettingsModal({
                 </div>
 
                 {/* Trigger 1: Selection Auto-Popup Orb (Independent of Shortcut) */}
-                <div className={`${subCardCls} space-y-3.5`}>
+                <div className={`${subCardCls}`}>
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <div className="text-xs font-semibold">
@@ -1621,62 +1775,6 @@ export function SettingsModal({
                       />
                     </button>
                   </div>
-
-                  <div className={`border-t pt-3 ${dividerCls}`}>
-                    <div className="mb-2 text-xs font-semibold">
-                      {isZh
-                        ? "悬浮球 / 快捷键触发后的默认动作"
-                        : "Default Trigger Action"}
-                    </div>
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      {(
-                        [
-                          {
-                            id: "direct" as const,
-                            title: isZh ? "直接合成并播放（推荐）" : "Synthesize & Play Immediately",
-                            desc: isZh
-                              ? "点一下小球或按快捷键立刻出声，原地变为可拖动迷你播放条"
-                              : "Plays audio immediately in a draggable mini capsule",
-                          },
-                          {
-                            id: "menu" as const,
-                            title: isZh ? "先展开功能菜单" : "Open Action Menu First",
-                            desc: isZh
-                              ? "先选择朗读、换音色、发送到主窗口或保存 MP3/文档"
-                              : "Choose voice, send to main studio, or quick-save MP3/Markdown",
-                          },
-                        ] as const
-                      ).map((opt) => {
-                        const active = quickReadSettings.clickMode === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() =>
-                              onChangeQuickReadSettings({
-                                ...quickReadSettings,
-                                clickMode: opt.id,
-                              })
-                            }
-                            className="rounded-xl border p-2.5 text-left transition"
-                            style={{
-                              borderColor: active
-                                ? "var(--border-focus)"
-                                : "var(--border-subtle)",
-                              backgroundColor: active
-                                ? "var(--nav-active-bg)"
-                                : "transparent",
-                            }}
-                          >
-                            <div className="text-xs font-semibold">{opt.title}</div>
-                            <div className="mt-0.5 text-[11px] leading-4 text-[var(--text-muted)]">
-                              {opt.desc}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
                 </div>
 
                 {/* Trigger 2: Global Shortcut (Independent + Custom Recorder) */}
@@ -1692,8 +1790,8 @@ export function SettingsModal({
                         </div>
                         <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
                           {isZh
-                            ? "即使关闭上方「划词自动弹球」，选中文字后按快捷键依然可随时唤出小球朗读"
-                            : "Works even when auto-popup on selection is turned off"}
+                            ? "即使关闭上方「划词自动弹球」，选中文字后按快捷键依然可随时唤出朗读（未授权辅助功能时将读取剪贴板文本）"
+                            : "Works even when auto-popup on selection is turned off (reads clipboard text if Accessibility is not granted)"}
                         </div>
                       </div>
                     </div>
@@ -1755,7 +1853,10 @@ export function SettingsModal({
                                       : "transparent",
                                   }}
                                 >
-                                  {sc}
+                                  {formatShortcutForDisplay(
+                                    sc,
+                                    quickReadPermissions?.platform
+                                  )}
                                 </button>
                               );
                             }
@@ -1796,7 +1897,10 @@ export function SettingsModal({
                                     "Alt+R",
                                     "CommandOrControl+Shift+S",
                                   ].includes(quickReadSettings.shortcut)
-                                ? `${isZh ? "自定义" : "Custom"}: ${quickReadSettings.shortcut}`
+                                ? `${isZh ? "自定义" : "Custom"}: ${formatShortcutForDisplay(
+                                    quickReadSettings.shortcut,
+                                    quickReadPermissions?.platform
+                                  )}`
                                 : isZh
                                   ? "+ 自定义组合键"
                                   : "+ Custom Key"}
@@ -1808,13 +1912,83 @@ export function SettingsModal({
                             ? `⚠ ${quickReadPermissions.shortcutError}`
                             : quickReadPermissions?.shortcutRegistered
                               ? isZh
-                                ? `● 已注册 (${quickReadSettings.shortcut})`
-                                : `● Registered (${quickReadSettings.shortcut})`
+                                ? `● 已注册 (${formatShortcutForDisplay(
+                                    quickReadSettings.shortcut,
+                                    quickReadPermissions?.platform
+                                  )})`
+                                : `● Registered (${formatShortcutForDisplay(
+                                    quickReadSettings.shortcut,
+                                    quickReadPermissions?.platform
+                                  )})`
                               : ""}
                         </span>
                       </div>
                     </div>
                   )}
+                </div>
+
+                {/* Shared Default Action (Applies to Both Trigger 1 and Trigger 2) */}
+                <div className={`${subCardCls} space-y-2.5`}>
+                  <div>
+                    <div className="text-xs font-semibold">
+                      {isZh
+                        ? "触发后的默认动作（方式一 / 方式二通用）"
+                        : "Default Trigger Action (Shared by Both Methods)"}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                      {isZh
+                        ? "点击悬浮球主按钮或按下全局快捷键时，统一执行以下默认动作"
+                        : "Applied whenever you click the orb primary button or press the global shortcut"}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {(
+                      [
+                        {
+                          id: "direct" as const,
+                          title: isZh ? "直接合成并播放（推荐）" : "Synthesize & Play Immediately",
+                          desc: isZh
+                            ? "点一下小球或按快捷键立刻出声，原地变为可拖动迷你播放条"
+                            : "Plays audio immediately in a draggable mini capsule",
+                        },
+                        {
+                          id: "menu" as const,
+                          title: isZh ? "先展开功能菜单" : "Open Action Menu First",
+                          desc: isZh
+                            ? "先选择朗读、换音色、发送到主窗口或保存 MP3/文档"
+                            : "Choose voice, send to main studio, or quick-save MP3/Markdown",
+                        },
+                      ] as const
+                    ).map((opt) => {
+                      const active = quickReadSettings.clickMode === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            onChangeQuickReadSettings({
+                              ...quickReadSettings,
+                              clickMode: opt.id,
+                            })
+                          }
+                          className="rounded-xl border p-2.5 text-left transition"
+                          style={{
+                            borderColor: active
+                              ? "var(--border-focus)"
+                              : "var(--border-subtle)",
+                            backgroundColor: active
+                              ? "var(--nav-active-bg)"
+                              : "transparent",
+                          }}
+                        >
+                          <div className="text-xs font-semibold">{opt.title}</div>
+                          <div className="mt-0.5 text-[11px] leading-4 text-[var(--text-muted)]">
+                            {opt.desc}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {/* Auto Language Detection & Voices */}

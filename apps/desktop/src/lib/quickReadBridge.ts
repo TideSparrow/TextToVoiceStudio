@@ -63,6 +63,62 @@ export function shortVoiceLabel(voiceShortName: string): string {
   return raw.replace(/MultilingualNeural$/i, "").replace(/Neural$/i, "");
 }
 
+export function detectIsMacPlatform(platform?: string | null): boolean {
+  if (platform) {
+    return platform.toLowerCase() === "macos" || platform.toLowerCase() === "darwin";
+  }
+  if (typeof navigator !== "undefined") {
+    const p = `${navigator.platform || ""} ${navigator.userAgent || ""}`.toLowerCase();
+    return p.includes("mac");
+  }
+  return false;
+}
+
+export function formatShortcutForDisplay(
+  shortcut: string,
+  platform?: string | null
+): string {
+  const trimmed = (shortcut || "").trim();
+  if (!trimmed) return "";
+  const isMac = detectIsMacPlatform(platform);
+  const isWin =
+    platform?.toLowerCase() === "windows" ||
+    (!platform &&
+      typeof navigator !== "undefined" &&
+      `${navigator.platform || ""} ${navigator.userAgent || ""}`
+        .toLowerCase()
+        .includes("win"));
+
+  const parts = trimmed.split("+").map((p) => p.trim()).filter(Boolean);
+  const mapped = parts.map((part) => {
+    const lower = part.toLowerCase();
+    if (lower === "commandorcontrol" || lower === "cmdorctrl") {
+      return isMac ? "⌘" : "Ctrl";
+    }
+    if (lower === "command" || lower === "cmd") {
+      return isMac ? "⌘" : isWin ? "Win" : "Super";
+    }
+    if (lower === "super" || lower === "meta") {
+      return isMac ? "⌘" : isWin ? "Win" : "Super";
+    }
+    if (lower === "control" || lower === "ctrl") {
+      return isMac ? "⌃" : "Ctrl";
+    }
+    if (lower === "alt" || lower === "option") {
+      return isMac ? "⌥ Option" : "Alt";
+    }
+    if (lower === "shift") {
+      return isMac ? "⇧" : "Shift";
+    }
+    if (lower === "space") {
+      return "Space";
+    }
+    return part.length === 1 ? part.toUpperCase() : part;
+  });
+
+  return mapped.join(isMac ? " + " : "+");
+}
+
 export async function getQuickReadLatestSelectionBridge(): Promise<QuickReadSelectionPayload | null> {
   if (!isTauriRuntime()) return null;
   return invoke<QuickReadSelectionPayload | null>(

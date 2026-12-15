@@ -68,6 +68,8 @@ import {
   buildStandaloneHtml,
   BUY_ME_A_COFFEE_URL,
   checkForAppUpdate,
+  computeDocSynthesisFingerprint,
+  deleteDocAudioCacheBridge,
   exportSingleFileBridge,
   exportWebBundleBridge,
   FALLBACK_VOICES,
@@ -76,6 +78,7 @@ import {
   getBundledPlayerJs,
   getSampleTextForLocale,
   isTauriRuntime,
+  loadDocAudioCacheBridge,
   openExternalUrl,
   parseMarkdownClient,
   previewVoiceBridge,
@@ -89,6 +92,7 @@ import {
 } from "./lib/ttsBridge";
 import {
   DEFAULT_QUICK_READ_SETTINGS,
+  formatShortcutForDisplay,
   getQuickReadPermissionsBridge,
   getQuickReadSettingsBridge,
   requestQuickReadPermissionBridge,
@@ -255,6 +259,11 @@ export default function App() {
   const [quickReadSettings, setQuickReadSettings] = useState<QuickReadSettings>(
     DEFAULT_QUICK_READ_SETTINGS
   );
+  const [quickReadSettingsLoaded, setQuickReadSettingsLoaded] =
+    useState<boolean>(false);
+  const quickReadSettingsRef = useRef<QuickReadSettings>(
+    DEFAULT_QUICK_READ_SETTINGS
+  );
   const [quickReadPermissions, setQuickReadPermissions] =
     useState<QuickReadPermissionStatus | null>(null);
   const [docs, setDocs] = useState<StudioDocument[]>(() =>
@@ -306,6 +315,10 @@ export default function App() {
   const [isSynthesizing, setIsSynthesizing] = useState(false);
   const [synthesis, setSynthesis] = useState<SynthesisResponse | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const docSynthesisCacheRef = useRef<Map<string, SynthesisResponse>>(new Map());
+  const pendingAutoPlayRef = useRef<boolean>(false);
+  const activeDocIdRef = useRef<string>(activeDocId);
+  const activeFingerprintRef = useRef<string>("");
 
   // Playback state
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -447,6 +460,10 @@ export default function App() {
   const visibleSidebarDocs =
     docLibraryTab === "quick-read" ? quickReadDocs : authoredDocs;
 
+  useEffect(() => {
+    quickReadSettingsRef.current = quickReadSettings;
+  }, [quickReadSettings]);
+
   // Load Quick Read settings & permissions on mount + stay synced when orb updates speed/voice
   useEffect(() => {
     if (!inTauri) return;
@@ -458,13 +475,16 @@ export default function App() {
     ])
       .then(([s, p]) => {
         if (cancelled) return;
+        quickReadSettingsRef.current = s;
         setQuickReadSettings(s);
         setQuickReadPermissions(p);
+        setQuickReadSettingsLoaded(true);
       })
       .catch(() => {});
 
     listen<QuickReadSettings>("quick-read:settings-updated", (event) => {
       if (!cancelled) {
+        quickReadSettingsRef.current = event.payload;
         setQuickReadSettings(event.payload);
       }
     }).then((fn) => {
@@ -477,16 +497,18 @@ export default function App() {
     };
   }, [inTauri]);
 
-  // Keep floating orb theme synced with main window theme
+  // Keep floating orb theme synced with main window theme (only AFTER persisted settings are loaded)
   useEffect(() => {
-    if (!inTauri) return;
-    if (quickReadSettings.theme === theme) return;
-    const next = { ...quickReadSettings, theme };
+    if (!inTauri || !quickReadSettingsLoaded) return;
+    const latest = quickReadSettingsRef.current;
+    if (latest.theme === theme) return;
+    const next = { ...latest, theme };
+    quickReadSettingsRef.current = next;
     setQuickReadSettings(next);
     updateQuickReadSettingsBridge(next)
       .then((p) => setQuickReadPermissions(p))
       .catch(() => {});
-  }, [inTauri, theme]);
+  }, [inTauri, theme, quickReadSettingsLoaded]);
 
   // Listen for Quick Read clippings sent from the floating orb
   useEffect(() => {
@@ -578,6 +600,68 @@ export default function App() {
     [activeDoc.markdown, selectedVoice, rate, pitch]
   );
 
+  const activeDocFingerprint = useMemo(
+    () =>
+      computeDocSynthesisFingerprint({
+        markdown: activeDoc.markdown,
+        defaultVoice: selectedVoice,
+        defaultRate: rate,
+        defaultPitch: pitch,
+      }),
+    [activeDoc.markdown, selectedVoice, rate, pitch]
+  );
+
+  useEffect(() => {
+    activeDocIdRef.current = activeDoc.id;
+    activeFingerprintRef.current = activeDocFingerprint;
+  }, [activeDoc.id, activeDocFingerprint]);
+
+  // Sync preview & audio player whenever active document or its synthesis parameters change.
+  // Automatically restores cached audio (memory first, then shared disk cache across restarts & quick-read).
+  useEffect(() => {
+    let cancelled = false;
+    const fp = activeDocFingerprint;
+
+    pendingAutoPlayRef.current = false;
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+    stopSimLoop();
+    setIsPlaying(false);
+    setCurrentTime(0);
+    setErrorMsg(null);
+
+    const memHit = docSynthesisCacheRef.current.get(fp);
+    if (memHit) {
+      setSynthesis(memHit);
+      return;
+    }
+
+    // Clear stale synthesis from previous document / edited content immediately
+    setSynthesis(null);
+
+    if (inTauri && activeDoc.markdown.trim()) {
+      void loadDocAudioCacheBridge({
+        markdown: activeDoc.markdown,
+        defaultVoice: selectedVoice,
+        defaultRate: rate,
+        defaultPitch: pitch,
+      })
+        .then((cached) => {
+          if (cancelled || !cached) return;
+          docSynthesisCacheRef.current.set(fp, cached);
+          setSynthesis(cached);
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeDoc.id, activeDocFingerprint, inTauri]);
+
   const speakableCharCount = useMemo(
     () =>
       parsedBlocks.reduce(
@@ -629,7 +713,21 @@ export default function App() {
     const audio = audioRef.current;
     if (!audio) return;
     audio.playbackRate = SPEEDS[playbackSpeedIdx];
-  }, [playbackSpeedIdx]);
+  }, [playbackSpeedIdx, synthesis]);
+
+  useEffect(() => {
+    if (!pendingAutoPlayRef.current || !synthesis) return;
+    pendingAutoPlayRef.current = false;
+    if (!synthesis.isSimulated && audioRef.current && synthesis.audioUrl) {
+      audioRef.current.currentTime = 0;
+      audioRef.current.playbackRate = SPEEDS[playbackSpeedIdx];
+      void audioRef.current.play();
+      setIsPlaying(true);
+    } else if (synthesis.summary.cues.length > 0) {
+      startSimLoop(0);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [synthesis]);
 
   useEffect(() => {
     return () => {
@@ -682,32 +780,60 @@ export default function App() {
     simRafRef.current = requestAnimationFrame(tick);
   }
 
-  async function handleSynthesize() {
+  async function handleSynthesize(autoPlay = false) {
+    const targetDocId = activeDoc.id;
+    const targetTitle = activeDoc.title;
+    const targetMarkdown = activeDoc.markdown;
+    const targetFingerprint = activeDocFingerprint;
+
+    if (!targetMarkdown.trim()) return;
+
     setIsSynthesizing(true);
     setErrorMsg(null);
     stopSimLoop();
+    if (audioRef.current) {
+      audioRef.current.pause();
+    }
     setIsPlaying(false);
     setCurrentTime(0);
 
     try {
       recordRecentVoice(selectedVoice);
       const res = await synthesizeDocumentBridge({
-        title: activeDoc.title,
-        markdown: activeDoc.markdown,
+        docId: targetDocId,
+        title: targetTitle,
+        markdown: targetMarkdown,
         defaultVoice: selectedVoice,
         defaultRate: rate,
         defaultPitch: pitch,
       });
-      setSynthesis(res);
+      docSynthesisCacheRef.current.set(targetFingerprint, res);
+      // Only apply to active UI if user hasn't switched away or edited the doc mid-synthesis
+      if (
+        activeDocIdRef.current === targetDocId &&
+        activeFingerprintRef.current === targetFingerprint
+      ) {
+        if (autoPlay) {
+          pendingAutoPlayRef.current = true;
+        }
+        setSynthesis(res);
+      }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
+      if (activeDocIdRef.current === targetDocId) {
+        setErrorMsg(err instanceof Error ? err.message : String(err));
+      }
     } finally {
       setIsSynthesizing(false);
     }
   }
 
   function handleTogglePlay() {
-    if (!synthesis || synthesis.summary.cues.length === 0) return;
+    if (isSynthesizing) return;
+
+    if (!synthesis || synthesis.summary.cues.length === 0) {
+      void handleSynthesize(true);
+      return;
+    }
 
     if (!synthesis.isSimulated && audioRef.current && synthesis.audioUrl) {
       if (audioRef.current.paused) {
@@ -761,6 +887,7 @@ export default function App() {
   }
 
   function handleDeleteDoc(id: string) {
+    void deleteDocAudioCacheBridge(id).catch(() => {});
     setDocs((prev) => {
       const target = prev.find((d) => d.id === id);
       if (!target) return prev;
@@ -805,6 +932,11 @@ export default function App() {
 
   function handleClearQuickReads() {
     setDocs((prev) => {
+      for (const d of prev) {
+        if (d.kind === "quick-read") {
+          void deleteDocAudioCacheBridge(d.id).catch(() => {});
+        }
+      }
       const next = prev.filter((d) => d.kind !== "quick-read");
       if (next.length === 0) return prev;
       const activeWasQuick = prev.find((d) => d.id === activeDocId)?.kind === "quick-read";
@@ -1426,7 +1558,10 @@ export default function App() {
                 <p>
                   {locale === "zh-CN"
                     ? "在任意软件划选文字或按 ⌥S 朗读，摘录会自动归档在这里，与新建文档完全分开。"
-                    : "Select text in any app or press Alt+S to read aloud. Clippings appear here separately from your authored docs."}
+                    : `Select text in any app or press ${formatShortcutForDisplay(
+                        quickReadSettings.shortcut,
+                        quickReadPermissions?.platform
+                      )} to read aloud. Clippings appear here separately from your authored docs.`}
                 </p>
                 {inTauri && (
                   <button
@@ -1474,6 +1609,9 @@ export default function App() {
                         onClick={() => {
                           setActiveDocId(doc.id);
                           setActiveTab("docs");
+                          if (doc.kind === "quick-read" && doc.sourceVoice) {
+                            setSelectedVoice(doc.sourceVoice);
+                          }
                         }}
                         className="min-w-0 flex-1 text-left"
                       >
@@ -2723,14 +2861,17 @@ export default function App() {
           <button
             type="button"
             onClick={handleTogglePlay}
+            disabled={isSynthesizing}
             aria-label={isPlaying ? "Pause" : "Play"}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:opacity-90"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:opacity-90 disabled:opacity-70"
             style={{
               backgroundColor: "var(--play-bg)",
               color: "var(--play-text)",
             }}
           >
-            {isPlaying ? (
+            {isSynthesizing ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : isPlaying ? (
               <Pause className="h-4 w-4" />
             ) : (
               <Play className="ml-0.5 h-4 w-4" />
@@ -2851,6 +2992,9 @@ export default function App() {
         onRequestQuickReadPermission={() =>
           handleRequestQuickReadPermission()
         }
+        onAudioCacheCleared={() => {
+          docSynthesisCacheRef.current.clear();
+        }}
       />
 
       {/* Help & Usage Limits Modal */}

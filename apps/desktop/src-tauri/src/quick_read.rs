@@ -227,6 +227,7 @@ pub fn ensure_quick_read_window(app: &AppHandle) -> Result<WebviewWindow, String
     .always_on_top(true)
     .skip_taskbar(true)
     .focused(false)
+    .accept_first_mouse(true)
     .visible(false);
 
     let win = builder
@@ -251,22 +252,17 @@ pub fn show_quick_read_orb(
         return Ok(());
     }
 
-    let win = ensure_quick_read_window(app)?;
-
     // Position slightly offset from cursor so we don't cover the selected text
     let target_x = (cursor_x + 12.0).max(16.0);
     let target_y = (cursor_y - 54.0).max(32.0);
 
     let (init_w, init_h) = if auto_play {
-        (244.0, 56.0)
+        (244.0, 54.0)
+    } else if trigger == "shortcut" {
+        (232.0, 248.0)
     } else {
         (144.0, 52.0)
     };
-
-    let _ = win.set_size(LogicalSize::new(init_w, init_h));
-    let _ = win.set_position(LogicalPosition::new(target_x, target_y));
-    let _ = win.set_always_on_top(true);
-    let _ = win.show();
 
     let payload = QuickReadSelectionPayload {
         id: format!("qr-{}", uuid::Uuid::new_v4()),
@@ -284,7 +280,46 @@ pub fn show_quick_read_orb(
         qr_state.set_latest_selection(Some(payload.clone()));
     }
 
-    let _ = app.emit_to(QUICK_READ_WINDOW_LABEL, "quick-read:selection", payload);
+    let app_handle = app.clone();
+    let payload_for_emit = payload.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Ok(win) = ensure_quick_read_window(&app_handle) {
+            let _ = win.set_size(LogicalSize::new(init_w, init_h));
+            let _ = win.set_position(LogicalPosition::new(target_x, target_y));
+            let _ = win.set_always_on_top(true);
+            let _ = win.show();
+        }
+        let _ = app_handle.emit_to(QUICK_READ_WINDOW_LABEL, "quick-read:selection", payload_for_emit);
+    });
+    Ok(())
+}
+
+#[cfg(desktop)]
+pub fn show_quick_read_notice(
+    app: &AppHandle,
+    message: String,
+    cursor_x: f64,
+    cursor_y: f64,
+) -> Result<(), String> {
+    let target_x = (cursor_x + 12.0).max(16.0);
+    let target_y = (cursor_y - 54.0).max(32.0);
+
+    if let Some(qr_state) = app.try_state::<QuickReadState>() {
+        qr_state
+            .orb_opened_from_external
+            .store(true, Ordering::Relaxed);
+    }
+
+    let app_handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Ok(win) = ensure_quick_read_window(&app_handle) {
+            let _ = win.set_size(LogicalSize::new(320.0, 56.0));
+            let _ = win.set_position(LogicalPosition::new(target_x, target_y));
+            let _ = win.set_always_on_top(true);
+            let _ = win.show();
+        }
+        let _ = app_handle.emit_to(QUICK_READ_WINDOW_LABEL, "quick-read:notice", message);
+    });
     Ok(())
 }
 
@@ -322,18 +357,26 @@ pub fn sync_global_shortcut(app: &AppHandle, state: &QuickReadState) {
 
     let shortcut_str = settings.shortcut.trim().to_string();
     let app_handle = app.clone();
+    let state_for_cb = state.clone();
 
     match gs.on_shortcut(shortcut_str.as_str(), move |_app, _shortcut, event| {
         if event.state != ShortcutState::Pressed {
             return;
         }
         let app_h = app_handle.clone();
+        let st = state_for_cb.clone();
         std::thread::spawn(move || {
             let (cx, cy) = get_cursor_position().unwrap_or((360.0, 220.0));
-            if let Some(text) = capture_selected_text() {
-                // Always summon the floating orb in the same idle state as drag-selection
-                // so the user decides when to click to synthesize.
-                let _ = show_quick_read_orb(&app_h, text, "shortcut", false, cx, cy);
+            if let Some(text) = capture_selected_text_for_shortcut() {
+                let auto_play = st.get_settings().click_mode != "menu";
+                let _ = show_quick_read_orb(&app_h, text, "shortcut", auto_play, cx, cy);
+            } else {
+                let msg = if !is_accessibility_trusted() {
+                    "快捷键已触发：请先授权「辅助功能」，或先 ⌘C 复制文字后再按快捷键".to_string()
+                } else {
+                    "未检测到选中文字，请先划选或复制文本".to_string()
+                };
+                let _ = show_quick_read_notice(&app_h, msg, cx, cy);
             }
         });
     }) {
@@ -460,6 +503,7 @@ pub fn get_cursor_position() -> Option<(f64, f64)> {
     }
 }
 
+#[allow(dead_code)]
 pub fn capture_selected_text() -> Option<String> {
     #[cfg(target_os = "macos")]
     {
@@ -476,6 +520,21 @@ pub fn capture_selected_text() -> Option<String> {
         } else {
             None
         }
+    }
+    #[cfg(not(desktop))]
+    {
+        None
+    }
+}
+
+pub fn capture_selected_text_for_shortcut() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::capture_selected_text_for_shortcut()
+    }
+    #[cfg(all(desktop, not(target_os = "macos")))]
+    {
+        capture_selected_text()
     }
     #[cfg(not(desktop))]
     {
@@ -541,7 +600,12 @@ mod macos {
     const K_CG_EVENT_TAP_DISABLED_BY_TIMEOUT: u32 = 0xFFFF_FFFE;
     const K_CG_MOUSE_EVENT_CLICK_STATE: u32 = 1;
     const K_CG_KEYBOARD_EVENT_KEYCODE: u32 = 9;
+    const K_CG_EVENT_FLAG_MASK_SHIFT: u64 = 0x0002_0000;
+    const K_CG_EVENT_FLAG_MASK_CONTROL: u64 = 0x0004_0000;
+    const K_CG_EVENT_FLAG_MASK_ALTERNATE: u64 = 0x0008_0000;
     const K_CG_EVENT_FLAG_MASK_COMMAND: u64 = 0x0010_0000;
+    const K_CG_EVENT_SOURCE_STATE_PRIVATE: i32 = -1;
+    const K_CG_EVENT_SOURCE_STATE_COMBINED_SESSION_STATE: i32 = 0;
     const K_VK_ANSI_C: u16 = 8;
     const K_VK_ESCAPE: i64 = 53;
 
@@ -620,6 +684,8 @@ mod macos {
         fn CGEventGetLocation(event: CGEventRef) -> CGPoint;
         fn CGEventGetIntegerValueField(event: CGEventRef, field: u32) -> i64;
         fn CGEventCreate(source: *const c_void) -> CGEventRef;
+        fn CGEventSourceCreate(state_id: i32) -> *mut c_void;
+        fn CGEventSourceFlagsState(state_id: i32) -> u64;
         fn CGEventCreateKeyboardEvent(
             source: *const c_void,
             virtual_key: u16,
@@ -784,10 +850,31 @@ mod macos {
         }
     }
 
+    fn wait_for_modifiers_release(max_wait_ms: u64) {
+        let mod_mask = K_CG_EVENT_FLAG_MASK_SHIFT
+            | K_CG_EVENT_FLAG_MASK_CONTROL
+            | K_CG_EVENT_FLAG_MASK_ALTERNATE
+            | K_CG_EVENT_FLAG_MASK_COMMAND;
+        let deadline = Instant::now() + Duration::from_millis(max_wait_ms);
+        while Instant::now() < deadline {
+            let flags = unsafe { CGEventSourceFlagsState(K_CG_EVENT_SOURCE_STATE_COMBINED_SESSION_STATE) };
+            if (flags & mod_mask) == 0 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
     fn simulate_cmd_c() {
         unsafe {
-            let down = CGEventCreateKeyboardEvent(std::ptr::null(), K_VK_ANSI_C, true);
-            let up = CGEventCreateKeyboardEvent(std::ptr::null(), K_VK_ANSI_C, false);
+            let source = CGEventSourceCreate(K_CG_EVENT_SOURCE_STATE_PRIVATE);
+            let src_ptr = if source.is_null() {
+                std::ptr::null()
+            } else {
+                source as *const c_void
+            };
+            let down = CGEventCreateKeyboardEvent(src_ptr, K_VK_ANSI_C, true);
+            let up = CGEventCreateKeyboardEvent(src_ptr, K_VK_ANSI_C, false);
             if !down.is_null() {
                 CGEventSetFlags(down, K_CG_EVENT_FLAG_MASK_COMMAND);
                 CGEventPost(K_CG_SESSION_EVENT_TAP, down);
@@ -798,38 +885,88 @@ mod macos {
                 CGEventPost(K_CG_SESSION_EVENT_TAP, up);
                 CFRelease(up as CFTypeRef);
             }
+            if !source.is_null() {
+                CFRelease(source as CFTypeRef);
+            }
         }
     }
 
-    fn capture_via_clipboard_fallback() -> Option<String> {
+    fn read_existing_clipboard_text() -> Option<String> {
+        let mut cb = arboard::Clipboard::new().ok()?;
+        cb.get_text()
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| s.chars().count() >= 1 && s.chars().count() <= 10_000)
+    }
+
+    fn capture_via_clipboard_fallback(allow_existing_clipboard: bool) -> Option<String> {
         let mut cb = arboard::Clipboard::new().ok()?;
         let prev = cb.get_text().ok();
         let sentinel = format!("__ets_qr_{}__", std::process::id());
         let _ = cb.set_text(sentinel.clone());
 
         simulate_cmd_c();
-        std::thread::sleep(Duration::from_millis(95));
 
-        let copied = cb.get_text().ok();
-
-        // Restore original clipboard so we don't pollute user's clipboard
-        if let Some(old) = prev {
-            let _ = cb.set_text(old);
+        // Poll clipboard briefly so fast apps return immediately and slower Electron/Chrome apps have enough time
+        let mut copied: Option<String> = None;
+        for _ in 0..10 {
+            std::thread::sleep(Duration::from_millis(25));
+            if let Ok(cur) = cb.get_text() {
+                if cur != sentinel {
+                    copied = Some(cur);
+                    break;
+                }
+            }
         }
 
-        copied
+        // Restore original clipboard so we don't pollute user's clipboard
+        if let Some(old) = &prev {
+            let _ = cb.set_text(old.clone());
+        }
+
+        if let Some(fresh) = copied
             .filter(|s| s != &sentinel)
             .map(|s| s.trim().to_string())
-            .filter(|s| s.chars().count() >= 2 && s.chars().count() <= 10_000)
+            .filter(|s| s.chars().count() >= 1 && s.chars().count() <= 10_000)
+        {
+            return Some(fresh);
+        }
+
+        if allow_existing_clipboard {
+            return prev
+                .filter(|s| s != &sentinel)
+                .map(|s| s.trim().to_string())
+                .filter(|s| s.chars().count() >= 1 && s.chars().count() <= 10_000);
+        }
+
+        None
     }
 
-    pub fn capture_selected_text() -> Option<String> {
+    #[allow(dead_code)]
+pub fn capture_selected_text() -> Option<String> {
         if let Some(ax_text) = read_ax_selected_text() {
             if ax_text.chars().count() >= 2 && ax_text.chars().count() <= 10_000 {
                 return Some(ax_text);
             }
         }
-        capture_via_clipboard_fallback()
+        capture_via_clipboard_fallback(false)
+    }
+
+    pub fn capture_selected_text_for_shortcut() -> Option<String> {
+        if is_accessibility_trusted() {
+            if let Some(ax_text) = read_ax_selected_text() {
+                if ax_text.chars().count() >= 1 && ax_text.chars().count() <= 10_000 {
+                    return Some(ax_text);
+                }
+            }
+            // Wait briefly for the user to release Alt/Shift/Cmd from the shortcut combo
+            // so simulated Cmd+C isn't turned into Cmd+Alt+C / Cmd+Shift+C.
+            wait_for_modifiers_release(280);
+            return capture_via_clipboard_fallback(true);
+        }
+        // Without Accessibility permission, AX and synthetic Cmd+C are blocked by macOS.
+        // Fall back to whatever text the user already copied to the clipboard.
+        read_existing_clipboard_text()
     }
 
     struct TapContext {
@@ -919,11 +1056,15 @@ mod macos {
 
             if dragged || click_count >= 2 {
                 let app_h = ctx.app.clone();
+                let st = ctx.state.clone();
                 let x = pt.x;
                 let y = pt.y;
                 std::thread::spawn(move || {
                     // Let target app finalize selection range
                     std::thread::sleep(Duration::from_millis(80));
+                    if !st.get_settings().enabled {
+                        return;
+                    }
                     // Try native AX first (now with AXManualAccessibility wakeup for Chrome/Electron),
                     // then fall back to clipboard-safe copy for apps that don't expose AXSelectedText.
                     if let Some(text) = capture_selected_text() {

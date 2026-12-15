@@ -1,3 +1,4 @@
+mod audio_cache;
 mod quick_read;
 
 use std::collections::HashMap;
@@ -39,7 +40,18 @@ struct SynthesizeDocumentResponse {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SynthesizeDocumentInput {
+    #[serde(default)]
+    doc_id: Option<String>,
     title: String,
+    markdown: String,
+    default_voice: String,
+    default_rate: String,
+    default_pitch: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LoadDocAudioCacheInput {
     markdown: String,
     default_voice: String,
     default_rate: String,
@@ -184,9 +196,24 @@ fn parse_document(
 
 #[tauri::command]
 async fn synthesize_document(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     input: SynthesizeDocumentInput,
 ) -> Result<SynthesizeDocumentResponse, String> {
+    let content_hash = audio_cache::compute_content_hash(
+        &input.markdown,
+        &input.default_voice,
+        &input.default_rate,
+        &input.default_pitch,
+    );
+
+    if let Some(cached) = audio_cache::load_by_hash(&app, &content_hash) {
+        return Ok(SynthesizeDocumentResponse {
+            audio_base64: BASE64.encode(&cached.audio_mp3),
+            summary: cached.summary,
+        });
+    }
+
     let options = ParseOptions {
         default_voice: input.default_voice,
         default_rate: input.default_rate,
@@ -203,11 +230,64 @@ async fn synthesize_document(
     )
     .await
     .map_err(|e| e.to_string())?;
+    drop(cache_guard);
+
+    audio_cache::save_by_hash(
+        &app,
+        input.doc_id.as_deref(),
+        &content_hash,
+        &result.audio_mp3,
+        &result.summary,
+    );
 
     Ok(SynthesizeDocumentResponse {
         audio_base64: BASE64.encode(&result.audio_mp3),
         summary: result.summary,
     })
+}
+
+#[tauri::command]
+fn load_doc_audio_cache(
+    app: tauri::AppHandle,
+    input: LoadDocAudioCacheInput,
+) -> Option<SynthesizeDocumentResponse> {
+    let content_hash = audio_cache::compute_content_hash(
+        &input.markdown,
+        &input.default_voice,
+        &input.default_rate,
+        &input.default_pitch,
+    );
+    let cached = audio_cache::load_by_hash(&app, &content_hash)?;
+    Some(SynthesizeDocumentResponse {
+        audio_base64: BASE64.encode(&cached.audio_mp3),
+        summary: cached.summary,
+    })
+}
+
+#[tauri::command]
+fn delete_doc_audio_cache(app: tauri::AppHandle, doc_id: String) {
+    audio_cache::delete_by_doc_id(&app, &doc_id);
+}
+
+#[tauri::command]
+fn get_audio_cache_stats(app: tauri::AppHandle) -> audio_cache::AudioCacheStats {
+    audio_cache::get_stats(&app)
+}
+
+#[tauri::command]
+fn update_audio_cache_settings(
+    app: tauri::AppHandle,
+    settings: audio_cache::AudioCacheSettings,
+) -> audio_cache::AudioCacheStats {
+    audio_cache::save_settings(&app, &settings);
+    audio_cache::enforce_size_limit(&app, &settings);
+    audio_cache::get_stats(&app)
+}
+
+#[tauri::command]
+fn clear_audio_cache(app: tauri::AppHandle) -> audio_cache::AudioCacheStats {
+    audio_cache::clear_cache(&app);
+    audio_cache::get_stats(&app)
 }
 
 #[derive(Debug, Deserialize)]
@@ -915,6 +995,13 @@ fn update_quick_read_settings(
     {
         quick_read::sync_global_shortcut(&app, &qr_state);
         quick_read::maybe_start_selection_monitor(&app, &qr_state);
+        if !settings.enabled
+            && !qr_state
+                .orb_busy_playing
+                .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            quick_read::hide_orb_without_activating_main(&app, &qr_state);
+        }
     }
 
     let _ = app.emit("quick-read:settings-updated", settings);
@@ -1036,6 +1123,7 @@ struct QuickReadSynthResponse {
 
 #[tauri::command]
 async fn quick_read_synthesize(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     text: String,
     voice: String,
@@ -1046,6 +1134,58 @@ async fn quick_read_synthesize(
         return Err("Empty text".to_string());
     }
 
+    let pitch = "+0Hz".to_string();
+    let content_hash = audio_cache::compute_content_hash(trimmed, &voice, &rate, &pitch);
+
+    // 1. Check shared disk audio cache first (instant replay for repeated quick reads & docs)
+    if let Some(cached) = audio_cache::load_by_hash(&app, &content_hash) {
+        let duration_secs = cached
+            .summary
+            .duration_secs
+            .max((cached.audio_mp3.len() as f64 / 6000.0).max(1.0));
+        return Ok(QuickReadSynthResponse {
+            audio_base64: BASE64.encode(&cached.audio_mp3),
+            duration_secs,
+        });
+    }
+
+    // 2. Synthesize via markdown pipeline so the cached entry includes full sentence cues / SRT / VTT
+    // and can be replayed immediately in the main studio's "Quick Reads" library without re-synthesizing.
+    let options = ParseOptions {
+        default_voice: voice.clone(),
+        default_rate: rate.clone(),
+        default_pitch: pitch,
+    };
+    let mut cache_guard = state.cache.lock().await;
+    let doc_result = synthesize_markdown_document(
+        &state.client,
+        "Quick Read",
+        trimmed,
+        &options,
+        &mut cache_guard,
+    )
+    .await;
+    drop(cache_guard);
+
+    if let Ok(result) = doc_result {
+        audio_cache::save_by_hash(
+            &app,
+            None,
+            &content_hash,
+            &result.audio_mp3,
+            &result.summary,
+        );
+        let duration_secs = result
+            .summary
+            .duration_secs
+            .max((result.audio_mp3.len() as f64 / 6000.0).max(1.0));
+        return Ok(QuickReadSynthResponse {
+            audio_base64: BASE64.encode(&result.audio_mp3),
+            duration_secs,
+        });
+    }
+
+    // Fallback to raw single-request synthesis if markdown parser produced no blocks
     let req = SynthesizeRequest {
         text: trimmed.to_string(),
         voice,
@@ -1197,6 +1337,11 @@ pub fn run() {
             read_dropped_text_files,
             parse_document,
             synthesize_document,
+            load_doc_audio_cache,
+            delete_doc_audio_cache,
+            get_audio_cache_stats,
+            update_audio_cache_settings,
+            clear_audio_cache,
             export_file,
             export_bundle,
             get_mcp_server_info,

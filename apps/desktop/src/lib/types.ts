@@ -115,3 +115,16 @@ export interface QuickReadSynthResponse {
   audioBase64: string;
   durationSecs: number;
 }
+
+export interface AudioCacheSettings {
+  enabled: boolean;
+  maxSizeMb: number;
+}
+
+export interface AudioCacheStats {
+  enabled: boolean;
+  maxSizeMb: number;
+  entryCount: number;
+  totalBytes: number;
+  cacheDir: string;
+}

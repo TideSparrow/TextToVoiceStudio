@@ -4,6 +4,8 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { check as checkUpdater } from "@tauri-apps/plugin-updater";
 import playerJsRaw from "../../../../packages/player/dist/edge-tts-player.umd.cjs?raw";
 import type {
+  AudioCacheSettings,
+  AudioCacheStats,
   Cue,
   DocumentBlock,
   DocumentSynthesisSummary,
@@ -594,7 +596,102 @@ function buildVtt(cues: Cue[]): string {
 
 const simulatedCache = new Set<string>();
 
+export function computeDocSynthesisFingerprint(params: {
+  markdown: string;
+  defaultVoice: string;
+  defaultRate: string;
+  defaultPitch: string;
+}): string {
+  const raw = `${params.defaultVoice}|${params.defaultRate}|${params.defaultPitch}\n${params.markdown}`;
+  let h1 = 0xdeadbeef ^ raw.length;
+  let h2 = 0x41c6ce57 ^ raw.length;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 =
+    Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^
+    Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 =
+    Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^
+    Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return `${(h2 >>> 0).toString(16).padStart(8, "0")}${(h1 >>> 0)
+    .toString(16)
+    .padStart(8, "0")}-${raw.length}`;
+}
+
+export async function loadDocAudioCacheBridge(params: {
+  markdown: string;
+  defaultVoice: string;
+  defaultRate: string;
+  defaultPitch: string;
+}): Promise<SynthesisResponse | null> {
+  if (!isTauriRuntime() || !params.markdown.trim()) return null;
+  const raw = await invoke<{
+    audioBase64: string;
+    summary: DocumentSynthesisSummary;
+  } | null>("load_doc_audio_cache", {
+    input: params,
+  });
+  if (!raw) return null;
+  return {
+    audioBase64: raw.audioBase64,
+    audioUrl: `data:audio/mpeg;base64,${raw.audioBase64}`,
+    summary: raw.summary,
+    isSimulated: false,
+  };
+}
+
+export async function deleteDocAudioCacheBridge(docId: string): Promise<void> {
+  if (!isTauriRuntime() || !docId) return;
+  await invoke("delete_doc_audio_cache", { docId });
+}
+
+export async function getAudioCacheStatsBridge(): Promise<AudioCacheStats> {
+  if (!isTauriRuntime()) {
+    return {
+      enabled: true,
+      maxSizeMb: 200,
+      entryCount: 0,
+      totalBytes: 0,
+      cacheDir: "",
+    };
+  }
+  return invoke<AudioCacheStats>("get_audio_cache_stats");
+}
+
+export async function updateAudioCacheSettingsBridge(
+  settings: AudioCacheSettings
+): Promise<AudioCacheStats> {
+  if (!isTauriRuntime()) {
+    return {
+      enabled: settings.enabled,
+      maxSizeMb: settings.maxSizeMb,
+      entryCount: 0,
+      totalBytes: 0,
+      cacheDir: "",
+    };
+  }
+  return invoke<AudioCacheStats>("update_audio_cache_settings", { settings });
+}
+
+export async function clearAudioCacheBridge(): Promise<AudioCacheStats> {
+  if (!isTauriRuntime()) {
+    return {
+      enabled: true,
+      maxSizeMb: 200,
+      entryCount: 0,
+      totalBytes: 0,
+      cacheDir: "",
+    };
+  }
+  return invoke<AudioCacheStats>("clear_audio_cache");
+}
+
 export async function synthesizeDocumentBridge(params: {
+  docId?: string;
+  contentHash?: string;
   title: string;
   markdown: string;
   defaultVoice: string;

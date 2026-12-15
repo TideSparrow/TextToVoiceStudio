@@ -898,12 +898,14 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "edge-tts-studio-desktop"
-version = "0.1.10"
+version = "0.1.12"
 dependencies = [
  "arboard",
  "base64 0.22.1",
+ "hex",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -4514,7 +4516,7 @@ checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
 name = "tts-core"
-version = "0.1.10"
+version = "0.1.12"
 dependencies = [
  "futures-util",
  "hex",
@@ -4531,7 +4533,7 @@ dependencies = [
 
 [[package]]
 name = "tts-mcp"
-version = "0.1.10"
+version = "0.1.12"
 dependencies = [
  "serde",
  "serde_json",

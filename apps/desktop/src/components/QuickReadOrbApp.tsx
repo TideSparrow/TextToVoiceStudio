@@ -35,7 +35,7 @@ import type {
   QuickReadSettings,
 } from "../lib/types";
 
-type OrbViewState = "orb" | "menu" | "synthesizing" | "playing" | "error";
+type OrbViewState = "orb" | "menu" | "synthesizing" | "playing" | "error" | "notice";
 
 const SPEEDS = [1, 1.25, 1.5, 2];
 
@@ -85,6 +85,8 @@ export function QuickReadOrbApp() {
   const [detectedLang, setDetectedLang] = useState<"zh" | "ja" | "ko" | "en">("zh");
   const [activeVoice, setActiveVoice] = useState<string>("zh-CN-XiaoxiaoNeural");
   const [errorMsg, setErrorMsg] = useState<string>("");
+  const [noticeMsg, setNoticeMsg] = useState<string>("");
+  const noticeTimerRef = useRef<number | null>(null);
 
   const [isPaused, setIsPaused] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -154,10 +156,16 @@ export function QuickReadOrbApp() {
       quickReadResizeWindowBridge(356, 56).catch(() => {});
     } else if (state === "error") {
       quickReadResizeWindowBridge(284, 56).catch(() => {});
+    } else if (state === "notice") {
+      quickReadResizeWindowBridge(320, 56).catch(() => {});
     }
   }, []);
 
   const handleClose = useCallback(() => {
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+      noticeTimerRef.current = null;
+    }
     synthSeqRef.current += 1;
     stopAudio();
     setViewState("orb");
@@ -262,8 +270,16 @@ export function QuickReadOrbApp() {
       setActiveVoice(resolved.voice);
       setErrorMsg("");
 
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+        noticeTimerRef.current = null;
+      }
+
       if (payload.autoPlay) {
         void startSynthesis(payload.text, resolved.voice, resolved.lang);
+      } else if (payload.trigger === "shortcut") {
+        setViewState("menu");
+        resizeForState("menu");
       } else {
         setViewState("orb");
         resizeForState("orb");
@@ -299,11 +315,31 @@ export function QuickReadOrbApp() {
     let unlistenSel: (() => void) | null = null;
     let unlistenSettings: (() => void) | null = null;
     let unlistenDismiss: (() => void) | null = null;
+    let unlistenNotice: (() => void) | null = null;
 
     listen<QuickReadSelectionPayload>("quick-read:selection", (event) => {
       applySelectionPayloadRef.current(event.payload);
     }).then((fn) => {
       unlistenSel = fn;
+    });
+
+    listen<string>("quick-read:notice", (event) => {
+      const msg = (event.payload || "").trim();
+      if (!msg) return;
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+      synthSeqRef.current += 1;
+      stopAudioRef.current();
+      setNoticeMsg(msg);
+      setViewState("notice");
+      quickReadResizeWindowBridge(320, 56).catch(() => {});
+      noticeTimerRef.current = window.setTimeout(() => {
+        noticeTimerRef.current = null;
+        handleCloseRef.current();
+      }, 3600);
+    }).then((fn) => {
+      unlistenNotice = fn;
     });
 
     listen<QuickReadSettings>("quick-read:settings-updated", (event) => {
@@ -313,6 +349,10 @@ export function QuickReadOrbApp() {
     });
 
     listen("quick-read:dismiss", () => {
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+        noticeTimerRef.current = null;
+      }
       synthSeqRef.current += 1;
       stopAudioRef.current();
       setViewState("orb");
@@ -329,9 +369,13 @@ export function QuickReadOrbApp() {
 
     return () => {
       unlistenSel?.();
+      unlistenNotice?.();
       unlistenSettings?.();
       unlistenDismiss?.();
       window.removeEventListener("keydown", onKeyDown);
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
       stopAudioRef.current();
     };
   }, []);
@@ -597,20 +641,6 @@ export function QuickReadOrbApp() {
           </button>
           <button
             type="button"
-            onClick={() => void handleQuickSaveMp3()}
-            disabled={savingMp3}
-            title="下载音频 (MP3)"
-            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
-          >
-            {savingMp3 ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Download className="h-3.5 w-3.5" />
-            )}
-          </button>
-
-          <button
-            type="button"
             onClick={handleSendToMain}
             className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-[var(--text-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
@@ -805,6 +835,26 @@ export function QuickReadOrbApp() {
             className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
             <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* 6. NOTICE PILL (e.g. shortcut triggered with no selection / no permission) */}
+      {viewState === "notice" && (
+        <div
+          className="qr-surface flex h-10 max-w-[306px] items-center gap-2 rounded-full px-3 text-[11px] shadow-xl"
+          onMouseDown={handleStartDrag}
+        >
+          <span className="truncate text-[var(--text-primary)]" title={noticeMsg}>
+            {noticeMsg}
+          </span>
+          <button
+            type="button"
+            onClick={handleClose}
+            title="关闭"
+            className="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          >
+            <X className="h-3 w-3" />
           </button>
         </div>
       )}
