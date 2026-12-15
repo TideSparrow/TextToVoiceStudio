@@ -32,6 +32,9 @@ interface VoicePickerDropdownProps {
   allVoicesLabel: string;
   searchPlaceholder?: string;
   isDark: boolean;
+  align?: "left" | "right";
+  placement?: "bottom" | "top";
+  fullWidth?: boolean;
 }
 
 export function VoicePickerDropdown({
@@ -51,6 +54,9 @@ export function VoicePickerDropdown({
   allVoicesLabel,
   searchPlaceholder,
   isDark: _isDark,
+  align = "right",
+  placement = "bottom",
+  fullWidth = false,
 }: VoicePickerDropdownProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -189,16 +195,20 @@ export function VoicePickerDropdown({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex max-w-[235px] items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition"
+        className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+          fullWidth ? "w-full justify-between" : "max-w-[235px]"
+        }`}
         style={{
           backgroundColor: open ? "var(--nav-active-bg)" : "var(--bg-ctrl)",
           borderColor: open ? "var(--border-focus)" : "var(--border-ctrl)",
           color: "var(--text-primary)",
         }}
       >
-        <Volume2 className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
-        <span className="truncate">
-          {activeMeta?.compactLabel ?? activeVoice?.friendlyName ?? selectedVoice}
+        <span className="flex min-w-0 items-center gap-2">
+          <Volume2 className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
+          <span className="truncate">
+            {activeMeta?.compactLabel ?? activeVoice?.friendlyName ?? selectedVoice}
+          </span>
         </span>
         <ChevronDown
           className={`h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-transform ${
@@ -209,7 +219,9 @@ export function VoicePickerDropdown({
 
       {open && (
         <div
-          className="absolute right-0 top-full z-50 mt-2 w-80 overflow-hidden rounded-xl border shadow-2xl"
+          className={`absolute z-50 w-80 overflow-hidden rounded-xl border shadow-2xl ${
+            align === "left" ? "left-0" : "right-0"
+          } ${placement === "top" ? "bottom-full mb-2" : "top-full mt-2"}`}
           style={{
             backgroundColor: "var(--bg-panel)",
             borderColor: "var(--border-ctrl)",
@@ -235,7 +247,7 @@ export function VoicePickerDropdown({
           </div>
 
           {/* Scrollable Voice List */}
-          <div className="max-h-80 overflow-y-auto p-2">
+          <div className="max-h-64 overflow-y-auto p-2">
             {filteredRecent.length > 0 && (
               <div className="mb-2">
                 <div className="flex items-center gap-1 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">

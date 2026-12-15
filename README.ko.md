@@ -42,6 +42,9 @@ https://github.com/user-attachments/assets/e290ea26-de61-41fc-9b49-e7204ef806cc
     <td width="50%" align="center"><img src="docs/screenshots/voices-pack.png" alt="310+ Neural Voices" width="100%" /><br /><sub><b>310+ 뉴럴 보이스</b> — 언어 필터링 및 즉시 미리듣기</sub></td>
     <td width="50%" align="center"><img src="docs/screenshots/studio-dark.png" alt="Obsidian Dark" width="100%" /><br /><sub><b>Obsidian Dark</b> — SHA-256 증분 캐시 및 MP3/SRT/웹 번들 내보내기</sub></td>
   </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/screenshots/quick-read-orb.png" alt="Global Quick-Read Floating Orb" width="100%" /><br /><sub><b>전역 텍스트 선택 플로팅 오브</b> — 어떤 앱에서든 텍스트 선택·단축키로 즉시 음성 재생 및 미니 플레이어 제어</sub></td>
+  </tr>
 </table>
 
 ## 주요 기능
@@ -49,6 +52,7 @@ https://github.com/user-attachments/assets/e290ea26-de61-41fc-9b49-e7204ef806cc
 | 기능 | 설명 |
 | :--- | :--- |
 | **순수 Rust 엔진 (설치 간편)** | Tauri 2.0 네이티브 데스크톱 앱(macOS DMG 약 5.3 MB). Sec-MS-GEC v2 지원 Edge Neural TTS 클라이언트 내장으로 Python·Node·API 키 없이 310+ 음성을 바로 사용합니다. |
+| **전역 텍스트 선택 플로팅 오브** | 어떤 앱에서든 텍스트를 드래그하거나 전역 단축키(`Alt+S` / 사용자 지정 가능)로 드래그 가능한 플로팅 오브를 띄워 원클릭 음성 합성·재생(음성·배속 자동 기억, MP3/`.md` 저장)을 지원하며, 일반 문서와 분리된 **Quick Reads**에 보관됩니다. |
 | **문장 단위 하이라이트 & 클릭 이동** | 합성 시 `SentenceBoundary` 타임스탬프(`cues.json`)를 자동 추출합니다. 미리보기나 웹 플레이어에서 원하는 문장을 클릭하면 즉시 해당 위치로 이동합니다. |
 | **드래그 앤 드롭 & Markdown 정리** | `.md` / `.txt` 파일을 창에 끌어다 놓으면 바로 새 문서를 생성합니다. 배지, 이미지, URL, 구분선, 코드 블록을 자동 제외하고 본문만 읽습니다. |
 | **SHA-256 증분 배치 합성** | `<!-- voice: ko-KR-SunHiNeural -->` 로 문단별 화자를 지정할 수 있으며, 수정된 문단만 3병렬로 다시 합성합니다. |

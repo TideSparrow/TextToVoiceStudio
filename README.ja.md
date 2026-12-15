@@ -42,6 +42,9 @@ https://github.com/user-attachments/assets/add1c501-b5bf-4649-95f5-4cdd6a8298d0
     <td width="50%" align="center"><img src="docs/screenshots/voices-pack.png" alt="310+ Neural Voices" width="100%" /><br /><sub><b>310+ ニューラル音声</b> — 言語フィルタ＆その場で試聴</sub></td>
     <td width="50%" align="center"><img src="docs/screenshots/studio-dark.png" alt="Obsidian Dark" width="100%" /><br /><sub><b>Obsidian Dark</b> — SHA-256 差分キャッシュ＆Web バンドル書き出し</sub></td>
   </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/screenshots/quick-read-orb.png" alt="Global Quick-Read Floating Orb" width="100%" /><br /><sub><b>グローバル選択テキスト読み上げオーブ</b> — 任意のアプリで選択・ショートカット起動、ドラッグ可能なミニ再生バー</sub></td>
+  </tr>
 </table>
 
 ## 主な特徴
@@ -49,6 +52,7 @@ https://github.com/user-attachments/assets/add1c501-b5bf-4649-95f5-4cdd6a8298d0
 | 機能 | 内容 |
 | :--- | :--- |
 | **純 Rust エンジン（セットアップ不要）** | Tauri 2.0 製ネイティブアプリ（macOS DMG 約 5.3 MB）。Sec-MS-GEC v2 対応の純 Rust Edge Neural TTS クライアント内蔵。Python・Node・API キー不要で 310 以上の音声を利用可能。 |
+| **グローバル選択テキスト読み上げオーブ** | どのアプリでもテキストを選択、またはグローバルショートカット（`Alt+S` / カスタム設定可）でドラッグ可能なフローティングオーブを表示。ワンクリックで合成・再生（話者・再生速度を記憶、MP3/`.md` 保存対応）し、通常のドキュメントとは別の「Quick Reads」に自動整理します。 |
 | **文単位ハイライト & クリックジャンプ** | 合成時に `SentenceBoundary` タイムスタンプ（`cues.json`）を自動取得。任意の文をクリックするとその位置から即再生できます。 |
 | **ドラッグ＆ドロップ & Markdown 自動整形** | `.md` / `.txt` ファイルをウィンドウにドロップして取り込み。バッジ・画像・URL・区切り線・コードブロックを自動除外し、本文だけを読み上げます。 |
 | **SHA-256 差分バッチ合成** | `<!-- voice: ja-JP-NanamiNeural -->` で段落ごとに話者を指定可能。未変更の段落はキャッシュを再利用し、変更箇所のみ 3 並列で高速合成します。 |

@@ -61,6 +61,7 @@ https://github.com/user-attachments/assets/49270434-dd3e-4945-ab35-c2d1e9cf87c7
 | Capability | What it does |
 | :--- | :--- |
 | **Pure Rust Engine (Zero Setup)** | Native Tauri 2.0 app (~5.3 MB DMG) with a built-in Rust Edge Neural TTS client (Sec-MS-GEC v2). 310+ voices, no Python, no Node, no API key. |
+| **Global Quick-Read Floating Orb** | Select text in any desktop app or press a global shortcut (`Alt+S` / custom combo) to summon a draggable floating orb. Click once to synthesize & play in a mini capsule with remembered voice & speed (`1x–2x`), quick MP3/Markdown export, and a separated **Quick Reads** library. |
 | **Sentence-Level Highlight Sync** | Captures exact `SentenceBoundary` timestamps (`cues.json`) during synthesis. Click any sentence in the preview or web player to jump playback immediately. |
 | **Smart Markdown & Drag-and-Drop** | Drop one or multiple `.md` / `.txt` files into the window. Strips badges, images, bare URLs, code fences, and dividers automatically so only clean prose is spoken. |
 | **SHA-256 Incremental Batch** | Assign per-paragraph voices with `<!-- voice: zh-CN-YunxiNeural -->`. Unchanged paragraphs reuse cached audio; edited blocks synthesize 3 at a time with 25s timeout and retry. |
@@ -68,6 +69,20 @@ https://github.com/user-attachments/assets/49270434-dd3e-4945-ab35-c2d1e9cf87c7
 | **Inline Voice Audition & History** | Audition any of the 310+ voices directly inside the header dropdown or Voice Packs gallery (cached for instant replay), with recent voice history and saved documents. |
 | **4 Studio Themes & 6 Languages** | Switch between **Obsidian**, **Pro Blue**, **Studio Amber**, and **Paper Light** with live visual previews, plus full UI localization (`en`, `zh-CN`, `ja`, `ko`, `es`, `fr`). |
 | **Auto-Updater & MCP Ready** | Built-in GitHub Releases updater (`latest.json`) and Settings (`⌘,`) panel for default export folder and MCP server integration. |
+
+---
+
+## Global Quick-Read Floating Orb
+
+<img src="docs/screenshots/quick-read-orb.png" alt="Global Quick-Read Floating Orb" width="100%" />
+
+Read any selected text aloud across browsers, PDFs, Notion, VS Code, or any desktop app without switching windows:
+
+- **Two Independent Triggers**: Enable **Auto-Show Orb on Text Selection** and/or **Global Shortcut** (`Alt+S`, `Alt+R`, `⌘⇧S`, or record your own custom key combo) independently in **Settings (`⌘,`) → Quick Read**.
+- **Draggable Mini Player Capsule**: Click the floating orb to synthesize and play immediately—with pause/resume, live waveform, speed control (`1x / 1.25x / 1.5x / 2x`), drag handle, quick MP3 / `.md` download, and `Esc` or `×` to dismiss without pulling the main window forward.
+- **Auto Language Detection & Memory**: Automatically matches Chinese/English/Japanese/Korean voices and remembers your chosen voice and playback speed for next time.
+- **Separated Quick Reads Library**: Clippings played or sent from the floating orb are archived in a dedicated **Quick Reads** tab separate from your authored documents, with one-click **Promote to Doc** when you want to turn a clipping into a full script.
+- **System Tray & macOS Accessibility Helper**: Stays alive in the system tray when the main window is closed, with built-in permission status check and one-click **Reset After Update** on macOS.
 
 ---
 

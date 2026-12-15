@@ -42,6 +42,9 @@ https://github.com/user-attachments/assets/ec633687-83c0-4c79-9210-607d5c73da13
     <td width="50%" align="center"><img src="docs/screenshots/voices-pack.png" alt="310+ Neural Voices" width="100%" /><br /><sub><b>310+ voces neuronales</b> — Filtro por idioma y vista previa al instante</sub></td>
     <td width="50%" align="center"><img src="docs/screenshots/studio-dark.png" alt="Obsidian Dark" width="100%" /><br /><sub><b>Obsidian Dark</b> — Caché SHA-256 y exportación MP3 / SRT / Web Bundle</sub></td>
   </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/screenshots/quick-read-orb.png" alt="Global Quick-Read Floating Orb" width="100%" /><br /><sub><b>Orbe flotante de lectura global</b> — Selecciona texto o usa un atajo global en cualquier app para reproducir al instante</sub></td>
+  </tr>
 </table>
 
 ## Características principales
@@ -49,6 +52,7 @@ https://github.com/user-attachments/assets/ec633687-83c0-4c79-9210-607d5c73da13
 | Capacidad | Detalle |
 | :--- | :--- |
 | **Motor en Rust puro (sin configuración)** | App nativa Tauri 2.0 (~5.3 MB DMG) con cliente Edge Neural TTS (Sec-MS-GEC v2). Más de 310 voces sin Python, Node ni clave API. |
+| **Orbe flotante de lectura global** | Selecciona texto en cualquier app o usa un atajo global (`Alt+S` o personalizado) para mostrar un orbe flotante arrastrable con reproducción instantánea, memoria de voz/velocidad (`1x–2x`), descarga rápida de MP3/`.md` y biblioteca **Quick Reads** separada. |
 | **Resaltado sincronizado y salto al clic** | Captura marcas `SentenceBoundary` (`cues.json`) exactas. Haz clic en cualquier frase para saltar al instante. |
 | **Arrastrar y soltar + limpieza Markdown** | Arrastra archivos `.md` / `.txt` a la ventana. Elimina insignias, imágenes, URLs, divisores y bloques de código automáticamente. |
 | **Síntesis incremental SHA-256** | Cambia de voz por párrafo con `<!-- voice: es-ES-AlvaroNeural -->`. Solo se vuelven a sintetizar los bloques editados (3 en paralelo). |

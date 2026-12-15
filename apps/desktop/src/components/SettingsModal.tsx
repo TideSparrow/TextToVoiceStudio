@@ -64,6 +64,7 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import {
   openAccessibilitySettingsBridge,
+  resetQuickReadPermissionBridge,
   triggerQuickReadDemoBridge,
 } from "../lib/quickReadBridge";
 import type {
@@ -1444,6 +1445,36 @@ export function SettingsModal({
                             <ExternalLink className="h-3 w-3" />
                             <span>{isZh ? "打开系统设置" : "Open Settings"}</span>
                           </button>
+                          {quickReadPermissions?.platform === "macos" && (
+                            <button
+                              type="button"
+                              disabled={checkingPerm}
+                              onClick={async () => {
+                                setCheckingPerm(true);
+                                try {
+                                  await resetQuickReadPermissionBridge();
+                                  await onRefreshQuickReadPermissions();
+                                  const ts = new Date().toLocaleTimeString();
+                                  setPermCheckNote(
+                                    isZh
+                                      ? `${ts} 已自动清理旧版权限记录并打开「辅助功能」，勾选新版开关后等 3 秒或点「检测」即可生效`
+                                      : `${ts}: Cleared stale Accessibility entry & opened Settings. Enable the toggle and click Check.`
+                                  );
+                                } finally {
+                                  setCheckingPerm(false);
+                                }
+                              }}
+                              className={`inline-flex items-center gap-1 font-medium disabled:opacity-60 ${controlCls}`}
+                              title={
+                                isZh
+                                  ? "软件更新后旧签名记录失效时，一键清除旧记录并重新打开授权页"
+                                  : "Clear stale permission entry after updating the app and reopen Accessibility settings"
+                              }
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                              <span>{isZh ? "更新后重置权限" : "Reset After Update"}</span>
+                            </button>
+                          )}
                         </>
                       )}
                       <button
@@ -1857,8 +1888,20 @@ export function SettingsModal({
                         loadingPreviewVoice={loadingPreviewVoice}
                         playingPreviewVoice={playingPreviewVoice}
                         recentLabel={t.recentVoicesGroup}
-                        recommendedLabel={t.recommendedGroup}
-                        allVoicesLabel={t.allVoicesGroup}
+                        recommendedLabel={
+                          isZh ? "推荐中文神经语音" : "Recommended Chinese Voices"
+                        }
+                        allVoicesLabel={
+                          isZh ? "全部中文语音" : "All Chinese Voices"
+                        }
+                        searchPlaceholder={
+                          isZh
+                            ? "搜索中文音色或别名（如：晓晓、云希）"
+                            : "Search Chinese voices..."
+                        }
+                        align="left"
+                        placement="top"
+                        fullWidth
                         isDark={isDark}
                       />
                     </div>
@@ -1889,8 +1932,20 @@ export function SettingsModal({
                         loadingPreviewVoice={loadingPreviewVoice}
                         playingPreviewVoice={playingPreviewVoice}
                         recentLabel={t.recentVoicesGroup}
-                        recommendedLabel={t.recommendedGroup}
-                        allVoicesLabel={t.allVoicesGroup}
+                        recommendedLabel={
+                          isZh ? "推荐英文神经语音" : "Recommended English Voices"
+                        }
+                        allVoicesLabel={
+                          isZh ? "全部英文语音" : "All English Voices"
+                        }
+                        searchPlaceholder={
+                          isZh
+                            ? "搜索英文音色（如：Ava、Andrew）"
+                            : "Search English voices..."
+                        }
+                        align="left"
+                        placement="top"
+                        fullWidth
                         isDark={isDark}
                       />
                     </div>

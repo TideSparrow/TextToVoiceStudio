@@ -948,6 +948,14 @@ fn open_accessibility_settings() -> Result<(), String> {
 }
 
 #[tauri::command]
+fn reset_quick_read_permission(
+    qr_state: State<'_, quick_read::QuickReadState>,
+) -> Result<quick_read::QuickReadPermissionStatus, String> {
+    quick_read::reset_accessibility_permission()?;
+    Ok(qr_state.permission_status())
+}
+
+#[tauri::command]
 fn trigger_quick_read_demo(
     app: tauri::AppHandle,
     text: String,
@@ -1204,6 +1212,7 @@ pub fn run() {
             get_quick_read_permissions,
             request_quick_read_permission,
             open_accessibility_settings,
+            reset_quick_read_permission,
             trigger_quick_read_demo,
             quick_read_resize_window,
             quick_read_hide_window,

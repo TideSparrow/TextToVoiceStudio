@@ -433,6 +433,22 @@ pub fn open_accessibility_settings() -> Result<(), String> {
     }
 }
 
+pub fn reset_accessibility_permission() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("tccutil")
+            .args(["reset", "Accessibility", "com.tidesparrow.edgettsstudio"])
+            .status();
+        let _ = macos::request_accessibility_permission();
+        open_accessibility_settings()?;
+        Ok(())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Ok(())
+    }
+}
+
 pub fn get_cursor_position() -> Option<(f64, f64)> {
     #[cfg(target_os = "macos")]
     {

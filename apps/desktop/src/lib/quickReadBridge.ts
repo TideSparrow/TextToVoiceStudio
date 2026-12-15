@@ -131,6 +131,11 @@ export async function openAccessibilitySettingsBridge(): Promise<void> {
   await invoke("open_accessibility_settings");
 }
 
+export async function resetQuickReadPermissionBridge(): Promise<QuickReadPermissionStatus | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<QuickReadPermissionStatus>("reset_quick_read_permission");
+}
+
 export async function triggerQuickReadDemoBridge(
   text: string,
   autoPlay = false
