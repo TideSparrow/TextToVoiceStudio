@@ -8,6 +8,7 @@
 把 Markdown 和文稿转成 MP3 音频、SRT/VTT 字幕，以及逐句高亮、点哪句跳哪句的自托管网页播放器，免 API Key 开箱即用。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-18181B.svg?style=flat-square)](LICENSE)
+[![Edge TTS](https://img.shields.io/badge/Edge%20TTS-310%2B%20%E7%A5%9E%E7%BB%8F%E8%AF%AD%E9%9F%B3-0F766E.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
 [![Release](https://img.shields.io/badge/下载-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android-2563EB.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
 [![Bundle Size](https://img.shields.io/badge/macOS%20DMG-5.3%20MB-18181B.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
 [![GitHub Stars](https://img.shields.io/github/stars/TideSparrow/TextToVoiceStudio?style=flat-square&color=18181B)](https://github.com/TideSparrow/TextToVoiceStudio/stargazers)
