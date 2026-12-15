@@ -180,6 +180,9 @@ export interface TranslationDict {
   defaultExportDirEmpty: string;
   chooseFolderBtn: string;
   openFolderBtn: string;
+  revealInFolderBtn: string;
+  directExportHint: string;
+  exportedToLabel: string;
   resetBtn: string;
   chooseBinaryBtn: string;
   aboutSectionTitle: string;
@@ -311,6 +314,9 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     defaultExportDirEmpty: "Ask every time when exporting",
     chooseFolderBtn: "Choose Folder",
     openFolderBtn: "Open",
+    revealInFolderBtn: "Reveal in Finder / Explorer",
+    directExportHint: "Direct export folder",
+    exportedToLabel: "Exported to",
     resetBtn: "Reset",
     chooseBinaryBtn: "Browse",
     aboutSectionTitle: "About & Software Updates",
@@ -440,6 +446,9 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     defaultExportDirEmpty: "每次导出时手动选择目录",
     chooseFolderBtn: "选择文件夹",
     openFolderBtn: "打开",
+    revealInFolderBtn: "在访达 / 资源管理器中显示",
+    directExportHint: "默认直写导出目录",
+    exportedToLabel: "已导出至",
     resetBtn: "恢复默认",
     chooseBinaryBtn: "浏览",
     aboutSectionTitle: "关于与版本更新",
@@ -569,6 +578,9 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     defaultExportDirEmpty: "書き出し時に毎回選択する",
     chooseFolderBtn: "フォルダを選択",
     openFolderBtn: "開く",
+    revealInFolderBtn: "Finder / エクスプローラーで表示",
+    directExportHint: "直接書き出し先フォルダ",
+    exportedToLabel: "書き出し先",
     resetBtn: "リセット",
     chooseBinaryBtn: "参照",
     aboutSectionTitle: "バージョン情報・アップデート",
@@ -698,6 +710,9 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     defaultExportDirEmpty: "내보낼 때마다 폴더 선택",
     chooseFolderBtn: "폴더 선택",
     openFolderBtn: "열기",
+    revealInFolderBtn: "Finder / 탐색기에서 보기",
+    directExportHint: "직접 내보내기 폴더",
+    exportedToLabel: "내보내기 완료",
     resetBtn: "초기화",
     chooseBinaryBtn: "찾아보기",
     aboutSectionTitle: "정보 및 소프트웨어 업데이트",
@@ -827,6 +842,9 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     defaultExportDirEmpty: "Preguntar cada vez al exportar",
     chooseFolderBtn: "Elegir carpeta",
     openFolderBtn: "Abrir",
+    revealInFolderBtn: "Mostrar en Finder / Explorador",
+    directExportHint: "Carpeta de exportación directa",
+    exportedToLabel: "Exportado a",
     resetBtn: "Restablecer",
     chooseBinaryBtn: "Examinar",
     aboutSectionTitle: "Acerca de y actualizaciones",
@@ -956,6 +974,9 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     defaultExportDirEmpty: "Demander à chaque export",
     chooseFolderBtn: "Choisir",
     openFolderBtn: "Ouvrir",
+    revealInFolderBtn: "Afficher dans le Finder / l'Explorateur",
+    directExportHint: "Dossier d'export direct",
+    exportedToLabel: "Exporté vers",
     resetBtn: "Réinitialiser",
     chooseBinaryBtn: "Parcourir",
     aboutSectionTitle: "À propos et mises à jour",

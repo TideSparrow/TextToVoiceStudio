@@ -215,6 +215,11 @@ export async function openLocalPathBridge(path: string): Promise<void> {
   await invoke("open_local_folder", { path });
 }
 
+export async function revealInFileManagerBridge(path: string): Promise<void> {
+  if (!isTauriRuntime() || !path.trim()) return;
+  await invoke("reveal_in_file_manager", { path });
+}
+
 export async function getAppVersion(): Promise<string> {
   if (!isTauriRuntime()) return "0.1.0";
   try {
@@ -916,17 +921,21 @@ export async function exportWebBundleBridge(params: {
   });
 
   if (isTauriRuntime()) {
-    const selected = await openDialog({
-      directory: true,
-      multiple: false,
-      title: "Select folder to export Edge TTS Web Bundle",
-      defaultPath: params.defaultExportDir || undefined,
-    });
-    if (!selected || Array.isArray(selected)) return null;
+    const trimmedDefaultDir = params.defaultExportDir?.trim();
+    let targetDir = trimmedDefaultDir || "";
+    if (!targetDir) {
+      const selected = await openDialog({
+        directory: true,
+        multiple: false,
+        title: "Select folder to export Edge TTS Web Bundle",
+      });
+      if (!selected || Array.isArray(selected)) return null;
+      targetDir = selected;
+    }
 
     const files = await invoke<string[]>("export_bundle", {
       input: {
-        directory: selected,
+        directory: targetDir,
         baseName,
         audioBase64: params.audioBase64,
         srt: params.srt,
@@ -937,7 +946,7 @@ export async function exportWebBundleBridge(params: {
         standaloneHtml,
       },
     });
-    return { exportedDir: selected, files };
+    return { exportedDir: targetDir, files };
   }
 
   // Browser preview fallback: download the self-contained single-file HTML player directly.
@@ -947,6 +956,49 @@ export async function exportWebBundleBridge(params: {
     "text/html;charset=utf-8"
   );
   return { files: [`${baseName}.standalone.html`] };
+}
+
+export async function exportSingleFileBridge(params: {
+  fileName: string;
+  text?: string;
+  base64?: string;
+  mime?: string;
+  defaultExportDir?: string;
+}): Promise<{ exportedPath?: string; exportedDir?: string; fileName: string } | null> {
+  if (isTauriRuntime()) {
+    const trimmedDefaultDir = params.defaultExportDir?.trim();
+    let targetDir = trimmedDefaultDir || "";
+    if (!targetDir) {
+      const selected = await openDialog({
+        directory: true,
+        multiple: false,
+        title: `Select folder to export ${params.fileName}`,
+      });
+      if (!selected || Array.isArray(selected)) return null;
+      targetDir = selected;
+    }
+
+    const exportedPath = await invoke<string>("export_file", {
+      input: {
+        directory: targetDir,
+        fileName: params.fileName,
+        contentText: params.base64 ? undefined : (params.text ?? ""),
+        contentBase64: params.base64 ?? undefined,
+      },
+    });
+    return {
+      exportedPath,
+      exportedDir: targetDir,
+      fileName: params.fileName,
+    };
+  }
+
+  if (params.base64) {
+    downloadBase64Mp3(params.fileName, params.base64);
+  } else {
+    downloadTextFile(params.fileName, params.text ?? "", params.mime);
+  }
+  return { fileName: params.fileName };
 }
 
 export function downloadTextFile(filename: string, content: string, mime = "text/plain;charset=utf-8"): void {

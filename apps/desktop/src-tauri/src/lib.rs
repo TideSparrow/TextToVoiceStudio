@@ -208,6 +208,59 @@ async fn synthesize_document(
     })
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ExportFileInput {
+    directory: String,
+    file_name: String,
+    #[serde(default)]
+    content_text: Option<String>,
+    #[serde(default)]
+    content_base64: Option<String>,
+}
+
+async fn write_export_file(input: &ExportFileInput) -> Result<PathBuf, String> {
+    let trimmed_dir = input.directory.trim();
+    if trimmed_dir.is_empty() {
+        return Err("Export directory is empty".to_string());
+    }
+
+    let safe_name = std::path::Path::new(input.file_name.trim())
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|n| !n.is_empty() && *n != "." && *n != "..")
+        .ok_or_else(|| "Invalid export file name".to_string())?;
+
+    let dir = PathBuf::from(trimmed_dir);
+    tokio::fs::create_dir_all(&dir)
+        .await
+        .map_err(|e| format!("Failed to create export directory {}: {e}", dir.display()))?;
+
+    let file_path = dir.join(safe_name);
+    if let Some(b64) = &input.content_base64 {
+        let bytes = BASE64
+            .decode(b64)
+            .map_err(|e| format!("Failed to decode base64 export payload: {e}"))?;
+        tokio::fs::write(&file_path, bytes)
+            .await
+            .map_err(|e| format!("Failed to write {}: {e}", file_path.display()))?;
+    } else if let Some(text) = &input.content_text {
+        tokio::fs::write(&file_path, text.as_bytes())
+            .await
+            .map_err(|e| format!("Failed to write {}: {e}", file_path.display()))?;
+    } else {
+        return Err("Export payload is empty".to_string());
+    }
+
+    Ok(file_path)
+}
+
+#[tauri::command]
+async fn export_file(input: ExportFileInput) -> Result<String, String> {
+    let path = write_export_file(&input).await?;
+    Ok(path.display().to_string())
+}
+
 #[tauri::command]
 async fn export_bundle(input: ExportBundleInput) -> Result<Vec<String>, String> {
     let dir = PathBuf::from(&input.directory);
@@ -792,6 +845,38 @@ fn open_local_folder(app: tauri::AppHandle, path: String) -> Result<(), String> 
 }
 
 #[tauri::command]
+fn reveal_in_file_manager(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("Path is empty".to_string());
+    }
+
+    let target = PathBuf::from(trimmed);
+    if target.is_dir() {
+        return app
+            .opener()
+            .open_path(trimmed, None::<&str>)
+            .map_err(|e| format!("Failed to open {trimmed}: {e}"));
+    }
+
+    #[cfg(desktop)]
+    {
+        if app.opener().reveal_item_in_dir(&target).is_ok() {
+            return Ok(());
+        }
+    }
+
+    let fallback = target
+        .parent()
+        .map(|p| p.display().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| trimmed.to_string());
+    app.opener()
+        .open_path(&fallback, None::<&str>)
+        .map_err(|e| format!("Failed to reveal {trimmed}: {e}"))
+}
+
+#[tauri::command]
 fn restart_app(app: tauri::AppHandle) {
     #[cfg(desktop)]
     app.restart();
@@ -824,14 +909,62 @@ pub fn run() {
             read_dropped_text_files,
             parse_document,
             synthesize_document,
+            export_file,
             export_bundle,
             get_mcp_server_info,
             test_mcp_server,
             install_mcp_client,
             uninstall_mcp_client,
             open_local_folder,
+            reveal_in_file_manager,
             restart_app
         ])
         .run(tauri::generate_context!())
         .expect("error while running Edge TTS Studio");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn write_export_file_writes_text_and_base64_and_sanitizes_name() {
+        let base_dir = std::env::temp_dir().join(format!(
+            "edge-tts-studio-export-test-{}",
+            std::process::id()
+        ));
+        let nested_dir = base_dir.join("nested");
+
+        let text_path = write_export_file(&ExportFileInput {
+            directory: nested_dir.display().to_string(),
+            file_name: "../../sample.srt".to_string(),
+            content_text: Some("1\n00:00:00,000 --> 00:00:01,000\nHello\n".to_string()),
+            content_base64: None,
+        })
+        .await
+        .expect("text export should succeed");
+
+        assert_eq!(text_path, nested_dir.join("sample.srt"));
+        let text_content = tokio::fs::read_to_string(&text_path)
+            .await
+            .expect("should read exported srt");
+        assert!(text_content.contains("Hello"));
+
+        let b64_path = write_export_file(&ExportFileInput {
+            directory: nested_dir.display().to_string(),
+            file_name: "sample.mp3".to_string(),
+            content_text: None,
+            content_base64: Some(BASE64.encode(b"ID3-test-audio")),
+        })
+        .await
+        .expect("base64 export should succeed");
+
+        assert_eq!(b64_path, nested_dir.join("sample.mp3"));
+        let mp3_bytes = tokio::fs::read(&b64_path)
+            .await
+            .expect("should read exported mp3");
+        assert_eq!(mp3_bytes, b"ID3-test-audio");
+
+        let _ = tokio::fs::remove_dir_all(&base_dir).await;
+    }
 }
