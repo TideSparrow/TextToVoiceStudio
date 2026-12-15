@@ -78,6 +78,7 @@ export interface QuickReadSettings {
   jaVoice: string;
   koVoice: string;
   rate: string;
+  playbackSpeed: number;
   autoSaveHistory: boolean;
   closeToTray: boolean;
   theme: string;

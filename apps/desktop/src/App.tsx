@@ -447,10 +447,11 @@ export default function App() {
   const visibleSidebarDocs =
     docLibraryTab === "quick-read" ? quickReadDocs : authoredDocs;
 
-  // Load Quick Read settings & permissions on mount
+  // Load Quick Read settings & permissions on mount + stay synced when orb updates speed/voice
   useEffect(() => {
     if (!inTauri) return;
     let cancelled = false;
+    let unlistenSettings: (() => void) | null = null;
     Promise.all([
       getQuickReadSettingsBridge(),
       getQuickReadPermissionsBridge(),
@@ -461,8 +462,18 @@ export default function App() {
         setQuickReadPermissions(p);
       })
       .catch(() => {});
+
+    listen<QuickReadSettings>("quick-read:settings-updated", (event) => {
+      if (!cancelled) {
+        setQuickReadSettings(event.payload);
+      }
+    }).then((fn) => {
+      unlistenSettings = fn;
+    });
+
     return () => {
       cancelled = true;
+      unlistenSettings?.();
     };
   }, [inTauri]);
 

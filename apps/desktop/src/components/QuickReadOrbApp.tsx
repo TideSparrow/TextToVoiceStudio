@@ -8,6 +8,7 @@ import {
   AudioLines,
   Download,
   FileText,
+  GripVertical,
   Loader2,
   Mic,
   MoreHorizontal,
@@ -27,6 +28,7 @@ import {
   quickReadSynthesizeBridge,
   resolveVoiceForText,
   shortVoiceLabel,
+  updateQuickReadSettingsBridge,
 } from "../lib/quickReadBridge";
 import type {
   QuickReadSelectionPayload,
@@ -107,11 +109,23 @@ export function QuickReadOrbApp() {
     };
   }, []);
 
+  const syncSpeedFromSettings = useCallback((s: QuickReadSettings) => {
+    const target = s.playbackSpeed || 1;
+    const idx = SPEEDS.findIndex((v) => Math.abs(v - target) < 0.05);
+    const resolvedIdx = idx >= 0 ? idx : 0;
+    speedIdxRef.current = resolvedIdx;
+    setSpeedIdx(resolvedIdx);
+    if (audioRef.current) {
+      audioRef.current.playbackRate = SPEEDS[resolvedIdx];
+    }
+  }, []);
+
   // Apply theme attribute to match main window
   useEffect(() => {
     settingsRef.current = settings;
     document.documentElement.dataset.theme = settings.theme || "monochrome";
-  }, [settings]);
+    syncSpeedFromSettings(settings);
+  }, [settings, syncSpeedFromSettings]);
 
   const stopAudio = useCallback(() => {
     if (audioRef.current) {
@@ -131,15 +145,15 @@ export function QuickReadOrbApp() {
 
   const resizeForState = useCallback((state: OrbViewState) => {
     if (state === "orb") {
-      quickReadResizeWindowBridge(124, 52).catch(() => {});
+      quickReadResizeWindowBridge(144, 52).catch(() => {});
     } else if (state === "menu") {
-      quickReadResizeWindowBridge(232, 246).catch(() => {});
+      quickReadResizeWindowBridge(232, 248).catch(() => {});
     } else if (state === "synthesizing") {
-      quickReadResizeWindowBridge(228, 54).catch(() => {});
+      quickReadResizeWindowBridge(244, 54).catch(() => {});
     } else if (state === "playing") {
-      quickReadResizeWindowBridge(336, 56).catch(() => {});
+      quickReadResizeWindowBridge(356, 56).catch(() => {});
     } else if (state === "error") {
-      quickReadResizeWindowBridge(268, 56).catch(() => {});
+      quickReadResizeWindowBridge(284, 56).catch(() => {});
     }
   }, []);
 
@@ -369,11 +383,34 @@ export function QuickReadOrbApp() {
 
   const handleCycleSpeed = () => {
     const nextIdx = (speedIdxRef.current + 1) % SPEEDS.length;
+    const nextSpeed = SPEEDS[nextIdx];
     speedIdxRef.current = nextIdx;
     setSpeedIdx(nextIdx);
     if (audioRef.current) {
-      audioRef.current.playbackRate = SPEEDS[nextIdx];
+      audioRef.current.playbackRate = nextSpeed;
     }
+    const nextSettings: QuickReadSettings = {
+      ...settingsRef.current,
+      playbackSpeed: nextSpeed,
+    };
+    settingsRef.current = nextSettings;
+    setSettings(nextSettings);
+    updateQuickReadSettingsBridge(nextSettings).catch(() => {});
+  };
+
+  const handleSwitchVoiceAndRead = (voice: string, lang: "zh" | "ja" | "ko" | "en") => {
+    const cur = settingsRef.current;
+    const nextSettings: QuickReadSettings = {
+      ...cur,
+      zhVoice: lang === "zh" ? voice : cur.zhVoice,
+      enVoice: lang === "en" ? voice : cur.enVoice,
+      jaVoice: lang === "ja" ? voice : cur.jaVoice,
+      koVoice: lang === "ko" ? voice : cur.koVoice,
+    };
+    settingsRef.current = nextSettings;
+    setSettings(nextSettings);
+    updateQuickReadSettingsBridge(nextSettings).catch(() => {});
+    void startSynthesis(selectedText, voice, lang);
   };
 
   const handleSendToMain = async () => {
@@ -444,6 +481,12 @@ export function QuickReadOrbApp() {
     getCurrentWindow().startDragging().catch(() => {});
   };
 
+  const handleForceDrag = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    getCurrentWindow().startDragging().catch(() => {});
+  };
+
   const altVoice = getAlternateVoice(detectedLang, activeVoice);
   const progressPct = Math.min(100, (currentTime / Math.max(0.1, duration)) * 100);
 
@@ -465,6 +508,13 @@ export function QuickReadOrbApp() {
           className="qr-surface flex h-10 items-center gap-1 rounded-full px-1.5 shadow-xl"
           onMouseDown={handleStartDrag}
         >
+          <span
+            onMouseDown={handleForceDrag}
+            title="按住拖动悬浮球位置"
+            className="flex h-6 w-4 cursor-grab items-center justify-center text-[var(--text-muted)] opacity-65 transition hover:opacity-100 active:cursor-grabbing"
+          >
+            <GripVertical className="h-3.5 w-3.5" />
+          </span>
           <button
             type="button"
             onClick={() => void handleOrbPrimaryClick()}
@@ -503,9 +553,16 @@ export function QuickReadOrbApp() {
       {/* 2. ACTION MENU */}
       {viewState === "menu" && (
         <div className="qr-surface w-[216px] rounded-2xl p-1.5 text-xs shadow-2xl">
-          <div className="flex items-center justify-between px-2 py-1 text-[11px] text-[var(--text-muted)]">
-            <span className="truncate">
-              已选 {selectedText.length} 字 · {detectedLang.toUpperCase()}
+          <div
+            onMouseDown={handleStartDrag}
+            className="flex cursor-grab items-center justify-between px-2 py-1 text-[11px] text-[var(--text-muted)] active:cursor-grabbing"
+            title="按住拖动位置"
+          >
+            <span className="flex items-center gap-1 truncate">
+              <GripVertical className="h-3 w-3 shrink-0 opacity-70" />
+              <span className="truncate">
+                已选 {selectedText.length} 字 · {detectedLang.toUpperCase()}
+              </span>
             </span>
             <button
               type="button"
@@ -531,7 +588,7 @@ export function QuickReadOrbApp() {
           </button>
           <button
             type="button"
-            onClick={() => startSynthesis(selectedText, altVoice, detectedLang)}
+            onClick={() => handleSwitchVoiceAndRead(altVoice, detectedLang)}
             className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-[var(--text-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
             <span className="flex items-center gap-2">
@@ -599,9 +656,16 @@ export function QuickReadOrbApp() {
       {/* 3. SYNTHESIZING CAPSULE */}
       {viewState === "synthesizing" && (
         <div
-          className="qr-surface flex h-10 items-center gap-2.5 rounded-full px-3 text-xs shadow-xl"
+          className="qr-surface flex h-10 items-center gap-2 rounded-full px-2.5 text-xs shadow-xl"
           onMouseDown={handleStartDrag}
         >
+          <span
+            onMouseDown={handleForceDrag}
+            title="按住拖动位置"
+            className="flex h-6 w-3.5 cursor-grab items-center justify-center text-[var(--text-muted)] opacity-60 hover:opacity-100 active:cursor-grabbing"
+          >
+            <GripVertical className="h-3.5 w-3.5" />
+          </span>
           <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[var(--accent-text)]" />
           <span className="font-medium text-[var(--text-primary)] whitespace-nowrap">
             合成中…
@@ -626,6 +690,13 @@ export function QuickReadOrbApp() {
           className="qr-surface relative flex h-11 items-center gap-2 overflow-hidden rounded-full px-2 text-xs shadow-2xl"
           onMouseDown={handleStartDrag}
         >
+          <span
+            onMouseDown={handleForceDrag}
+            title="按住拖动悬浮条位置"
+            className="flex h-6 w-3.5 shrink-0 cursor-grab items-center justify-center text-[var(--text-muted)] opacity-60 transition hover:opacity-100 active:cursor-grabbing"
+          >
+            <GripVertical className="h-3.5 w-3.5" />
+          </span>
           <button
             type="button"
             onClick={handleTogglePlayPause}

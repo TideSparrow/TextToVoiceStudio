@@ -18,6 +18,10 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 pub const QUICK_READ_WINDOW_LABEL: &str = "quick-read";
 
+fn default_playback_speed() -> f64 {
+    1.0
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QuickReadSettings {
@@ -32,6 +36,8 @@ pub struct QuickReadSettings {
     pub ja_voice: String,
     pub ko_voice: String,
     pub rate: String,
+    #[serde(default = "default_playback_speed")]
+    pub playback_speed: f64,
     pub auto_save_history: bool,
     pub close_to_tray: bool,
     pub theme: String,
@@ -50,6 +56,7 @@ impl Default for QuickReadSettings {
             ja_voice: "ja-JP-NanamiNeural".to_string(),
             ko_voice: "ko-KR-SunHiNeural".to_string(),
             rate: "+0%".to_string(),
+            playback_speed: 1.0,
             auto_save_history: true,
             close_to_tray: true,
             theme: "monochrome".to_string(),
@@ -210,7 +217,7 @@ pub fn ensure_quick_read_window(app: &AppHandle) -> Result<WebviewWindow, String
         WebviewUrl::App("index.html?window=quick-read".into()),
     )
     .title("Quick Read")
-    .inner_size(124.0, 52.0)
+    .inner_size(144.0, 52.0)
     .resizable(false)
     .decorations(false)
     .transparent(true)
@@ -249,9 +256,9 @@ pub fn show_quick_read_orb(
     let target_y = (cursor_y - 54.0).max(32.0);
 
     let (init_w, init_h) = if auto_play {
-        (228.0, 56.0)
+        (244.0, 56.0)
     } else {
-        (124.0, 52.0)
+        (144.0, 52.0)
     };
 
     let _ = win.set_size(LogicalSize::new(init_w, init_h));
@@ -486,6 +493,7 @@ mod macos {
     const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
     const K_CG_SESSION_EVENT_TAP: u32 = 1;
     const K_CG_HEAD_INSERT_EVENT_TAP: u32 = 0;
+    const K_CG_EVENT_TAP_OPTION_DEFAULT: u32 = 0;
     const K_CG_EVENT_TAP_OPTION_LISTEN_ONLY: u32 = 1;
     const K_CG_EVENT_LEFT_MOUSE_DOWN: u32 = 1;
     const K_CG_EVENT_LEFT_MOUSE_UP: u32 = 2;
@@ -507,6 +515,11 @@ mod macos {
             element: AXUIElementRef,
             attribute: CFStringRef,
             value: *mut CFTypeRef,
+        ) -> i32;
+        fn AXUIElementSetAttributeValue(
+            element: AXUIElementRef,
+            attribute: CFStringRef,
+            value: CFTypeRef,
         ) -> i32;
     }
 
@@ -640,6 +653,27 @@ mod macos {
         }
     }
 
+    fn enable_manual_accessibility_for_focused_app(system: AXUIElementRef) {
+        unsafe {
+            let attr_app = cf_string_from_str("AXFocusedApplication");
+            let mut focused_app: CFTypeRef = std::ptr::null();
+            let err = AXUIElementCopyAttributeValue(system, attr_app, &mut focused_app);
+            CFRelease(attr_app);
+            if err != 0 || focused_app.is_null() {
+                return;
+            }
+            // Wakes up Chromium / Electron (Chrome, Arc, Edge, VS Code, Notion, etc.) accessibility trees
+            let attr_manual = cf_string_from_str("AXManualAccessibility");
+            let _ = AXUIElementSetAttributeValue(
+                focused_app as AXUIElementRef,
+                attr_manual,
+                kCFBooleanTrue,
+            );
+            CFRelease(attr_manual);
+            CFRelease(focused_app);
+        }
+    }
+
     fn read_ax_selected_text() -> Option<String> {
         if !is_accessibility_trusted() {
             return None;
@@ -649,6 +683,8 @@ mod macos {
             if system.is_null() {
                 return None;
             }
+            enable_manual_accessibility_for_focused_app(system);
+
             let attr_focused = cf_string_from_str("AXFocusedUIElement");
             let mut focused_elem: CFTypeRef = std::ptr::null();
             let err1 = AXUIElementCopyAttributeValue(system, attr_focused, &mut focused_elem);
@@ -819,11 +855,11 @@ mod macos {
                 let y = pt.y;
                 std::thread::spawn(move || {
                     // Let target app finalize selection range
-                    std::thread::sleep(Duration::from_millis(75));
-                    if let Some(text) = read_ax_selected_text() {
-                        if text.chars().count() >= 2 && text.chars().count() <= 10_000 {
-                            let _ = show_quick_read_orb(&app_h, text, "selection", false, x, y);
-                        }
+                    std::thread::sleep(Duration::from_millis(80));
+                    // Try native AX first (now with AXManualAccessibility wakeup for Chrome/Electron),
+                    // then fall back to clipboard-safe copy for apps that don't expose AXSelectedText.
+                    if let Some(text) = capture_selected_text() {
+                        let _ = show_quick_read_orb(&app_h, text, "selection", false, x, y);
                     }
                 });
             }
@@ -850,18 +886,36 @@ mod macos {
             });
             let ctx_ptr = Box::into_raw(ctx) as *mut c_void;
 
-            let mask = (1u64 << K_CG_EVENT_LEFT_MOUSE_DOWN)
+            // Use Default tap option (covered by Accessibility permission, unlike ListenOnly+KeyDown
+            // which requires separate Input Monitoring permission on macOS Sonoma/Sequoia).
+            // Fall back to mouse-only tap if key-down monitoring is ever denied.
+            let full_mask = (1u64 << K_CG_EVENT_LEFT_MOUSE_DOWN)
                 | (1u64 << K_CG_EVENT_LEFT_MOUSE_UP)
                 | (1u64 << K_CG_EVENT_KEY_DOWN);
+            let mouse_only_mask =
+                (1u64 << K_CG_EVENT_LEFT_MOUSE_DOWN) | (1u64 << K_CG_EVENT_LEFT_MOUSE_UP);
+
             let tap = unsafe {
-                CGEventTapCreate(
+                let primary = CGEventTapCreate(
                     K_CG_SESSION_EVENT_TAP,
                     K_CG_HEAD_INSERT_EVENT_TAP,
-                    K_CG_EVENT_TAP_OPTION_LISTEN_ONLY,
-                    mask,
+                    K_CG_EVENT_TAP_OPTION_DEFAULT,
+                    full_mask,
                     event_tap_callback,
                     ctx_ptr,
-                )
+                );
+                if !primary.is_null() {
+                    primary
+                } else {
+                    CGEventTapCreate(
+                        K_CG_SESSION_EVENT_TAP,
+                        K_CG_HEAD_INSERT_EVENT_TAP,
+                        K_CG_EVENT_TAP_OPTION_LISTEN_ONLY,
+                        mouse_only_mask,
+                        event_tap_callback,
+                        ctx_ptr,
+                    )
+                }
             };
 
             if tap.is_null() {

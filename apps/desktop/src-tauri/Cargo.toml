@@ -25,7 +25,7 @@ base64.workspace = true
 uuid.workspace = true
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
+tauri = { version = "2", features = ["macos-private-api", "tray-icon"] }
 tauri-plugin-updater = "2"
 tauri-plugin-global-shortcut = "2"
 arboard = "3"

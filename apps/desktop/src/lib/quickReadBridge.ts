@@ -19,6 +19,7 @@ export const DEFAULT_QUICK_READ_SETTINGS: QuickReadSettings = {
   jaVoice: "ja-JP-NanamiNeural",
   koVoice: "ko-KR-SunHiNeural",
   rate: "+0%",
+  playbackSpeed: 1,
   autoSaveHistory: true,
   closeToTray: true,
   theme: "monochrome",

@@ -156,6 +156,59 @@ export function SettingsModal({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [checkingPerm, setCheckingPerm] = useState(false);
   const [permCheckNote, setPermCheckNote] = useState<string | null>(null);
+  const [recordingShortcut, setRecordingShortcut] = useState(false);
+
+  // Capture custom global shortcut combo when recording
+  useEffect(() => {
+    if (!recordingShortcut) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === "Escape") {
+        setRecordingShortcut(false);
+        return;
+      }
+      // Ignore pure modifier presses until a main key is pressed
+      if (
+        ["Control", "Shift", "Alt", "Meta", "CapsLock", "Tab"].includes(e.key)
+      ) {
+        return;
+      }
+
+      const mods: string[] = [];
+      if (e.metaKey) mods.push("CommandOrControl");
+      if (e.ctrlKey) mods.push("Control");
+      if (e.altKey) mods.push("Alt");
+      if (e.shiftKey) mods.push("Shift");
+      if (mods.length === 0) return;
+
+      let mainKey = "";
+      if (e.code.startsWith("Key") && e.code.length === 4) {
+        mainKey = e.code.slice(3).toUpperCase();
+      } else if (e.code.startsWith("Digit") && e.code.length === 6) {
+        mainKey = e.code.slice(5);
+      } else if (/^F([1-9]|1[0-2])$/.test(e.code)) {
+        mainKey = e.code;
+      } else if (e.code === "Space") {
+        mainKey = "Space";
+      } else if (e.key.length === 1 && /[a-zA-Z0-9]/.test(e.key)) {
+        mainKey = e.key.toUpperCase();
+      } else {
+        return;
+      }
+
+      const combo = [...mods, mainKey].join("+");
+      setRecordingShortcut(false);
+      onChangeQuickReadSettings({
+        ...quickReadSettings,
+        shortcutEnabled: true,
+        shortcut: combo,
+      });
+    };
+
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [recordingShortcut, quickReadSettings, onChangeQuickReadSettings]);
 
   async function refreshMcpInfo() {
     setLoadingInfo(true);
@@ -1452,17 +1505,19 @@ export function SettingsModal({
                     )}
                 </div>
 
-                {/* Master Toggle + Click Mode */}
+                {/* Trigger 1: Selection Auto-Popup Orb (Independent of Shortcut) */}
                 <div className={`${subCardCls} space-y-3.5`}>
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <div className="text-xs font-semibold">
-                        {isZh ? "启用全局划词悬浮球" : "Enable Global Selection Orb"}
+                        {isZh
+                          ? "方式一：划词自动弹出悬浮球"
+                          : "Trigger 1: Auto-Show Orb on Text Selection"}
                       </div>
                       <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
                         {isZh
-                          ? "在其他软件拖选或双击选中文字后，自动在光标旁浮现小球"
-                          : "Automatically show the floating orb near cursor when selecting text"}
+                          ? "拖选或双击文字后自动在光标旁浮现小球；可单独关闭，不影响下方快捷键触发"
+                          : "Show the orb automatically when selecting text; can be disabled independently from the shortcut"}
                       </div>
                     </div>
                     <button
@@ -1495,7 +1550,9 @@ export function SettingsModal({
 
                   <div className={`border-t pt-3 ${dividerCls}`}>
                     <div className="mb-2 text-xs font-semibold">
-                      {isZh ? "点击悬浮球后的默认动作" : "Orb Click Action"}
+                      {isZh
+                        ? "悬浮球 / 快捷键触发后的默认动作"
+                        : "Default Trigger Action"}
                     </div>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       {(
@@ -1504,15 +1561,15 @@ export function SettingsModal({
                             id: "direct" as const,
                             title: isZh ? "直接合成并播放（推荐）" : "Synthesize & Play Immediately",
                             desc: isZh
-                              ? "点一下小球立刻出声，原地变为迷你播放条；点旁边 ⋯ 可展开菜单"
-                              : "One click plays audio in a mini capsule; click ⋯ for menu",
+                              ? "点一下小球或按快捷键立刻出声，原地变为可拖动迷你播放条"
+                              : "Plays audio immediately in a draggable mini capsule",
                           },
                           {
                             id: "menu" as const,
                             title: isZh ? "先展开功能菜单" : "Open Action Menu First",
                             desc: isZh
-                              ? "点击小球先选择朗读、换音色、发送到主窗口或保存 MP3"
-                              : "Choose voice, send to main studio, or quick-save MP3",
+                              ? "先选择朗读、换音色、发送到主窗口或保存 MP3/文档"
+                              : "Choose voice, send to main studio, or quick-save MP3/Markdown",
                           },
                         ] as const
                       ).map((opt) => {
@@ -1548,19 +1605,21 @@ export function SettingsModal({
                   </div>
                 </div>
 
-                {/* Global Shortcut */}
+                {/* Trigger 2: Global Shortcut (Independent + Custom Recorder) */}
                 <div className={`${subCardCls} space-y-3`}>
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-start gap-2">
                       <Keyboard className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" />
                       <div>
                         <div className="text-xs font-semibold">
-                          {isZh ? "全局快捷键朗读（零误触）" : "Global Shortcut"}
+                          {isZh
+                            ? "方式二：全局快捷键唤出悬浮球（独立开关）"
+                            : "Trigger 2: Global Shortcut (Independent)"}
                         </div>
                         <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
                           {isZh
-                            ? "在任何软件选中文字后按下快捷键，直接取词并触发朗读"
-                            : "Press shortcut after selecting text in any app to read immediately"}
+                            ? "即使关闭上方「划词自动弹球」，选中文字后按快捷键依然可随时唤出小球朗读"
+                            : "Works even when auto-popup on selection is turned off"}
                         </div>
                       </div>
                     </div>
@@ -1593,46 +1652,93 @@ export function SettingsModal({
                   </div>
 
                   {quickReadSettings.shortcutEnabled && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {["Alt+S", "Alt+R", "CommandOrControl+Shift+S"].map(
-                          (sc) => {
-                            const selected = quickReadSettings.shortcut === sc;
-                            return (
-                              <button
-                                key={sc}
-                                type="button"
-                                onClick={() =>
-                                  onChangeQuickReadSettings({
-                                    ...quickReadSettings,
-                                    shortcut: sc,
-                                  })
-                                }
-                                className="rounded-lg border px-2.5 py-1 font-mono text-[11px] transition"
-                                style={{
-                                  borderColor: selected
-                                    ? "var(--border-focus)"
-                                    : "var(--border-subtle)",
-                                  backgroundColor: selected
-                                    ? "var(--nav-active-bg)"
-                                    : "transparent",
-                                }}
-                              >
-                                {sc}
-                              </button>
-                            );
-                          }
-                        )}
+                    <div className="space-y-2.5 pt-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {["Alt+S", "Alt+R", "CommandOrControl+Shift+S"].map(
+                            (sc) => {
+                              const selected =
+                                !recordingShortcut &&
+                                quickReadSettings.shortcut === sc;
+                              return (
+                                <button
+                                  key={sc}
+                                  type="button"
+                                  onClick={() => {
+                                    setRecordingShortcut(false);
+                                    onChangeQuickReadSettings({
+                                      ...quickReadSettings,
+                                      shortcut: sc,
+                                    });
+                                  }}
+                                  className="rounded-lg border px-2.5 py-1 font-mono text-[11px] transition"
+                                  style={{
+                                    borderColor: selected
+                                      ? "var(--border-focus)"
+                                      : "var(--border-subtle)",
+                                    backgroundColor: selected
+                                      ? "var(--nav-active-bg)"
+                                      : "transparent",
+                                  }}
+                                >
+                                  {sc}
+                                </button>
+                              );
+                            }
+                          )}
+
+                          {/* Custom Shortcut Recorder */}
+                          <button
+                            type="button"
+                            onClick={() => setRecordingShortcut((r) => !r)}
+                            className="rounded-lg border px-2.5 py-1 font-mono text-[11px] transition"
+                            style={{
+                              borderColor: recordingShortcut
+                                ? "var(--accent-dot)"
+                                : ![
+                                      "Alt+S",
+                                      "Alt+R",
+                                      "CommandOrControl+Shift+S",
+                                    ].includes(quickReadSettings.shortcut)
+                                  ? "var(--border-focus)"
+                                  : "var(--border-subtle)",
+                              backgroundColor: recordingShortcut
+                                ? "var(--nav-active-bg)"
+                                : ![
+                                      "Alt+S",
+                                      "Alt+R",
+                                      "CommandOrControl+Shift+S",
+                                    ].includes(quickReadSettings.shortcut)
+                                  ? "var(--nav-active-bg)"
+                                  : "transparent",
+                            }}
+                          >
+                            {recordingShortcut
+                              ? isZh
+                                ? "请按下组合键… (Esc 取消)"
+                                : "Press shortcut… (Esc)"
+                              : ![
+                                    "Alt+S",
+                                    "Alt+R",
+                                    "CommandOrControl+Shift+S",
+                                  ].includes(quickReadSettings.shortcut)
+                                ? `${isZh ? "自定义" : "Custom"}: ${quickReadSettings.shortcut}`
+                                : isZh
+                                  ? "+ 自定义组合键"
+                                  : "+ Custom Key"}
+                          </button>
+                        </div>
+
+                        <span className="text-[11px] text-[var(--text-muted)]">
+                          {quickReadPermissions?.shortcutError
+                            ? `⚠ ${quickReadPermissions.shortcutError}`
+                            : quickReadPermissions?.shortcutRegistered
+                              ? isZh
+                                ? `● 已注册 (${quickReadSettings.shortcut})`
+                                : `● Registered (${quickReadSettings.shortcut})`
+                              : ""}
+                        </span>
                       </div>
-                      <span className="text-[11px] text-[var(--text-muted)]">
-                        {quickReadPermissions?.shortcutError
-                          ? `⚠ ${quickReadPermissions.shortcutError}`
-                          : quickReadPermissions?.shortcutRegistered
-                            ? isZh
-                              ? "● 快捷键已注册"
-                              : "● Registered"
-                            : ""}
-                      </span>
                     </div>
                   )}
                 </div>
@@ -1680,7 +1786,7 @@ export function SettingsModal({
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                     <label className="space-y-1">
                       <span className="text-[11px] text-[var(--text-muted)]">
                         {isZh ? "中文默认音色" : "Chinese Voice"}
@@ -1729,7 +1835,33 @@ export function SettingsModal({
                           ))}
                       </select>
                     </label>
+                    <label className="space-y-1">
+                      <span className="text-[11px] text-[var(--text-muted)]">
+                        {isZh ? "记忆播放倍速" : "Remembered Speed"}
+                      </span>
+                      <select
+                        value={String(quickReadSettings.playbackSpeed ?? 1)}
+                        onChange={(e) =>
+                          onChangeQuickReadSettings({
+                            ...quickReadSettings,
+                            playbackSpeed: Number(e.target.value) || 1,
+                          })
+                        }
+                        className={`w-full ${controlCls}`}
+                      >
+                        {[1, 1.25, 1.5, 2].map((spd) => (
+                          <option key={spd} value={String(spd)}>
+                            {spd}x
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                   </div>
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    {isZh
+                      ? "在悬浮球里切换倍速或换音色后会自动记住，下次朗读自动沿用相同配置。"
+                      : "Speed and voice changes made on the floating orb are automatically saved for next time."}
+                  </p>
                 </div>
 
                 {/* History Separation & Tray Behavior */}
