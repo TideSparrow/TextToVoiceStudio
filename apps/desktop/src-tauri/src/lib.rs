@@ -1,3 +1,5 @@
+mod quick_read;
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 #[cfg(desktop)]
@@ -884,6 +886,194 @@ fn restart_app(app: tauri::AppHandle) {
     let _ = app;
 }
 
+#[tauri::command]
+fn get_quick_read_latest_selection(
+    qr_state: State<'_, quick_read::QuickReadState>,
+) -> Option<quick_read::QuickReadSelectionPayload> {
+    qr_state.get_latest_selection()
+}
+
+#[tauri::command]
+fn get_quick_read_settings(
+    qr_state: State<'_, quick_read::QuickReadState>,
+) -> quick_read::QuickReadSettings {
+    qr_state.get_settings()
+}
+
+#[tauri::command]
+fn update_quick_read_settings(
+    app: tauri::AppHandle,
+    qr_state: State<'_, quick_read::QuickReadState>,
+    settings: quick_read::QuickReadSettings,
+) -> quick_read::QuickReadPermissionStatus {
+    use tauri::Emitter;
+
+    qr_state.set_settings(settings.clone());
+    quick_read::save_persisted_settings(&app, &settings);
+
+    #[cfg(desktop)]
+    {
+        quick_read::sync_global_shortcut(&app, &qr_state);
+        quick_read::maybe_start_selection_monitor(&app, &qr_state);
+    }
+
+    let _ = app.emit("quick-read:settings-updated", settings);
+    qr_state.permission_status()
+}
+
+#[tauri::command]
+fn get_quick_read_permissions(
+    app: tauri::AppHandle,
+    qr_state: State<'_, quick_read::QuickReadState>,
+) -> quick_read::QuickReadPermissionStatus {
+    #[cfg(desktop)]
+    quick_read::maybe_start_selection_monitor(&app, &qr_state);
+    qr_state.permission_status()
+}
+
+#[tauri::command]
+fn request_quick_read_permission(
+    app: tauri::AppHandle,
+    qr_state: State<'_, quick_read::QuickReadState>,
+) -> quick_read::QuickReadPermissionStatus {
+    let _ = quick_read::request_accessibility_permission();
+    #[cfg(desktop)]
+    quick_read::maybe_start_selection_monitor(&app, &qr_state);
+    qr_state.permission_status()
+}
+
+#[tauri::command]
+fn open_accessibility_settings() -> Result<(), String> {
+    quick_read::open_accessibility_settings()
+}
+
+#[tauri::command]
+fn trigger_quick_read_demo(
+    app: tauri::AppHandle,
+    text: String,
+    auto_play: Option<bool>,
+) -> Result<(), String> {
+    let (cx, cy) = quick_read::get_cursor_position().unwrap_or((420.0, 240.0));
+    quick_read::show_quick_read_orb(
+        &app,
+        text,
+        "demo",
+        auto_play.unwrap_or(false),
+        cx,
+        cy,
+    )
+}
+
+#[tauri::command]
+fn quick_read_resize_window(app: tauri::AppHandle, width: f64, height: f64) -> Result<(), String> {
+    #[cfg(desktop)]
+    {
+        use tauri::{LogicalSize, Manager};
+        if let Some(win) = app.get_webview_window(quick_read::QUICK_READ_WINDOW_LABEL) {
+            win.set_size(LogicalSize::new(width, height))
+                .map_err(|e| format!("Failed to resize quick-read window: {e}"))?;
+        }
+    }
+    #[cfg(not(desktop))]
+    let _ = (app, width, height);
+    Ok(())
+}
+
+#[tauri::command]
+fn quick_read_hide_window(
+    app: tauri::AppHandle,
+    qr_state: State<'_, quick_read::QuickReadState>,
+) -> Result<(), String> {
+    use std::sync::atomic::Ordering;
+    qr_state.orb_busy_playing.store(false, Ordering::Relaxed);
+    #[cfg(desktop)]
+    {
+        use tauri::Manager;
+        if let Some(win) = app.get_webview_window(quick_read::QUICK_READ_WINDOW_LABEL) {
+            let _ = win.hide();
+        }
+    }
+    #[cfg(not(desktop))]
+    let _ = app;
+    Ok(())
+}
+
+#[tauri::command]
+fn quick_read_set_playing_state(
+    qr_state: State<'_, quick_read::QuickReadState>,
+    playing: bool,
+) {
+    use std::sync::atomic::Ordering;
+    qr_state.orb_busy_playing.store(playing, Ordering::Relaxed);
+}
+
+#[tauri::command]
+fn quick_read_send_to_main(
+    app: tauri::AppHandle,
+    payload: quick_read::QuickReadClipPayload,
+) -> Result<(), String> {
+    use tauri::Emitter;
+    let focus_main = payload.focus_main;
+    let _ = app.emit_to("main", "quick-read:clip", payload);
+    #[cfg(desktop)]
+    if focus_main {
+        use tauri::Manager;
+        if let Some(main_win) = app.get_webview_window("main") {
+            let _ = main_win.unminimize();
+            let _ = main_win.show();
+            let _ = main_win.set_focus();
+        }
+    }
+    #[cfg(not(desktop))]
+    let _ = focus_main;
+    Ok(())
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct QuickReadSynthResponse {
+    audio_base64: String,
+    duration_secs: f64,
+}
+
+#[tauri::command]
+async fn quick_read_synthesize(
+    state: State<'_, AppState>,
+    text: String,
+    voice: String,
+    rate: String,
+) -> Result<QuickReadSynthResponse, String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Err("Empty text".to_string());
+    }
+
+    let req = SynthesizeRequest {
+        text: trimmed.to_string(),
+        voice,
+        rate,
+        pitch: "+0Hz".to_string(),
+        volume: "+0%".to_string(),
+    };
+
+    let result = state
+        .client
+        .synthesize(&req)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let duration_secs = result
+        .boundaries
+        .last()
+        .map(|b| b.offset_secs + b.duration_secs)
+        .unwrap_or_else(|| (result.audio_mp3.len() as f64 / 6000.0).max(1.0));
+
+    Ok(QuickReadSynthResponse {
+        audio_base64: BASE64.encode(&result.audio_mp3),
+        duration_secs,
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let state = AppState {
@@ -898,10 +1088,110 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init());
 
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build());
 
     builder
         .manage(state)
+        .setup(|app| {
+            use tauri::Manager;
+
+            let persisted = quick_read::load_persisted_settings(app.handle());
+            let qr_state = quick_read::QuickReadState::new(persisted);
+            app.manage(qr_state.clone());
+
+            #[cfg(desktop)]
+            {
+                let _ = quick_read::ensure_quick_read_window(app.handle());
+                quick_read::sync_global_shortcut(app.handle(), &qr_state);
+                quick_read::maybe_start_selection_monitor(app.handle(), &qr_state);
+
+                // Background permission watcher: starts monitor automatically once macOS Accessibility is granted
+                let watch_app = app.handle().clone();
+                let watch_state = qr_state.clone();
+                std::thread::spawn(move || loop {
+                    std::thread::sleep(Duration::from_secs(3));
+                    quick_read::maybe_start_selection_monitor(&watch_app, &watch_state);
+                });
+
+                // System Tray icon for background quick-read
+                use tauri::menu::{Menu, MenuItem};
+                use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+
+                let show_item = MenuItem::with_id(app, "tray_show", "Show Text to Voice Studio", true, None::<&str>)?;
+                let demo_item = MenuItem::with_id(app, "tray_demo", "Test Floating Orb", true, None::<&str>)?;
+                let quit_item = MenuItem::with_id(app, "tray_quit", "Quit", true, None::<&str>)?;
+                let tray_menu = Menu::with_items(app, &[&show_item, &demo_item, &quit_item])?;
+
+                let mut tray_builder = TrayIconBuilder::with_id("main-tray")
+                    .menu(&tray_menu)
+                    .tooltip("Text to Voice Studio")
+                    .on_menu_event(|app_h, event| match event.id.as_ref() {
+                        "tray_show" => {
+                            if let Some(w) = app_h.get_webview_window("main") {
+                                let _ = w.unminimize();
+                                let _ = w.show();
+                                let _ = w.set_focus();
+                            }
+                        }
+                        "tray_demo" => {
+                            let (cx, cy) = quick_read::get_cursor_position().unwrap_or((420.0, 240.0));
+                            let _ = quick_read::show_quick_read_orb(
+                                app_h,
+                                "你好，这是 Text to Voice Studio 全局划词朗读悬浮球演示。点击即可立刻合成并播放。".to_string(),
+                                "demo",
+                                false,
+                                cx,
+                                cy,
+                            );
+                        }
+                        "tray_quit" => {
+                            app_h.exit(0);
+                        }
+                        _ => {}
+                    })
+                    .on_tray_icon_event(|tray, event| {
+                        if let TrayIconEvent::Click {
+                            button: MouseButton::Left,
+                            button_state: MouseButtonState::Up,
+                            ..
+                        } = event
+                        {
+                            if let Some(w) = tray.app_handle().get_webview_window("main") {
+                                let _ = w.unminimize();
+                                let _ = w.show();
+                                let _ = w.set_focus();
+                            }
+                        }
+                    });
+
+                if let Some(icon) = app.default_window_icon() {
+                    tray_builder = tray_builder.icon(icon.clone());
+                }
+                let _ = tray_builder.build(app);
+            }
+
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            #[cfg(desktop)]
+            {
+                use tauri::Manager;
+                if window.label() == "main" {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        if let Some(qr_state) = window.try_state::<quick_read::QuickReadState>() {
+                            if qr_state.get_settings().close_to_tray {
+                                api.prevent_close();
+                                let _ = window.hide();
+                            }
+                        }
+                    }
+                }
+            }
+            #[cfg(not(desktop))]
+            let _ = (window, event);
+        })
         .invoke_handler(tauri::generate_handler![
             get_app_version,
             list_voices,
@@ -917,7 +1207,19 @@ pub fn run() {
             uninstall_mcp_client,
             open_local_folder,
             reveal_in_file_manager,
-            restart_app
+            restart_app,
+            get_quick_read_latest_selection,
+            get_quick_read_settings,
+            update_quick_read_settings,
+            get_quick_read_permissions,
+            request_quick_read_permission,
+            open_accessibility_settings,
+            trigger_quick_read_demo,
+            quick_read_resize_window,
+            quick_read_hide_window,
+            quick_read_set_playing_state,
+            quick_read_send_to_main,
+            quick_read_synthesize
         ])
         .run(tauri::generate_context!())
         .expect("error while running Edge TTS Studio");

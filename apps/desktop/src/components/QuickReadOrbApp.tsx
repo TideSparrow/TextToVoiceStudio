@@ -1,0 +1,746 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { writeFile } from "@tauri-apps/plugin-fs";
+import {
+  ArrowUpRight,
+  AudioLines,
+  Download,
+  FileText,
+  Loader2,
+  Mic,
+  MoreHorizontal,
+  Pause,
+  Play,
+  RotateCcw,
+  X,
+} from "lucide-react";
+import {
+  DEFAULT_QUICK_READ_SETTINGS,
+  getQuickReadLatestSelectionBridge,
+  getQuickReadSettingsBridge,
+  quickReadHideWindowBridge,
+  quickReadResizeWindowBridge,
+  quickReadSendToMainBridge,
+  quickReadSetPlayingStateBridge,
+  quickReadSynthesizeBridge,
+  resolveVoiceForText,
+  shortVoiceLabel,
+} from "../lib/quickReadBridge";
+import type {
+  QuickReadSelectionPayload,
+  QuickReadSettings,
+} from "../lib/types";
+
+type OrbViewState = "orb" | "menu" | "synthesizing" | "playing" | "error";
+
+const SPEEDS = [1, 1.25, 1.5, 2];
+
+function getAlternateVoice(lang: "zh" | "ja" | "ko" | "en", currentVoice: string): string {
+  if (lang === "zh") {
+    return currentVoice.includes("Xiaoxiao")
+      ? "zh-CN-YunxiNeural"
+      : "zh-CN-XiaoxiaoNeural";
+  }
+  if (lang === "ja") {
+    return currentVoice.includes("Nanami")
+      ? "ja-JP-KeitaNeural"
+      : "ja-JP-NanamiNeural";
+  }
+  if (lang === "ko") {
+    return currentVoice.includes("SunHi")
+      ? "ko-KR-InJoonNeural"
+      : "ko-KR-SunHiNeural";
+  }
+  return currentVoice.includes("Ava")
+    ? "en-US-AndrewMultilingualNeural"
+    : "en-US-AvaMultilingualNeural";
+}
+
+function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(new ArrayBuffer(binary.length));
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function formatSec(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return "0:00";
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+export function QuickReadOrbApp() {
+  const [settings, setSettings] = useState<QuickReadSettings>(
+    DEFAULT_QUICK_READ_SETTINGS
+  );
+  const [viewState, setViewState] = useState<OrbViewState>("orb");
+  const [selectedText, setSelectedText] = useState<string>("");
+  const [detectedLang, setDetectedLang] = useState<"zh" | "ja" | "ko" | "en">("zh");
+  const [activeVoice, setActiveVoice] = useState<string>("zh-CN-XiaoxiaoNeural");
+  const [errorMsg, setErrorMsg] = useState<string>("");
+
+  const [isPaused, setIsPaused] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(1);
+  const [speedIdx, setSpeedIdx] = useState(0);
+  const [savingMp3, setSavingMp3] = useState(false);
+
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
+  const audioBase64Ref = useRef<string | null>(null);
+  const settingsRef = useRef<QuickReadSettings>(DEFAULT_QUICK_READ_SETTINGS);
+  const speedIdxRef = useRef(0);
+  const synthSeqRef = useRef(0);
+
+  // Ensure transparent background for the frameless floating window
+  useEffect(() => {
+    document.documentElement.classList.add("quick-read-window");
+    document.body.classList.add("quick-read-window");
+    return () => {
+      document.documentElement.classList.remove("quick-read-window");
+      document.body.classList.remove("quick-read-window");
+    };
+  }, []);
+
+  // Apply theme attribute to match main window
+  useEffect(() => {
+    settingsRef.current = settings;
+    document.documentElement.dataset.theme = settings.theme || "monochrome";
+  }, [settings]);
+
+  const stopAudio = useCallback(() => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.src = "";
+      audioRef.current = null;
+    }
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
+    audioBase64Ref.current = null;
+    setIsPaused(false);
+    setCurrentTime(0);
+    quickReadSetPlayingStateBridge(false).catch(() => {});
+  }, []);
+
+  const resizeForState = useCallback((state: OrbViewState) => {
+    if (state === "orb") {
+      quickReadResizeWindowBridge(124, 52).catch(() => {});
+    } else if (state === "menu") {
+      quickReadResizeWindowBridge(232, 246).catch(() => {});
+    } else if (state === "synthesizing") {
+      quickReadResizeWindowBridge(228, 54).catch(() => {});
+    } else if (state === "playing") {
+      quickReadResizeWindowBridge(336, 56).catch(() => {});
+    } else if (state === "error") {
+      quickReadResizeWindowBridge(268, 56).catch(() => {});
+    }
+  }, []);
+
+  const handleClose = useCallback(() => {
+    synthSeqRef.current += 1;
+    stopAudio();
+    setViewState("orb");
+    quickReadHideWindowBridge().catch(() => {});
+  }, [stopAudio]);
+
+  const startSynthesis = useCallback(
+    async (textToRead: string, voiceOverride?: string, langOverride?: "zh" | "ja" | "ko" | "en") => {
+      const cleaned = textToRead.trim();
+      if (!cleaned) return;
+
+      const curSettings = settingsRef.current;
+      const resolved = resolveVoiceForText(cleaned, curSettings);
+      const voice = voiceOverride || resolved.voice;
+      const lang = langOverride || resolved.lang;
+
+      const mySeq = ++synthSeqRef.current;
+      stopAudio();
+      setActiveVoice(voice);
+      setDetectedLang(lang);
+      setErrorMsg("");
+      setViewState("synthesizing");
+      resizeForState("synthesizing");
+      quickReadSetPlayingStateBridge(true).catch(() => {});
+
+      try {
+        const res = await quickReadSynthesizeBridge(
+          cleaned,
+          voice,
+          curSettings.rate || "+0%"
+        );
+        if (mySeq !== synthSeqRef.current) return;
+
+        audioBase64Ref.current = res.audioBase64;
+        const bytes = base64ToBytes(res.audioBase64);
+        const blob = new Blob([bytes], { type: "audio/mpeg" });
+        const url = URL.createObjectURL(blob);
+        audioUrlRef.current = url;
+
+        const audio = new Audio(url);
+        audio.playbackRate = SPEEDS[speedIdxRef.current] || 1;
+        audioRef.current = audio;
+
+        setDuration(Math.max(0.5, res.durationSecs || 1));
+        setCurrentTime(0);
+        setIsPaused(false);
+
+        audio.ontimeupdate = () => {
+          setCurrentTime(audio.currentTime || 0);
+          if (Number.isFinite(audio.duration) && audio.duration > 0) {
+            setDuration(audio.duration);
+          }
+        };
+        audio.onended = () => {
+          setIsPaused(true);
+          setCurrentTime(audio.duration || res.durationSecs || 1);
+          quickReadSetPlayingStateBridge(false).catch(() => {});
+        };
+        audio.onerror = () => {
+          setErrorMsg("音频播放失败");
+          setViewState("error");
+          resizeForState("error");
+          quickReadSetPlayingStateBridge(false).catch(() => {});
+        };
+
+        setViewState("playing");
+        resizeForState("playing");
+        await audio.play();
+
+        // Auto-save to the separate "Quick Read / 划词摘录" library in main window
+        if (curSettings.autoSaveHistory) {
+          quickReadSendToMainBridge({
+            text: cleaned,
+            voice,
+            detectedLang: lang,
+            focusMain: false,
+            autoSynthesize: false,
+          }).catch(() => {});
+        }
+      } catch (err) {
+        if (mySeq !== synthSeqRef.current) return;
+        setErrorMsg(err instanceof Error ? err.message : String(err));
+        setViewState("error");
+        resizeForState("error");
+        quickReadSetPlayingStateBridge(false).catch(() => {});
+      }
+    },
+    [resizeForState, stopAudio]
+  );
+
+  const applySelectionPayload = useCallback(
+    (payload: QuickReadSelectionPayload) => {
+      if (!payload?.text?.trim()) return;
+
+      const curSettings = settingsRef.current;
+      const resolved = resolveVoiceForText(payload.text, curSettings);
+
+      synthSeqRef.current += 1;
+      stopAudio();
+      setSelectedText(payload.text);
+      setDetectedLang(resolved.lang);
+      setActiveVoice(resolved.voice);
+      setErrorMsg("");
+
+      if (payload.autoPlay) {
+        void startSynthesis(payload.text, resolved.voice, resolved.lang);
+      } else {
+        setViewState("orb");
+        resizeForState("orb");
+      }
+    },
+    [resizeForState, startSynthesis, stopAudio]
+  );
+
+  const applySelectionPayloadRef = useRef(applySelectionPayload);
+  const handleCloseRef = useRef(handleClose);
+  const stopAudioRef = useRef(stopAudio);
+  useEffect(() => {
+    applySelectionPayloadRef.current = applySelectionPayload;
+    handleCloseRef.current = handleClose;
+    stopAudioRef.current = stopAudio;
+  }, [applySelectionPayload, handleClose, stopAudio]);
+
+  // Load initial settings, hydrate latest selection & subscribe to Tauri events (mount-only)
+  useEffect(() => {
+    getQuickReadSettingsBridge()
+      .then((s) => {
+        setSettings(s);
+        settingsRef.current = s;
+        return getQuickReadLatestSelectionBridge();
+      })
+      .then((latest) => {
+        if (latest) {
+          applySelectionPayloadRef.current(latest);
+        }
+      })
+      .catch(() => {});
+
+    let unlistenSel: (() => void) | null = null;
+    let unlistenSettings: (() => void) | null = null;
+    let unlistenDismiss: (() => void) | null = null;
+
+    listen<QuickReadSelectionPayload>("quick-read:selection", (event) => {
+      applySelectionPayloadRef.current(event.payload);
+    }).then((fn) => {
+      unlistenSel = fn;
+    });
+
+    listen<QuickReadSettings>("quick-read:settings-updated", (event) => {
+      setSettings(event.payload);
+    }).then((fn) => {
+      unlistenSettings = fn;
+    });
+
+    listen("quick-read:dismiss", () => {
+      synthSeqRef.current += 1;
+      stopAudioRef.current();
+      setViewState("orb");
+    }).then((fn) => {
+      unlistenDismiss = fn;
+    });
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        handleCloseRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      unlistenSel?.();
+      unlistenSettings?.();
+      unlistenDismiss?.();
+      window.removeEventListener("keydown", onKeyDown);
+      stopAudioRef.current();
+    };
+  }, []);
+
+  const handleOrbPrimaryClick = async () => {
+    let text = selectedText.trim();
+    if (!text) {
+      const latest = await getQuickReadLatestSelectionBridge().catch(() => null);
+      if (latest?.text?.trim()) {
+        text = latest.text.trim();
+        setSelectedText(text);
+      }
+    }
+    if (!text) return;
+
+    if (settings.clickMode === "menu") {
+      setViewState("menu");
+      resizeForState("menu");
+    } else {
+      void startSynthesis(text, activeVoice, detectedLang);
+    }
+  };
+
+  const handleOpenMenu = () => {
+    setViewState("menu");
+    resizeForState("menu");
+  };
+
+  const handleTogglePlayPause = () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (audio.ended || currentTime >= duration - 0.05) {
+      audio.currentTime = 0;
+      setIsPaused(false);
+      quickReadSetPlayingStateBridge(true).catch(() => {});
+      void audio.play();
+      return;
+    }
+    if (audio.paused) {
+      setIsPaused(false);
+      quickReadSetPlayingStateBridge(true).catch(() => {});
+      void audio.play();
+    } else {
+      audio.pause();
+      setIsPaused(true);
+      quickReadSetPlayingStateBridge(false).catch(() => {});
+    }
+  };
+
+  const handleCycleSpeed = () => {
+    const nextIdx = (speedIdxRef.current + 1) % SPEEDS.length;
+    speedIdxRef.current = nextIdx;
+    setSpeedIdx(nextIdx);
+    if (audioRef.current) {
+      audioRef.current.playbackRate = SPEEDS[nextIdx];
+    }
+  };
+
+  const handleSendToMain = async () => {
+    await quickReadSendToMainBridge({
+      text: selectedText,
+      voice: activeVoice,
+      detectedLang,
+      focusMain: true,
+      autoSynthesize: false,
+    });
+    handleClose();
+  };
+
+  const handleQuickSaveText = async () => {
+    const cleaned = selectedText.trim();
+    if (!cleaned) return;
+    try {
+      const target = await saveDialog({
+        defaultPath: `quick-read-${detectedLang}.md`,
+        filters: [
+          { name: "Markdown", extensions: ["md"] },
+          { name: "Text", extensions: ["txt"] },
+        ],
+      });
+      if (target) {
+        await writeFile(target, new TextEncoder().encode(cleaned));
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+      setViewState("error");
+      resizeForState("error");
+    }
+  };
+
+  const handleQuickSaveMp3 = async () => {
+    if (savingMp3) return;
+    setSavingMp3(true);
+    try {
+      let b64 = audioBase64Ref.current;
+      if (!b64) {
+        const res = await quickReadSynthesizeBridge(
+          selectedText,
+          activeVoice,
+          settings.rate || "+0%"
+        );
+        b64 = res.audioBase64;
+        audioBase64Ref.current = b64;
+      }
+      const target = await saveDialog({
+        defaultPath: `quick-read-${detectedLang}.mp3`,
+        filters: [{ name: "MP3 Audio", extensions: ["mp3"] }],
+      });
+      if (target) {
+        await writeFile(target, base64ToBytes(b64));
+      }
+      handleClose();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+      setViewState("error");
+      resizeForState("error");
+    } finally {
+      setSavingMp3(false);
+    }
+  };
+
+  const handleStartDrag = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest("button")) return;
+    getCurrentWindow().startDragging().catch(() => {});
+  };
+
+  const altVoice = getAlternateVoice(detectedLang, activeVoice);
+  const progressPct = Math.min(100, (currentTime / Math.max(0.1, duration)) * 100);
+
+  return (
+    <div
+      className="flex h-full w-full items-start justify-start bg-transparent p-1.5 select-none"
+      onMouseEnter={() => {
+        // Ensure first click on macOS floating window fires immediately instead of being consumed by activation
+        getCurrentWindow().setFocus().catch(() => {});
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        if (viewState === "orb") handleOpenMenu();
+      }}
+    >
+      {/* 1. IDLE ORB */}
+      {viewState === "orb" && (
+        <div
+          className="qr-surface flex h-10 items-center gap-1 rounded-full px-1.5 shadow-xl"
+          onMouseDown={handleStartDrag}
+        >
+          <button
+            type="button"
+            onClick={() => void handleOrbPrimaryClick()}
+            title={
+              settings.clickMode === "direct"
+                ? `点击立即朗读 (${shortVoiceLabel(activeVoice)})`
+                : "展开快捷选项"
+            }
+            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition hover:scale-105 active:scale-95"
+            style={{
+              backgroundColor: "var(--play-bg)",
+              color: "var(--play-text)",
+            }}
+          >
+            <AudioLines className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={handleOpenMenu}
+            title="更多选项"
+            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          >
+            <MoreHorizontal className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={handleClose}
+            title="隐藏悬浮球 (Esc)"
+            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </div>
+      )}
+
+      {/* 2. ACTION MENU */}
+      {viewState === "menu" && (
+        <div className="qr-surface w-[216px] rounded-2xl p-1.5 text-xs shadow-2xl">
+          <div className="flex items-center justify-between px-2 py-1 text-[11px] text-[var(--text-muted)]">
+            <span className="truncate">
+              已选 {selectedText.length} 字 · {detectedLang.toUpperCase()}
+            </span>
+            <button
+              type="button"
+              onClick={handleClose}
+              className="rounded p-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+          <div className="my-1 h-px bg-[var(--border-subtle)]" />
+          <button
+            type="button"
+            onClick={() => startSynthesis(selectedText, activeVoice, detectedLang)}
+            className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left font-medium text-[var(--text-primary)] transition hover:bg-[var(--bg-hover)]"
+          >
+            <span className="flex items-center gap-2">
+              <Play className="h-3.5 w-3.5" />
+              立即朗读
+            </span>
+            <span className="text-[11px] text-[var(--text-muted)]">
+              {shortVoiceLabel(activeVoice)}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => startSynthesis(selectedText, altVoice, detectedLang)}
+            className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-[var(--text-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          >
+            <span className="flex items-center gap-2">
+              <Mic className="h-3.5 w-3.5" />
+              换音色朗读
+            </span>
+            <span className="text-[11px] text-[var(--text-muted)]">
+              {shortVoiceLabel(altVoice)}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleQuickSaveMp3()}
+            disabled={savingMp3}
+            title="下载音频 (MP3)"
+            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
+          >
+            {savingMp3 ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Download className="h-3.5 w-3.5" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleSendToMain}
+            className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-[var(--text-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          >
+            <span className="flex items-center gap-2">
+              <ArrowUpRight className="h-3.5 w-3.5" />
+              发送到主窗口
+            </span>
+            <span className="text-[10px] text-[var(--text-muted)]">摘录</span>
+          </button>
+          <div className="my-1 h-px bg-[var(--border-subtle)]" />
+          <button
+            type="button"
+            onClick={handleQuickSaveMp3}
+            disabled={savingMp3}
+            className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-[var(--text-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
+          >
+            <span className="flex items-center gap-2">
+              {savingMp3 ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Download className="h-3.5 w-3.5" />
+              )}
+              快速保存 MP3
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleQuickSaveText()}
+            className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-[var(--text-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          >
+            <span className="flex items-center gap-2">
+              <FileText className="h-3.5 w-3.5" />
+              下载文档 (.md)
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* 3. SYNTHESIZING CAPSULE */}
+      {viewState === "synthesizing" && (
+        <div
+          className="qr-surface flex h-10 items-center gap-2.5 rounded-full px-3 text-xs shadow-xl"
+          onMouseDown={handleStartDrag}
+        >
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[var(--accent-text)]" />
+          <span className="font-medium text-[var(--text-primary)] whitespace-nowrap">
+            合成中…
+          </span>
+          <span className="max-w-[78px] truncate text-[11px] text-[var(--text-muted)]">
+            {shortVoiceLabel(activeVoice)}
+          </span>
+          <button
+            type="button"
+            onClick={handleClose}
+            title="取消"
+            className="ml-0.5 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </div>
+      )}
+
+      {/* 4. PLAYING MINI CAPSULE */}
+      {viewState === "playing" && (
+        <div
+          className="qr-surface relative flex h-11 items-center gap-2 overflow-hidden rounded-full px-2 text-xs shadow-2xl"
+          onMouseDown={handleStartDrag}
+        >
+          <button
+            type="button"
+            onClick={handleTogglePlayPause}
+            title={isPaused ? "继续播放" : "暂停"}
+            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full transition hover:scale-105 active:scale-95"
+            style={{
+              backgroundColor: "var(--play-bg)",
+              color: "var(--play-text)",
+            }}
+          >
+            {isPaused ? (
+              <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
+            ) : (
+              <Pause className="h-3.5 w-3.5 fill-current" />
+            )}
+          </button>
+
+          {/* Animated equalizer bars */}
+          <div
+            className="flex h-3.5 items-end gap-[2px] px-0.5"
+            style={{ color: "var(--wave-played)" }}
+          >
+            {[0, 0.14, 0.28, 0.08, 0.22].map((delay, idx) => (
+              <span
+                key={idx}
+                className={`qr-eq-bar w-[2px] h-full rounded-full bg-current ${
+                  isPaused ? "paused" : ""
+                }`}
+                style={{ animationDelay: `${delay}s` }}
+              />
+            ))}
+          </div>
+
+          <span className="font-mono text-[11px] tabular-nums text-[var(--text-secondary)]">
+            {formatSec(currentTime)}
+          </span>
+
+          <button
+            type="button"
+            onClick={handleCycleSpeed}
+            title="切换倍速"
+            className="cursor-pointer rounded-full border border-[var(--border-ctrl)] px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-[var(--text-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          >
+            {SPEEDS[speedIdx]}x
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleQuickSaveMp3()}
+            disabled={savingMp3}
+            title="下载音频 (MP3)"
+            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
+          >
+            {savingMp3 ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Download className="h-3.5 w-3.5" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleSendToMain}
+            title="发送到主窗口（划词摘录）"
+            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          >
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={handleClose}
+            title="停止并关闭"
+            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+
+          {/* Subtle bottom progress bar */}
+          <div className="pointer-events-none absolute right-3 bottom-0 left-3 h-[2px] overflow-hidden rounded-full bg-[var(--wave-idle)]">
+            <div
+              className="h-full transition-all duration-150"
+              style={{
+                width: `${progressPct}%`,
+                backgroundColor: "var(--wave-played)",
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* 5. ERROR PILL */}
+      {viewState === "error" && (
+        <div className="qr-surface flex h-10 items-center gap-2 rounded-full px-3 text-xs shadow-xl">
+          <span className="max-w-[160px] truncate text-rose-400" title={errorMsg}>
+            合成失败
+          </span>
+          <button
+            type="button"
+            onClick={() => startSynthesis(selectedText, activeVoice, detectedLang)}
+            title="重试"
+            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={handleClose}
+            title="关闭"
+            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

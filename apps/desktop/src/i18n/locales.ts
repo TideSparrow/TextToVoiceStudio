@@ -168,6 +168,12 @@ export interface TranslationDict {
   mcpUpdatePath: string;
   mcpRemoveBtn: string;
   mcpRestartHint: string;
+  voiceAliasEdit: string;
+  voiceAliasPlaceholder: string;
+  voiceAliasSave: string;
+  voiceAliasClear: string;
+  voiceAliasFilter: string;
+  voiceSearchPlaceholder: string;
   mcpDetectedBadge: string;
   mcpExamplesTitle: string;
   mcpExample1: string;
@@ -304,6 +310,12 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     mcpUpdatePath: "Update Path",
     mcpRemoveBtn: "Remove",
     mcpRestartHint: "Restart your AI client after connecting so it picks up the new MCP tools.",
+    voiceAliasEdit: "Set alias",
+    voiceAliasPlaceholder: "Memorable alias (e.g. Podcast Host)...",
+    voiceAliasSave: "Save",
+    voiceAliasClear: "Clear",
+    voiceAliasFilter: "Aliased",
+    voiceSearchPlaceholder: "Search alias, voice name, or locale...",
     mcpDetectedBadge: "Detected",
     mcpExamplesTitle: "2. Try Asking Your AI",
     mcpExample1: "Use en-US-AndrewMultilingualNeural to turn this paragraph into ~/Desktop/intro.mp3 with an SRT subtitle.",
@@ -438,6 +450,12 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     mcpUpdatePath: "更新路径",
     mcpRemoveBtn: "移除",
     mcpRestartHint: "接入完成后，重启对应的 AI 客户端即可直接调用。",
+    voiceAliasEdit: "起别名",
+    voiceAliasPlaceholder: "输入好记的别名（如：口播主力、深夜电台）...",
+    voiceAliasSave: "保存",
+    voiceAliasClear: "清除",
+    voiceAliasFilter: "已起别名",
+    voiceSearchPlaceholder: "搜索别名、音色名或语种（如：云健、口播、zh-CN）...",
     mcpDetectedBadge: "已检测到",
     mcpExamplesTitle: "2. 接入后可以直接这样对 AI 说",
     mcpExample1: "用 zh-CN-XiaoxiaoNeural 把这段文案生成 MP3 和 SRT 字幕，保存到 ~/Desktop/intro.mp3。",
@@ -572,6 +590,12 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     mcpUpdatePath: "パス更新",
     mcpRemoveBtn: "解除",
     mcpRestartHint: "接続後、対象の AI クライアントを再起動するとツールが有効になります。",
+    voiceAliasEdit: "別名を設定",
+    voiceAliasPlaceholder: "覚えやすい別名（例：ポッドキャスト主役）...",
+    voiceAliasSave: "保存",
+    voiceAliasClear: "解除",
+    voiceAliasFilter: "別名あり",
+    voiceSearchPlaceholder: "別名・音声名・言語コードで検索...",
     mcpDetectedBadge: "検出済み",
     mcpExamplesTitle: "2. 接続後のプロンプト例",
     mcpExample1: "ja-JP-NanamiNeural でこの文章を ~/Desktop/intro.mp3 と SRT 字幕にして。",
@@ -706,6 +730,12 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     mcpUpdatePath: "경로 업데이트",
     mcpRemoveBtn: "해제",
     mcpRestartHint: "연결 후 해당 AI 클라이언트를 재시작하면 바로 사용할 수 있습니다.",
+    voiceAliasEdit: "별칭 설정",
+    voiceAliasPlaceholder: "기억하기 쉬운 별칭 (예: 메인 나레이터)...",
+    voiceAliasSave: "저장",
+    voiceAliasClear: "지우기",
+    voiceAliasFilter: "별칭 지정",
+    voiceSearchPlaceholder: "별칭, 음성 이름 또는 언어 코드 검색...",
     mcpDetectedBadge: "감지됨",
     mcpExamplesTitle: "2. 연결 후 AI에게 이렇게 말해 보세요",
     mcpExample1: "ko-KR-SunHiNeural 음성으로 이 문단을 ~/Desktop/intro.mp3와 SRT 자막으로 만들어 줘.",
@@ -840,6 +870,12 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     mcpUpdatePath: "Actualizar ruta",
     mcpRemoveBtn: "Quitar",
     mcpRestartHint: "Reinicia tu cliente IA tras conectar para activar las herramientas MCP.",
+    voiceAliasEdit: "Poner alias",
+    voiceAliasPlaceholder: "Alias fácil de recordar (ej. Narrador)...",
+    voiceAliasSave: "Guardar",
+    voiceAliasClear: "Borrar",
+    voiceAliasFilter: "Con alias",
+    voiceSearchPlaceholder: "Buscar alias, voz o idioma...",
     mcpDetectedBadge: "Detectado",
     mcpExamplesTitle: "2. Prueba pedirle esto a tu IA",
     mcpExample1: "Usa es-ES-ElviraNeural para convertir este texto en ~/Desktop/intro.mp3 con subtítulos SRT.",
@@ -974,6 +1010,12 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     mcpUpdatePath: "Mettre à jour",
     mcpRemoveBtn: "Retirer",
     mcpRestartHint: "Redémarrez votre client IA après connexion pour charger les outils MCP.",
+    voiceAliasEdit: "Définir un alias",
+    voiceAliasPlaceholder: "Alias mémorable (ex. Voix podcast)...",
+    voiceAliasSave: "Enregistrer",
+    voiceAliasClear: "Effacer",
+    voiceAliasFilter: "Avec alias",
+    voiceSearchPlaceholder: "Rechercher alias, voix ou langue...",
     mcpDetectedBadge: "Détecté",
     mcpExamplesTitle: "2. Exemples de demandes à votre IA",
     mcpExample1: "Utilise fr-FR-DeniseNeural pour générer ~/Desktop/intro.mp3 et ses sous-titres SRT.",

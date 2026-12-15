@@ -184,3 +184,39 @@
 ::-webkit-scrollbar-thumb:hover {
   background: var(--scroll-thumb-hover);
 }
+
+/* Quick Read Floating Orb Window */
+html.quick-read-window,
+body.quick-read-window,
+body.quick-read-window #root {
+  background: transparent !important;
+  background-color: transparent !important;
+  overflow: hidden;
+}
+
+.qr-surface {
+  background: color-mix(in srgb, var(--bg-panel) 92%, transparent);
+  border: 1px solid var(--border-ctrl);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+@keyframes qr-eq-bounce {
+  0%,
+  100% {
+    transform: scaleY(0.28);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.qr-eq-bar {
+  transform-origin: bottom;
+  animation: qr-eq-bounce 0.72s ease-in-out infinite;
+}
+
+.qr-eq-bar.paused {
+  animation-play-state: paused;
+  transform: scaleY(0.35);
+}

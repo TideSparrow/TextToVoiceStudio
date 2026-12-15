@@ -7,7 +7,10 @@ import {
   type MouseEvent,
 } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { listen } from "@tauri-apps/api/event";
 import {
+  ArrowRightCircle,
+  AudioLines,
   Check,
   Clock,
   Coffee,
@@ -27,12 +30,14 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Pause,
+  Pencil,
   Play,
   Plus,
   Settings,
   Share2,
   Sparkles,
   Square,
+  Tag,
   Trash2,
   Volume2,
   X,
@@ -52,6 +57,12 @@ import {
   loadSavedTheme,
   type ThemeId,
 } from "./lib/theme";
+import {
+  getVoiceDisplayMeta,
+  loadVoiceAliases,
+  saveVoiceAliases,
+  type VoiceAliasMap,
+} from "./lib/voiceAliases";
 import {
   buildEmbedSnippet,
   buildStandaloneHtml,
@@ -76,8 +87,21 @@ import {
   type UpdateInfo,
   type UpdateInstallProgress,
 } from "./lib/ttsBridge";
+import {
+  DEFAULT_QUICK_READ_SETTINGS,
+  getQuickReadPermissionsBridge,
+  getQuickReadSettingsBridge,
+  requestQuickReadPermissionBridge,
+  shortVoiceLabel,
+  triggerQuickReadDemoBridge,
+  updateQuickReadSettingsBridge,
+} from "./lib/quickReadBridge";
 import type {
   Cue,
+  DocumentKind,
+  QuickReadClipPayload,
+  QuickReadPermissionStatus,
+  QuickReadSettings,
   StudioDocument,
   SynthesisResponse,
   VoiceInfo,
@@ -227,6 +251,12 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>("docs");
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
+  const [docLibraryTab, setDocLibraryTab] = useState<DocumentKind>("authored");
+  const [quickReadSettings, setQuickReadSettings] = useState<QuickReadSettings>(
+    DEFAULT_QUICK_READ_SETTINGS
+  );
+  const [quickReadPermissions, setQuickReadPermissions] =
+    useState<QuickReadPermissionStatus | null>(null);
   const [docs, setDocs] = useState<StudioDocument[]>(() =>
     loadSavedDocs(detectInitialLocale())
   );
@@ -240,6 +270,13 @@ export default function App() {
   });
 
   const [voices, setVoices] = useState<VoiceInfo[]>(FALLBACK_VOICES);
+  const [voiceAliases, setVoiceAliases] = useState<VoiceAliasMap>(() =>
+    loadVoiceAliases()
+  );
+  const [editingAliasVoice, setEditingAliasVoice] = useState<string | null>(
+    null
+  );
+  const [aliasDraft, setAliasDraft] = useState<string>("");
   const [recentVoiceIds, setRecentVoiceIds] = useState<string[]>(() =>
     loadRecentVoiceIds()
   );
@@ -396,6 +433,134 @@ export default function App() {
     () => docs.find((d) => d.id === activeDocId) ?? docs[0],
     [docs, activeDocId]
   );
+
+  const authoredDocs = useMemo(
+    () => docs.filter((d) => (d.kind ?? "authored") === "authored"),
+    [docs]
+  );
+
+  const quickReadDocs = useMemo(
+    () => docs.filter((d) => d.kind === "quick-read"),
+    [docs]
+  );
+
+  const visibleSidebarDocs =
+    docLibraryTab === "quick-read" ? quickReadDocs : authoredDocs;
+
+  // Load Quick Read settings & permissions on mount
+  useEffect(() => {
+    if (!inTauri) return;
+    let cancelled = false;
+    Promise.all([
+      getQuickReadSettingsBridge(),
+      getQuickReadPermissionsBridge(),
+    ])
+      .then(([s, p]) => {
+        if (cancelled) return;
+        setQuickReadSettings(s);
+        setQuickReadPermissions(p);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [inTauri]);
+
+  // Keep floating orb theme synced with main window theme
+  useEffect(() => {
+    if (!inTauri) return;
+    if (quickReadSettings.theme === theme) return;
+    const next = { ...quickReadSettings, theme };
+    setQuickReadSettings(next);
+    updateQuickReadSettingsBridge(next)
+      .then((p) => setQuickReadPermissions(p))
+      .catch(() => {});
+  }, [inTauri, theme]);
+
+  // Listen for Quick Read clippings sent from the floating orb
+  useEffect(() => {
+    if (!inTauri) return;
+    let unlisten: (() => void) | null = null;
+    listen<QuickReadClipPayload>("quick-read:clip", (event) => {
+      const payload = event.payload;
+      const cleaned = payload?.text?.trim();
+      if (!cleaned) return;
+
+      const oneLine = cleaned.replace(/\s+/g, " ");
+      const clipTitle =
+        oneLine.length > 26 ? `${oneLine.slice(0, 26)}…` : oneLine;
+      const nowLabel = new Date().toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+
+      let targetId = `qr-doc-${Date.now()}`;
+      setDocs((prev) => {
+        const existingQuick = prev.find(
+          (d) => d.kind === "quick-read" && d.markdown.trim() === cleaned
+        );
+        if (existingQuick) {
+          targetId = existingQuick.id;
+          return prev.map((d) =>
+            d.id === existingQuick.id
+              ? {
+                  ...d,
+                  updatedAt: nowLabel,
+                  sourceVoice: payload.voice || d.sourceVoice,
+                  detectedLang: payload.detectedLang || d.detectedLang,
+                }
+              : d
+          );
+        }
+        const created: StudioDocument = {
+          id: targetId,
+          title: clipTitle,
+          markdown: cleaned,
+          updatedAt: nowLabel,
+          kind: "quick-read",
+          sourceVoice: payload.voice,
+          detectedLang: payload.detectedLang,
+        };
+        return [created, ...prev];
+      });
+
+      if (payload.focusMain) {
+        setDocLibraryTab("quick-read");
+        setActiveDocId(targetId);
+        setActiveTab("docs");
+        if (payload.voice) {
+          setSelectedVoice(payload.voice);
+        }
+        setSynthesis(null);
+        setCurrentTime(0);
+        setIsPlaying(false);
+      }
+    }).then((fn) => {
+      unlisten = fn;
+    });
+
+    return () => {
+      unlisten?.();
+    };
+  }, [inTauri]);
+
+  async function handleUpdateQuickReadSettings(next: QuickReadSettings) {
+    setQuickReadSettings(next);
+    const status = await updateQuickReadSettingsBridge(next);
+    setQuickReadPermissions(status);
+  }
+
+  async function handleRefreshQuickReadPermissions() {
+    const status = await getQuickReadPermissionsBridge();
+    setQuickReadPermissions(status);
+    return status;
+  }
+
+  async function handleRequestQuickReadPermission() {
+    const status = await requestQuickReadPermissionBridge();
+    setQuickReadPermissions(status);
+    return status;
+  }
 
   const parsedBlocks = useMemo(
     () => parseMarkdownClient(activeDoc.markdown, selectedVoice, rate, pitch),
@@ -586,10 +751,55 @@ export default function App() {
 
   function handleDeleteDoc(id: string) {
     setDocs((prev) => {
-      if (prev.length <= 1) return prev;
+      const target = prev.find((d) => d.id === id);
+      if (!target) return prev;
+      const isQuickRead = target.kind === "quick-read";
+      const remainingAuthored = prev.filter(
+        (d) => (d.kind ?? "authored") === "authored"
+      );
+      if (!isQuickRead && remainingAuthored.length <= 1) {
+        return prev;
+      }
       const next = prev.filter((d) => d.id !== id);
       if (activeDocId === id) {
+        const sameKind = next.find(
+          (d) => (d.kind ?? "authored") === (target.kind ?? "authored")
+        );
+        const fallback = sameKind ?? next[0];
+        if (fallback) {
+          setActiveDocId(fallback.id);
+          if (!sameKind && isQuickRead) {
+            setDocLibraryTab("authored");
+          }
+        }
+      }
+      return next;
+    });
+  }
+
+  function handlePromoteQuickRead(id: string) {
+    setDocs((prev) =>
+      prev.map((d) =>
+        d.id === id
+          ? {
+              ...d,
+              kind: "authored",
+              updatedAt: formatNowLabel(),
+            }
+          : d
+      )
+    );
+    setDocLibraryTab("authored");
+  }
+
+  function handleClearQuickReads() {
+    setDocs((prev) => {
+      const next = prev.filter((d) => d.kind !== "quick-read");
+      if (next.length === 0) return prev;
+      const activeWasQuick = prev.find((d) => d.id === activeDocId)?.kind === "quick-read";
+      if (activeWasQuick) {
         setActiveDocId(next[0].id);
+        setDocLibraryTab("authored");
       }
       return next;
     });
@@ -691,11 +901,13 @@ export default function App() {
     const id = `doc-${Date.now()}`;
     const next: StudioDocument = {
       id,
-      title: `Untitled Script ${docs.length + 1}`,
+      title: `Untitled Script ${authoredDocs.length + 1}`,
       updatedAt: "Just now",
+      kind: "authored",
       markdown: `# New Audio Article\n\nWrite or paste your Markdown content here, then click Synthesize to generate aligned MP3 and subtitles.`,
     };
     setDocs((prev) => [next, ...prev]);
+    setDocLibraryTab("authored");
     setActiveDocId(id);
     setActiveTab("docs");
   }
@@ -712,6 +924,26 @@ export default function App() {
         cur?.label === label && cur?.revealPath === revealPath ? null : cur
       );
     }, 6500);
+  }
+
+  async function handleDownloadMarkdownDoc(doc: StudioDocument) {
+    const slug = slugifyTitle(doc.title || "document");
+    try {
+      const res = await exportSingleFileBridge({
+        fileName: `${slug}.md`,
+        text: doc.markdown,
+        mime: "text/markdown;charset=utf-8",
+        defaultExportDir: defaultExportDir || undefined,
+      });
+      if (!res) return;
+      const revealPath = res.exportedPath ?? res.exportedDir;
+      if (revealPath) {
+        setLastExported({ label: res.fileName, path: revealPath });
+      }
+      triggerExportToast(res.fileName, revealPath);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
   }
 
   async function handleExportFormat(
@@ -935,23 +1167,52 @@ export default function App() {
     }
   }
 
+  const aliasedVoiceCount = useMemo(
+    () => Object.keys(voiceAliases).length,
+    [voiceAliases]
+  );
+
+  function handleStartEditAlias(shortName: string) {
+    setEditingAliasVoice(shortName);
+    setAliasDraft(voiceAliases[shortName] ?? "");
+  }
+
+  function handleSaveAlias(shortName: string, rawValue: string) {
+    const trimmed = rawValue.trim();
+    setVoiceAliases((prev) => {
+      const next = { ...prev };
+      if (trimmed) {
+        next[shortName] = trimmed;
+      } else {
+        delete next[shortName];
+      }
+      saveVoiceAliases(next);
+      return next;
+    });
+    setEditingAliasVoice(null);
+    setAliasDraft("");
+  }
+
+  function handleCancelEditAlias() {
+    setEditingAliasVoice(null);
+    setAliasDraft("");
+  }
+
   const filteredVoices = useMemo(() => {
     const q = voiceSearch.trim().toLowerCase();
     return voices.filter((v) => {
-      if (
+      if (voiceLocaleFilter === "aliased") {
+        if (!voiceAliases[v.shortName]) return false;
+      } else if (
         voiceLocaleFilter !== "all" &&
         !v.locale.toLowerCase().startsWith(voiceLocaleFilter)
       ) {
         return false;
       }
       if (!q) return true;
-      return (
-        v.shortName.toLowerCase().includes(q) ||
-        v.friendlyName.toLowerCase().includes(q) ||
-        v.locale.toLowerCase().includes(q)
-      );
+      return getVoiceDisplayMeta(v, voiceAliases, locale).searchText.includes(q);
     });
-  }, [voices, voiceSearch, voiceLocaleFilter]);
+  }, [voices, voiceSearch, voiceLocaleFilter, voiceAliases, locale]);
 
   const progressRatio = totalDuration > 0 ? currentTime / totalDuration : 0;
 
@@ -1052,70 +1313,196 @@ export default function App() {
             })}
           </nav>
 
-          {/* Saved Markdown Docs */}
+          {/* Saved Documents & Quick-Read Clippings (Separated by Type) */}
           <div className={`flex-1 overflow-y-auto border-t ${softBorder} px-3 py-3`}>
-            <div className="mb-2 flex items-center justify-between px-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                {t.documents}
-              </span>
+            {/* Library Type Switcher */}
+            <div
+              className="mb-2.5 grid grid-cols-2 gap-1 rounded-lg border p-0.5 text-[11px]"
+              style={{
+                backgroundColor: "var(--bg-ctrl)",
+                borderColor: "var(--border-subtle)",
+              }}
+            >
               <button
                 type="button"
-                onClick={handleNewDoc}
-                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium transition ${
-                  isDark
-                    ? "text-teal-400 hover:bg-teal-500/15"
-                    : "text-teal-700 hover:bg-teal-50"
-                }`}
+                onClick={() => setDocLibraryTab("authored")}
+                className="flex items-center justify-center gap-1 rounded-md px-2 py-1 font-medium transition"
+                style={{
+                  backgroundColor:
+                    docLibraryTab === "authored"
+                      ? "var(--nav-active-bg)"
+                      : undefined,
+                  color:
+                    docLibraryTab === "authored"
+                      ? "var(--nav-active-text)"
+                      : "var(--text-muted)",
+                }}
               >
-                <Plus className="h-3 w-3" />
-                {t.newDoc}
+                <span className="truncate">
+                  {locale === "zh-CN" ? "我的文档" : t.documents}
+                </span>
+                <span className="font-mono text-[10px] opacity-70">
+                  {authoredDocs.length}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDocLibraryTab("quick-read")}
+                className="flex items-center justify-center gap-1 rounded-md px-2 py-1 font-medium transition"
+                style={{
+                  backgroundColor:
+                    docLibraryTab === "quick-read"
+                      ? "var(--nav-active-bg)"
+                      : undefined,
+                  color:
+                    docLibraryTab === "quick-read"
+                      ? "var(--nav-active-text)"
+                      : "var(--text-muted)",
+                }}
+              >
+                <AudioLines className="h-3 w-3 shrink-0" />
+                <span className="truncate">
+                  {locale === "zh-CN" ? "划词摘录" : "Quick Reads"}
+                </span>
+                <span className="font-mono text-[10px] opacity-70">
+                  {quickReadDocs.length}
+                </span>
               </button>
             </div>
-            <div className="space-y-1">
-              {docs.map((doc) => {
-                const selected = doc.id === activeDoc.id;
-                return (
-                  <div
-                    key={doc.id}
-                    className={`group flex items-center gap-1 rounded-lg px-2.5 py-2 transition ${
-                      selected
-                        ? isDark
-                          ? "bg-slate-800/80 text-slate-50 ring-1 ring-slate-700/80"
-                          : "bg-slate-100 text-slate-900"
-                        : isDark
-                          ? "text-slate-400 hover:bg-slate-800/40 hover:text-slate-200"
-                          : "text-slate-600 hover:bg-slate-50"
-                    }`}
+
+            <div className="mb-2 flex items-center justify-between px-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                {docLibraryTab === "quick-read"
+                  ? locale === "zh-CN"
+                    ? "划词朗读记录"
+                    : "Quick Read Clippings"
+                  : t.documents}
+              </span>
+              {docLibraryTab === "authored" ? (
+                <button
+                  type="button"
+                  onClick={handleNewDoc}
+                  className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium transition ${
+                    isDark
+                      ? "text-teal-400 hover:bg-teal-500/15"
+                      : "text-teal-700 hover:bg-teal-50"
+                  }`}
+                >
+                  <Plus className="h-3 w-3" />
+                  {t.newDoc}
+                </button>
+              ) : (
+                quickReadDocs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearQuickReads}
+                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-slate-500 transition hover:text-rose-400"
                   >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveDocId(doc.id);
-                        setActiveTab("docs");
-                      }}
-                      className="min-w-0 flex-1 text-left"
+                    {locale === "zh-CN" ? "清空" : "Clear"}
+                  </button>
+                )
+              )}
+            </div>
+
+            {visibleSidebarDocs.length === 0 && docLibraryTab === "quick-read" ? (
+              <div
+                className="rounded-lg border border-dashed p-3 text-center text-[11px] leading-relaxed"
+                style={{
+                  borderColor: "var(--border-ctrl)",
+                  color: "var(--text-muted)",
+                }}
+              >
+                <p>
+                  {locale === "zh-CN"
+                    ? "在任意软件划选文字或按 ⌥S 朗读，摘录会自动归档在这里，与新建文档完全分开。"
+                    : "Select text in any app or press Alt+S to read aloud. Clippings appear here separately from your authored docs."}
+                </p>
+                {inTauri && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void triggerQuickReadDemoBridge(
+                        locale === "zh-CN"
+                          ? "你好，这是全局划词朗读悬浮球演示，点击即可直接合成并播放。"
+                          : "Hello! This is the Quick Read floating orb demo. Click to synthesize and play immediately.",
+                        false
+                      )
+                    }
+                    className="mt-2 inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition hover:border-[var(--border-focus)]"
+                    style={{
+                      borderColor: "var(--border-ctrl)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    <AudioLines className="h-3 w-3" />
+                    {locale === "zh-CN" ? "测试悬浮球" : "Test Floating Orb"}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-1">
+                {visibleSidebarDocs.map((doc) => {
+                  const selected = doc.id === activeDoc.id;
+                  const isQuickRead = doc.kind === "quick-read";
+                  const canDelete = isQuickRead || authoredDocs.length > 1;
+                  return (
+                    <div
+                      key={doc.id}
+                      className={`group flex items-center gap-1 rounded-lg px-2.5 py-2 transition ${
+                        selected
+                          ? isDark
+                            ? "bg-slate-800/80 text-slate-50 ring-1 ring-slate-700/80"
+                            : "bg-slate-100 text-slate-900"
+                          : isDark
+                            ? "text-slate-400 hover:bg-slate-800/40 hover:text-slate-200"
+                            : "text-slate-600 hover:bg-slate-50"
+                      }`}
                     >
-                      <div className="truncate text-xs font-medium">
-                        {doc.title}
-                      </div>
-                      <div className="mt-0.5 text-[10px] text-slate-500">
-                        {doc.updatedAt}
-                      </div>
-                    </button>
-                    {docs.length > 1 && (
                       <button
                         type="button"
-                        onClick={() => handleDeleteDoc(doc.id)}
-                        title="Delete document"
-                        className="opacity-0 transition group-hover:opacity-100 rounded p-1 text-slate-500 hover:text-rose-400"
+                        onClick={() => {
+                          setActiveDocId(doc.id);
+                          setActiveTab("docs");
+                        }}
+                        className="min-w-0 flex-1 text-left"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate text-xs font-medium">
+                            {doc.title}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-500">
+                          <span>{doc.updatedAt}</span>
+                          {isQuickRead && doc.sourceVoice && (
+                            <span className="truncate rounded bg-[var(--badge-bg)] px-1 py-0 text-[9px] text-[var(--badge-text)]">
+                              {shortVoiceLabel(doc.sourceVoice)}
+                            </span>
+                          )}
+                        </div>
                       </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleDownloadMarkdownDoc(doc)}
+                        title={locale === "zh-CN" ? "下载文档 (.md)" : "Download Markdown (.md)"}
+                        className="opacity-0 transition group-hover:opacity-100 rounded p-1 text-slate-500 hover:text-[var(--text-primary)]"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                      </button>
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteDoc(doc.id)}
+                          title="Delete"
+                          className="opacity-0 transition group-hover:opacity-100 rounded p-1 text-slate-500 hover:text-rose-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Bottom Sidebar: Settings & Help Entry */}
@@ -1216,11 +1603,10 @@ export default function App() {
               value={activeDoc.title}
               onChange={(e) => updateActiveDoc({ title: e.target.value })}
               aria-label="Document title"
-              className={`w-64 max-w-full bg-transparent text-sm font-semibold outline-none focus:underline ${
+              className={`min-w-0 flex-1 truncate bg-transparent text-sm font-semibold outline-none focus:underline ${
                 isDark ? "text-slate-100" : "text-slate-900"
               }`}
             />
-            <div data-tauri-drag-region className="h-6 flex-1" />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -1230,6 +1616,8 @@ export default function App() {
               recentVoices={recentVoices}
               recommendedVoices={recommendedVoices}
               otherVoices={otherVoices}
+              voiceAliases={voiceAliases}
+              locale={locale}
               selectedVoice={selectedVoice}
               onSelect={handleSelectVoice}
               onPreview={(v) => void handlePreviewVoice(v)}
@@ -1238,6 +1626,7 @@ export default function App() {
               recentLabel={t.recentVoicesGroup}
               recommendedLabel={t.recommendedGroup}
               allVoicesLabel={t.allVoicesGroup}
+              searchPlaceholder={t.voiceSearchPlaceholder}
               isDark={isDark}
             />
 
@@ -1317,6 +1706,45 @@ export default function App() {
           </div>
         </header>
 
+        {/* Quick-Read Clipping Banner (clean dedicated strip, never crowds top title bar) */}
+        {activeTab === "docs" && activeDoc.kind === "quick-read" && (
+          <div
+            className={`flex flex-wrap items-center justify-between gap-2 border-b px-5 py-1.5 text-xs ${softBorder}`}
+            style={{ backgroundColor: "var(--bg-sidebar)" }}
+          >
+            <div className="flex items-center gap-2 text-[11px] text-[var(--text-secondary)]">
+              <span
+                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium"
+                style={{
+                  backgroundColor: "var(--badge-bg)",
+                  color: "var(--badge-text)",
+                }}
+              >
+                <AudioLines className="h-3 w-3" />
+                {locale === "zh-CN" ? "划词摘录" : "Quick Read"}
+              </span>
+              <span>
+                {locale === "zh-CN"
+                  ? "此内容来自全局划词朗读，与你的正式文档独立管理"
+                  : "Captured from Global Quick Read, kept separate from authored docs"}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => handlePromoteQuickRead(activeDoc.id)}
+              className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-medium transition hover:border-[var(--border-focus)]"
+              style={{
+                borderColor: "var(--border-ctrl)",
+                color: "var(--text-primary)",
+                backgroundColor: "var(--bg-ctrl)",
+              }}
+            >
+              <ArrowRightCircle className="h-3 w-3" />
+              <span>{locale === "zh-CN" ? "转为正式文档" : "Promote to Doc"}</span>
+            </button>
+          </div>
+        )}
+
         {/* Browser Preview Notice */}
         {!inTauri && (
           <div
@@ -1383,18 +1811,37 @@ export default function App() {
                       {speakableCharCount.toLocaleString()} {t.charsCount}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleInsertVoiceDirective(selectedVoice)}
-                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition ${
-                      isDark
-                        ? "border-slate-700/80 bg-slate-900/80 text-slate-300 hover:border-teal-400/60 hover:text-teal-300"
-                        : "border-slate-200 bg-slate-50 text-slate-600 hover:border-teal-600 hover:text-teal-700"
-                    }`}
-                  >
-                    <Mic className="h-3 w-3" />
-                    <span>+ {t.insertVoiceChip}</span>
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void handleDownloadMarkdownDoc(activeDoc)}
+                      title={
+                        locale === "zh-CN"
+                          ? "下载当前文档 (.md)"
+                          : "Download document (.md)"
+                      }
+                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition ${
+                        isDark
+                          ? "border-slate-700/80 bg-slate-900/80 text-slate-300 hover:border-[var(--border-focus)] hover:text-white"
+                          : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-400 hover:text-slate-900"
+                      }`}
+                    >
+                      <Download className="h-3 w-3" />
+                      <span>{locale === "zh-CN" ? "下载文档" : "Download"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleInsertVoiceDirective(selectedVoice)}
+                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition ${
+                        isDark
+                          ? "border-slate-700/80 bg-slate-900/80 text-slate-300 hover:border-teal-400/60 hover:text-teal-300"
+                          : "border-slate-200 bg-slate-50 text-slate-600 hover:border-teal-600 hover:text-teal-700"
+                      }`}
+                    >
+                      <Mic className="h-3 w-3" />
+                      <span>+ {t.insertVoiceChip}</span>
+                    </button>
+                  </div>
                 </div>
 
                 {/* Detected Block Voice Chips */}
@@ -1646,8 +2093,8 @@ export default function App() {
                     type="search"
                     value={voiceSearch}
                     onChange={(e) => setVoiceSearch(e.target.value)}
-                    placeholder="Filter voices (e.g. zh-CN, en-US, ja-JP)..."
-                    className={`w-64 ${controlCls}`}
+                    placeholder={t.voiceSearchPlaceholder}
+                    className={`w-72 ${controlCls}`}
                   />
                 </div>
 
@@ -1657,6 +2104,10 @@ export default function App() {
                     {(
                       [
                         { id: "all", label: `All (${voices.length})` },
+                        {
+                          id: "aliased",
+                          label: `${t.voiceAliasFilter} (${aliasedVoiceCount})`,
+                        },
                         { id: "zh", label: "中文" },
                         { id: "en", label: "English" },
                         { id: "ja", label: "日本語" },
@@ -1711,6 +2162,7 @@ export default function App() {
                       {recentVoices.map((v) => {
                         const isSelected = v.shortName === selectedVoice;
                         const isPlaying = playingPreviewVoice === v.shortName;
+                        const meta = getVoiceDisplayMeta(v, voiceAliases, locale);
                         return (
                           <div
                             key={v.shortName}
@@ -1727,9 +2179,13 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => handleSelectVoice(v.shortName)}
-                              className="font-medium hover:underline"
+                              title={v.shortName}
+                              className="inline-flex items-center gap-1 font-medium hover:underline"
                             >
-                              {v.friendlyName}
+                              {meta.hasCustomAlias && (
+                                <Tag className="h-3 w-3 shrink-0 text-amber-400" />
+                              )}
+                              <span>{meta.compactLabel}</span>
                             </button>
                             <button
                               type="button"
@@ -1760,6 +2216,8 @@ export default function App() {
                     const isSelected = selectedVoice === v.shortName;
                     const isPreviewLoading = loadingPreviewVoice === v.shortName;
                     const isPreviewPlaying = playingPreviewVoice === v.shortName;
+                    const isEditingAlias = editingAliasVoice === v.shortName;
+                    const meta = getVoiceDisplayMeta(v, voiceAliases, locale);
                     return (
                       <div
                         key={v.shortName}
@@ -1774,28 +2232,126 @@ export default function App() {
                         }`}
                       >
                         <div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              className={`truncate text-xs font-semibold ${
-                                isDark ? "text-slate-100" : "text-slate-900"
-                              }`}
+                          {isEditingAlias ? (
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                handleSaveAlias(v.shortName, aliasDraft);
+                              }}
+                              className="flex items-center gap-1.5"
                             >
-                              {v.friendlyName}
-                            </span>
-                            {isRec && (
-                              <span
-                                className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                              <input
+                                type="text"
+                                autoFocus
+                                value={aliasDraft}
+                                onChange={(e) => setAliasDraft(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Escape") {
+                                    e.preventDefault();
+                                    handleCancelEditAlias();
+                                  }
+                                }}
+                                placeholder={t.voiceAliasPlaceholder}
+                                maxLength={32}
+                                className={`min-w-0 flex-1 rounded-md border px-2 py-1 text-xs outline-none ${
                                   isDark
-                                    ? "bg-teal-500/20 text-teal-300"
-                                    : "bg-teal-100 text-teal-800"
+                                    ? "border-teal-500/60 bg-slate-900 text-slate-100 placeholder:text-slate-500"
+                                    : "border-teal-600 bg-white text-slate-900 placeholder:text-slate-400"
+                                }`}
+                              />
+                              <button
+                                type="submit"
+                                title={t.voiceAliasSave}
+                                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition ${
+                                  isDark
+                                    ? "bg-teal-500 text-slate-950 hover:bg-teal-400"
+                                    : "bg-teal-700 text-white hover:bg-teal-600"
                                 }`}
                               >
-                                ★
-                              </span>
-                            )}
-                          </div>
+                                <Check className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  meta.hasCustomAlias && aliasDraft.trim() !== ""
+                                    ? handleSaveAlias(v.shortName, "")
+                                    : handleCancelEditAlias()
+                                }
+                                title={
+                                  meta.hasCustomAlias
+                                    ? t.voiceAliasClear
+                                    : t.dismiss
+                                }
+                                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition ${
+                                  isDark
+                                    ? "border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200"
+                                    : "border-slate-200 bg-slate-50 text-slate-500 hover:text-slate-800"
+                                }`}
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </form>
+                          ) : (
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                {meta.hasCustomAlias && (
+                                  <Tag className="h-3 w-3 shrink-0 text-amber-400" />
+                                )}
+                                <span
+                                  title={v.friendlyName}
+                                  className={`truncate text-xs font-semibold ${
+                                    isDark ? "text-slate-100" : "text-slate-900"
+                                  }`}
+                                >
+                                  {meta.displayName}
+                                </span>
+                                {meta.personaTag && (
+                                  <span
+                                    className={`shrink-0 truncate max-w-[110px] rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
+                                      isDark
+                                        ? "bg-slate-800/90 text-slate-300"
+                                        : "bg-slate-100 text-slate-600"
+                                    }`}
+                                  >
+                                    {meta.personaTag}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex shrink-0 items-center gap-1">
+                                {isRec && (
+                                  <span
+                                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                                      isDark
+                                        ? "bg-teal-500/20 text-teal-300"
+                                        : "bg-teal-100 text-teal-800"
+                                    }`}
+                                  >
+                                    ★
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleStartEditAlias(v.shortName)}
+                                  title={t.voiceAliasEdit}
+                                  className={`flex h-6 w-6 items-center justify-center rounded-md transition ${
+                                    meta.hasCustomAlias
+                                      ? isDark
+                                        ? "bg-amber-500/15 text-amber-300 hover:bg-amber-500/25"
+                                        : "bg-amber-100 text-amber-700 hover:bg-amber-200"
+                                      : isDark
+                                        ? "text-slate-500 hover:bg-slate-800 hover:text-slate-200"
+                                        : "text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                                  }`}
+                                >
+                                  <Pencil className="h-3 w-3" />
+                                </button>
+                              </div>
+                            </div>
+                          )}
                           <div className="mt-1 truncate font-mono text-[11px] text-slate-500">
-                            {v.shortName}
+                            {meta.hasCustomAlias
+                              ? `${meta.defaultName} · ${v.shortName}`
+                              : v.shortName}
                           </div>
                         </div>
 
@@ -2267,6 +2823,19 @@ export default function App() {
         onCheckUpdate={() => void handleManualUpdateCheck()}
         onInstallUpdate={() => void handleInstallUpdate()}
         controlCls={controlCls}
+        inTauri={inTauri}
+        voices={voices}
+        quickReadSettings={quickReadSettings}
+        quickReadPermissions={quickReadPermissions}
+        onChangeQuickReadSettings={(next) =>
+          void handleUpdateQuickReadSettings(next)
+        }
+        onRefreshQuickReadPermissions={() =>
+          handleRefreshQuickReadPermissions()
+        }
+        onRequestQuickReadPermission={() =>
+          handleRequestQuickReadPermission()
+        }
       />
 
       {/* Help & Usage Limits Modal */}

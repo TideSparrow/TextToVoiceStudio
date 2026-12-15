@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
+  AudioLines,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -12,12 +13,16 @@ import {
   FolderOpen,
   Globe,
   Info,
+  Keyboard,
   Loader2,
   MessageSquareQuote,
   Palette,
+  Play,
   Plug,
   RefreshCw,
   RotateCcw,
+  ShieldAlert,
+  ShieldCheck,
   SlidersHorizontal,
   Terminal,
   Trash2,
@@ -44,6 +49,7 @@ import {
   pickDirectoryBridge,
   pickFileBridge,
   REPO_URL,
+  revealInFileManagerBridge,
   testMcpServerBridge,
   uninstallMcpClientBridge,
   type McpClientStatus,
@@ -53,7 +59,23 @@ import {
   type UpdateInstallProgress,
 } from "../lib/ttsBridge";
 
-export type SettingsSection = "general" | "appearance" | "mcp" | "about";
+import { invoke } from "@tauri-apps/api/core";
+import {
+  openAccessibilitySettingsBridge,
+  triggerQuickReadDemoBridge,
+} from "../lib/quickReadBridge";
+import type {
+  QuickReadPermissionStatus,
+  QuickReadSettings,
+  VoiceInfo,
+} from "../lib/types";
+
+export type SettingsSection =
+  | "general"
+  | "quickread"
+  | "appearance"
+  | "mcp"
+  | "about";
 
 interface SettingsModalProps {
   open: boolean;
@@ -78,6 +100,13 @@ interface SettingsModalProps {
   onCheckUpdate: () => void;
   onInstallUpdate: () => void;
   controlCls: string;
+  inTauri: boolean;
+  voices: VoiceInfo[];
+  quickReadSettings: QuickReadSettings;
+  quickReadPermissions: QuickReadPermissionStatus | null;
+  onChangeQuickReadSettings: (next: QuickReadSettings) => void;
+  onRefreshQuickReadPermissions: () => Promise<QuickReadPermissionStatus | void>;
+  onRequestQuickReadPermission: () => Promise<QuickReadPermissionStatus | void>;
 }
 
 type ConfigTab = "json" | "cli";
@@ -105,6 +134,13 @@ export function SettingsModal({
   onCheckUpdate,
   onInstallUpdate,
   controlCls,
+  inTauri,
+  voices,
+  quickReadSettings,
+  quickReadPermissions,
+  onChangeQuickReadSettings,
+  onRefreshQuickReadPermissions,
+  onRequestQuickReadPermission,
 }: SettingsModalProps) {
   const [section, setSection] = useState<SettingsSection>(initialSection);
   const [mcpInfo, setMcpInfo] = useState<McpServerInfo | null>(null);
@@ -118,6 +154,8 @@ export function SettingsModal({
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [configTab, setConfigTab] = useState<ConfigTab>("json");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [checkingPerm, setCheckingPerm] = useState(false);
+  const [permCheckNote, setPermCheckNote] = useState<string | null>(null);
 
   async function refreshMcpInfo() {
     setLoadingInfo(true);
@@ -295,12 +333,19 @@ export function SettingsModal({
       : "border-slate-200/90 bg-slate-50/80"
   }`;
 
+  const isZh = locale === "zh-CN";
+
   const navItems: {
     id: SettingsSection;
     label: string;
     icon: typeof SlidersHorizontal;
   }[] = [
     { id: "general", label: t.settingsNavGeneral, icon: SlidersHorizontal },
+    {
+      id: "quickread",
+      label: isZh ? "全局划词朗读" : "Quick Read",
+      icon: AudioLines,
+    },
     { id: "appearance", label: t.appearanceLabel, icon: Palette },
     { id: "mcp", label: t.settingsNavMcp, icon: Plug },
     { id: "about", label: t.settingsNavAbout, icon: Info },
@@ -309,11 +354,15 @@ export function SettingsModal({
   const activeTitle =
     section === "general"
       ? t.pathsSectionTitle
-      : section === "appearance"
-        ? t.appearanceLabel
-        : section === "mcp"
-          ? t.mcpSectionTitle
-          : t.aboutSectionTitle;
+      : section === "quickread"
+        ? isZh
+          ? "全局划词朗读悬浮球"
+          : "Global Quick Read Orb"
+        : section === "appearance"
+          ? t.appearanceLabel
+          : section === "mcp"
+            ? t.mcpSectionTitle
+            : t.aboutSectionTitle;
 
   return (
     <div
@@ -1214,6 +1263,589 @@ export function SettingsModal({
                     <span>{t.buyCoffee}</span>
                   </button>
                 </div>
+              </div>
+            )}
+
+            {/* SECTION: GLOBAL QUICK READ ORB */}
+            {section === "quickread" && (
+              <div className="space-y-4">
+                <p className="text-xs leading-5 text-[var(--text-secondary)]">
+                  {isZh
+                    ? "在任意桌面应用（浏览器、PDF、文档、编辑器）中划选文字后，鼠标旁会自动浮现轻量悬浮球；点一下即可直接合成并播放语音，且朗读摘录会独立归档在「划词摘录」中，不会打乱你的新建文档。"
+                    : "Select text in any desktop app to summon a lightweight floating orb near your cursor. Click once to synthesize and play immediately—clippings are stored separately in Quick Reads so they never clutter your authored documents."}
+                </p>
+
+                {/* System Permission Card (macOS Accessibility) */}
+                <div className={`${subCardCls} space-y-2.5`}>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex items-start gap-2.5">
+                      {quickReadPermissions?.accessibilityGranted ? (
+                        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                      ) : (
+                        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                      )}
+                      <div>
+                        <div className="text-xs font-semibold">
+                          {isZh
+                            ? "系统辅助功能权限（全局划词必需）"
+                            : "System Accessibility Permission"}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                          {quickReadPermissions?.accessibilityGranted
+                            ? isZh
+                              ? quickReadPermissions.monitorRunning
+                                ? "已授权 · 全局划词监听运行中"
+                                : "已授权 · 开启下方开关后自动监听"
+                              : quickReadPermissions.monitorRunning
+                                ? "Granted · Global selection monitor active"
+                                : "Granted · Enable Quick Read below to start"
+                            : isZh
+                              ? "尚未检测到当前进程的辅助功能权限。"
+                              : "Accessibility permission not yet detected for the current process."}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {!quickReadPermissions?.accessibilityGranted && inTauri && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              setCheckingPerm(true);
+                              try {
+                                const res = await onRequestQuickReadPermission();
+                                const ts = new Date().toLocaleTimeString();
+                                if (res?.accessibilityGranted) {
+                                  setPermCheckNote(
+                                    isZh ? `${ts} 检测：已授权！` : `${ts}: Granted!`
+                                  );
+                                } else {
+                                  await openAccessibilitySettingsBridge();
+                                  setPermCheckNote(
+                                    isZh
+                                      ? `${ts} 已弹出系统授权并打开「辅助功能」，勾选后点击检测`
+                                      : `${ts}: Opened Accessibility Settings. Enable & click Check.`
+                                  );
+                                }
+                              } finally {
+                                setCheckingPerm(false);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition"
+                            style={{
+                              backgroundColor: "var(--cta-bg)",
+                              color: "var(--cta-text)",
+                            }}
+                          >
+                            {isZh ? "请求权限" : "Request Access"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void openAccessibilitySettingsBridge()}
+                            className={`inline-flex items-center gap-1 font-medium ${controlCls}`}
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                            <span>{isZh ? "打开系统设置" : "Open Settings"}</span>
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        disabled={checkingPerm}
+                        onClick={async () => {
+                          setCheckingPerm(true);
+                          try {
+                            const res = await onRefreshQuickReadPermissions();
+                            const ts = new Date().toLocaleTimeString();
+                            if (res?.accessibilityGranted) {
+                              setPermCheckNote(
+                                isZh
+                                  ? `${ts} 检测通过：已获得辅助功能权限！`
+                                  : `${ts}: Permission granted!`
+                              );
+                            } else {
+                              setPermCheckNote(
+                                isZh
+                                  ? `${ts} 检测结果：macOS 仍返回未授权（请核对下方程序路径或重启应用）`
+                                  : `${ts}: Still not trusted by macOS. Check binary path below or restart.`
+                              );
+                            }
+                          } finally {
+                            setCheckingPerm(false);
+                          }
+                        }}
+                        className={`inline-flex items-center gap-1 font-medium disabled:opacity-60 ${controlCls}`}
+                        title={isZh ? "重新检测权限状态" : "Re-check permission"}
+                      >
+                        <RefreshCw
+                          className={`h-3 w-3 ${checkingPerm ? "animate-spin" : ""}`}
+                        />
+                        <span>{isZh ? "检测" : "Check"}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {permCheckNote && (
+                    <div
+                      className={`rounded-lg px-2.5 py-1.5 text-[11px] ${
+                        quickReadPermissions?.accessibilityGranted
+                          ? "bg-emerald-500/10 text-emerald-400"
+                          : "bg-amber-500/10 text-amber-400"
+                      }`}
+                    >
+                      {permCheckNote}
+                    </div>
+                  )}
+
+                  {!quickReadPermissions?.accessibilityGranted &&
+                    inTauri &&
+                    quickReadPermissions?.platform === "macos" && (
+                      <div
+                        className={`space-y-2 border-t pt-2.5 text-[11px] text-[var(--text-muted)] ${dividerCls}`}
+                      >
+                        <p className="leading-5">
+                          {quickReadPermissions.isDevBuild
+                            ? isZh
+                              ? "提示：当前是开发调试进程（与 /Applications 里已安装的正式版不同）。在「辅助功能」里需要勾选的是下面这个当前程序（若之前勾选过旧编译版本，请先点「-」移除再重新「+」添加），或者授权启动它的终端/IDE。"
+                              : "Note: Dev mode runs an unsigned debug binary (separate from /Applications). Add this exact binary (or its parent terminal/IDE) in Accessibility, or remove & re-add if rebuilt."
+                            : isZh
+                              ? "如果已勾选仍提示未授权，请先在系统「辅助功能」列表中点「-」移除旧记录再重新添加，然后重启应用。"
+                              : "If already enabled, remove (-) the stale entry in Accessibility, re-add it, and restart."}
+                        </p>
+                        {quickReadPermissions.executablePath && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <code
+                              className="min-w-0 flex-1 truncate rounded border px-2 py-1 font-mono text-[10px]"
+                              style={{
+                                borderColor: "var(--border-subtle)",
+                                backgroundColor: "var(--bg-ctrl)",
+                                color: "var(--text-secondary)",
+                              }}
+                              title={quickReadPermissions.executablePath}
+                            >
+                              {quickReadPermissions.executablePath}
+                            </code>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void revealInFileManagerBridge(
+                                  quickReadPermissions.executablePath
+                                )
+                              }
+                              className={`inline-flex shrink-0 items-center gap-1 font-medium ${controlCls}`}
+                            >
+                              <FolderOpen className="h-3 w-3" />
+                              <span>{isZh ? "在 Finder 中定位" : "Reveal"}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void invoke("restart_app")}
+                              className={`inline-flex shrink-0 items-center gap-1 font-medium ${controlCls}`}
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                              <span>{isZh ? "重启生效" : "Restart"}</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                </div>
+
+                {/* Master Toggle + Click Mode */}
+                <div className={`${subCardCls} space-y-3.5`}>
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-semibold">
+                        {isZh ? "启用全局划词悬浮球" : "Enable Global Selection Orb"}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                        {isZh
+                          ? "在其他软件拖选或双击选中文字后，自动在光标旁浮现小球"
+                          : "Automatically show the floating orb near cursor when selecting text"}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={quickReadSettings.enabled}
+                      onClick={() =>
+                        onChangeQuickReadSettings({
+                          ...quickReadSettings,
+                          enabled: !quickReadSettings.enabled,
+                        })
+                      }
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition ${
+                        quickReadSettings.enabled
+                          ? "bg-emerald-500"
+                          : isDark
+                            ? "bg-slate-700"
+                            : "bg-slate-300"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
+                          quickReadSettings.enabled
+                            ? "translate-x-4"
+                            : "translate-x-0.5"
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  <div className={`border-t pt-3 ${dividerCls}`}>
+                    <div className="mb-2 text-xs font-semibold">
+                      {isZh ? "点击悬浮球后的默认动作" : "Orb Click Action"}
+                    </div>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {(
+                        [
+                          {
+                            id: "direct" as const,
+                            title: isZh ? "直接合成并播放（推荐）" : "Synthesize & Play Immediately",
+                            desc: isZh
+                              ? "点一下小球立刻出声，原地变为迷你播放条；点旁边 ⋯ 可展开菜单"
+                              : "One click plays audio in a mini capsule; click ⋯ for menu",
+                          },
+                          {
+                            id: "menu" as const,
+                            title: isZh ? "先展开功能菜单" : "Open Action Menu First",
+                            desc: isZh
+                              ? "点击小球先选择朗读、换音色、发送到主窗口或保存 MP3"
+                              : "Choose voice, send to main studio, or quick-save MP3",
+                          },
+                        ] as const
+                      ).map((opt) => {
+                        const active = quickReadSettings.clickMode === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() =>
+                              onChangeQuickReadSettings({
+                                ...quickReadSettings,
+                                clickMode: opt.id,
+                              })
+                            }
+                            className="rounded-xl border p-2.5 text-left transition"
+                            style={{
+                              borderColor: active
+                                ? "var(--border-focus)"
+                                : "var(--border-subtle)",
+                              backgroundColor: active
+                                ? "var(--nav-active-bg)"
+                                : "transparent",
+                            }}
+                          >
+                            <div className="text-xs font-semibold">{opt.title}</div>
+                            <div className="mt-0.5 text-[11px] leading-4 text-[var(--text-muted)]">
+                              {opt.desc}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Global Shortcut */}
+                <div className={`${subCardCls} space-y-3`}>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-start gap-2">
+                      <Keyboard className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+                      <div>
+                        <div className="text-xs font-semibold">
+                          {isZh ? "全局快捷键朗读（零误触）" : "Global Shortcut"}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                          {isZh
+                            ? "在任何软件选中文字后按下快捷键，直接取词并触发朗读"
+                            : "Press shortcut after selecting text in any app to read immediately"}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={quickReadSettings.shortcutEnabled}
+                      onClick={() =>
+                        onChangeQuickReadSettings({
+                          ...quickReadSettings,
+                          shortcutEnabled: !quickReadSettings.shortcutEnabled,
+                        })
+                      }
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition ${
+                        quickReadSettings.shortcutEnabled
+                          ? "bg-emerald-500"
+                          : isDark
+                            ? "bg-slate-700"
+                            : "bg-slate-300"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
+                          quickReadSettings.shortcutEnabled
+                            ? "translate-x-4"
+                            : "translate-x-0.5"
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {quickReadSettings.shortcutEnabled && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {["Alt+S", "Alt+R", "CommandOrControl+Shift+S"].map(
+                          (sc) => {
+                            const selected = quickReadSettings.shortcut === sc;
+                            return (
+                              <button
+                                key={sc}
+                                type="button"
+                                onClick={() =>
+                                  onChangeQuickReadSettings({
+                                    ...quickReadSettings,
+                                    shortcut: sc,
+                                  })
+                                }
+                                className="rounded-lg border px-2.5 py-1 font-mono text-[11px] transition"
+                                style={{
+                                  borderColor: selected
+                                    ? "var(--border-focus)"
+                                    : "var(--border-subtle)",
+                                  backgroundColor: selected
+                                    ? "var(--nav-active-bg)"
+                                    : "transparent",
+                                }}
+                              >
+                                {sc}
+                              </button>
+                            );
+                          }
+                        )}
+                      </div>
+                      <span className="text-[11px] text-[var(--text-muted)]">
+                        {quickReadPermissions?.shortcutError
+                          ? `⚠ ${quickReadPermissions.shortcutError}`
+                          : quickReadPermissions?.shortcutRegistered
+                            ? isZh
+                              ? "● 快捷键已注册"
+                              : "● Registered"
+                            : ""}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Auto Language Detection & Voices */}
+                <div className={`${subCardCls} space-y-3`}>
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-semibold">
+                        {isZh
+                          ? "自动识别语种并匹配音色"
+                          : "Auto-Detect Language & Voice"}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                        {isZh
+                          ? "划选中文自动用中文音色，划选英文自动切英文音色"
+                          : "Automatically switch voice based on selected text language"}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={quickReadSettings.autoDetectLanguage}
+                      onClick={() =>
+                        onChangeQuickReadSettings({
+                          ...quickReadSettings,
+                          autoDetectLanguage: !quickReadSettings.autoDetectLanguage,
+                        })
+                      }
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition ${
+                        quickReadSettings.autoDetectLanguage
+                          ? "bg-emerald-500"
+                          : isDark
+                            ? "bg-slate-700"
+                            : "bg-slate-300"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
+                          quickReadSettings.autoDetectLanguage
+                            ? "translate-x-4"
+                            : "translate-x-0.5"
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <label className="space-y-1">
+                      <span className="text-[11px] text-[var(--text-muted)]">
+                        {isZh ? "中文默认音色" : "Chinese Voice"}
+                      </span>
+                      <select
+                        value={quickReadSettings.zhVoice}
+                        onChange={(e) =>
+                          onChangeQuickReadSettings({
+                            ...quickReadSettings,
+                            zhVoice: e.target.value,
+                          })
+                        }
+                        className={`w-full ${controlCls}`}
+                      >
+                        {voices
+                          .filter((v) => v.locale.startsWith("zh"))
+                          .slice(0, 20)
+                          .map((v) => (
+                            <option key={v.shortName} value={v.shortName}>
+                              {v.friendlyName}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-[11px] text-[var(--text-muted)]">
+                        {isZh ? "英文默认音色" : "English Voice"}
+                      </span>
+                      <select
+                        value={quickReadSettings.enVoice}
+                        onChange={(e) =>
+                          onChangeQuickReadSettings({
+                            ...quickReadSettings,
+                            enVoice: e.target.value,
+                          })
+                        }
+                        className={`w-full ${controlCls}`}
+                      >
+                        {voices
+                          .filter((v) => v.locale.startsWith("en"))
+                          .slice(0, 20)
+                          .map((v) => (
+                            <option key={v.shortName} value={v.shortName}>
+                              {v.friendlyName}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                  </div>
+                </div>
+
+                {/* History Separation & Tray Behavior */}
+                <div className={`${subCardCls} space-y-3`}>
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-semibold">
+                        {isZh
+                          ? "自动归档到「划词摘录」"
+                          : "Auto-Save to Quick Reads"}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                        {isZh
+                          ? "悬浮球播放过的文本自动保存到左侧「划词摘录」独立分类，可随时回听或转为正式文档"
+                          : "Keep quick-read history separated from your authored documents"}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={quickReadSettings.autoSaveHistory}
+                      onClick={() =>
+                        onChangeQuickReadSettings({
+                          ...quickReadSettings,
+                          autoSaveHistory: !quickReadSettings.autoSaveHistory,
+                        })
+                      }
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition ${
+                        quickReadSettings.autoSaveHistory
+                          ? "bg-emerald-500"
+                          : isDark
+                            ? "bg-slate-700"
+                            : "bg-slate-300"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
+                          quickReadSettings.autoSaveHistory
+                            ? "translate-x-4"
+                            : "translate-x-0.5"
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  <div className={`flex items-center justify-between gap-3 border-t pt-3 ${dividerCls}`}>
+                    <div>
+                      <div className="text-xs font-semibold">
+                        {isZh
+                          ? "关闭主窗口时最小化到系统托盘"
+                          : "Keep Running in System Tray"}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                        {isZh
+                          ? "关掉主窗口后后台常驻，随时在其他软件里划词朗读"
+                          : "Closing the main window hides it to tray so Quick Read stays active"}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={quickReadSettings.closeToTray}
+                      onClick={() =>
+                        onChangeQuickReadSettings({
+                          ...quickReadSettings,
+                          closeToTray: !quickReadSettings.closeToTray,
+                        })
+                      }
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition ${
+                        quickReadSettings.closeToTray
+                          ? "bg-emerald-500"
+                          : isDark
+                            ? "bg-slate-700"
+                            : "bg-slate-300"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
+                          quickReadSettings.closeToTray
+                            ? "translate-x-4"
+                            : "translate-x-0.5"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Live Test Button */}
+                {inTauri && (
+                  <div className="flex items-center justify-between gap-3 pt-1">
+                    <span className="text-[11px] text-[var(--text-muted)]">
+                      {isZh
+                        ? "点右侧按钮立即在光标旁唤出真实悬浮球体验效果："
+                        : "Summon the real floating orb near your cursor to test:"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void triggerQuickReadDemoBridge(
+                          isZh
+                            ? "你好，这是 Text to Voice Studio 全局划词朗读悬浮球。点一下就可以立刻合成并播放语音！"
+                            : "Hello! This is the Text to Voice Studio Quick Read floating orb. Click once to synthesize and play!",
+                          false
+                        )
+                      }
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition"
+                      style={{
+                        backgroundColor: "var(--cta-bg)",
+                        color: "var(--cta-text)",
+                      }}
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                      <span>{isZh ? "立即测试悬浮球" : "Test Floating Orb"}</span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>

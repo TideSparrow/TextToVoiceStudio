@@ -55,9 +55,62 @@ export interface SynthesisResponse {
   isSimulated: boolean;
 }
 
+export type DocumentKind = "authored" | "quick-read";
+
 export interface StudioDocument {
   id: string;
   title: string;
   markdown: string;
   updatedAt: string;
+  kind?: DocumentKind;
+  sourceVoice?: string;
+  detectedLang?: string;
+}
+
+export interface QuickReadSettings {
+  enabled: boolean;
+  clickMode: "direct" | "menu";
+  shortcutEnabled: boolean;
+  shortcut: string;
+  autoDetectLanguage: boolean;
+  zhVoice: string;
+  enVoice: string;
+  jaVoice: string;
+  koVoice: string;
+  rate: string;
+  autoSaveHistory: boolean;
+  closeToTray: boolean;
+  theme: string;
+}
+
+export interface QuickReadPermissionStatus {
+  platform: "macos" | "windows" | "linux" | string;
+  accessibilityGranted: boolean;
+  monitorRunning: boolean;
+  shortcutRegistered: boolean;
+  shortcutError: string | null;
+  executablePath: string;
+  isDevBuild: boolean;
+}
+
+export interface QuickReadSelectionPayload {
+  id: string;
+  text: string;
+  trigger: "selection" | "shortcut" | "demo" | string;
+  autoPlay: boolean;
+  x: number;
+  y: number;
+}
+
+export interface QuickReadClipPayload {
+  text: string;
+  voice: string;
+  detectedLang: string;
+  focusMain: boolean;
+  autoSynthesize: boolean;
+}
+
+export interface QuickReadSynthResponse {
+  audioBase64: string;
+  durationSecs: number;
 }

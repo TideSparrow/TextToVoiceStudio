@@ -8,13 +8,20 @@ import {
   Square,
   Volume2,
 } from "lucide-react";
+import type { LocaleCode } from "../i18n/locales";
 import type { VoiceInfo } from "../lib/types";
+import {
+  getVoiceDisplayMeta,
+  type VoiceAliasMap,
+} from "../lib/voiceAliases";
 
 interface VoicePickerDropdownProps {
   voices: VoiceInfo[];
   recentVoices: VoiceInfo[];
   recommendedVoices: VoiceInfo[];
   otherVoices: VoiceInfo[];
+  voiceAliases: VoiceAliasMap;
+  locale: LocaleCode;
   selectedVoice: string;
   onSelect: (shortName: string) => void;
   onPreview: (voice: VoiceInfo) => void;
@@ -23,6 +30,7 @@ interface VoicePickerDropdownProps {
   recentLabel: string;
   recommendedLabel: string;
   allVoicesLabel: string;
+  searchPlaceholder?: string;
   isDark: boolean;
 }
 
@@ -31,6 +39,8 @@ export function VoicePickerDropdown({
   recentVoices,
   recommendedVoices,
   otherVoices,
+  voiceAliases,
+  locale,
   selectedVoice,
   onSelect,
   onPreview,
@@ -39,6 +49,7 @@ export function VoicePickerDropdown({
   recentLabel,
   recommendedLabel,
   allVoicesLabel,
+  searchPlaceholder,
   isDark: _isDark,
 }: VoicePickerDropdownProps) {
   const [open, setOpen] = useState(false);
@@ -49,6 +60,14 @@ export function VoicePickerDropdown({
   const activeVoice = useMemo(
     () => voices.find((v) => v.shortName === selectedVoice) ?? voices[0],
     [voices, selectedVoice]
+  );
+
+  const activeMeta = useMemo(
+    () =>
+      activeVoice
+        ? getVoiceDisplayMeta(activeVoice, voiceAliases, locale)
+        : null,
+    [activeVoice, voiceAliases, locale]
   );
 
   useEffect(() => {
@@ -75,10 +94,7 @@ export function VoicePickerDropdown({
   const { filteredRecent, filteredRec, filteredOther } = useMemo(() => {
     const q = query.trim().toLowerCase();
     const matches = (v: VoiceInfo) =>
-      !q ||
-      v.friendlyName.toLowerCase().includes(q) ||
-      v.shortName.toLowerCase().includes(q) ||
-      v.locale.toLowerCase().includes(q);
+      !q || getVoiceDisplayMeta(v, voiceAliases, locale).searchText.includes(q);
     const recentMatched = recentVoices.filter(matches);
     const recentIds = new Set(recentMatched.map((v) => v.shortName));
     return {
@@ -90,12 +106,13 @@ export function VoicePickerDropdown({
         .filter((v) => !recentIds.has(v.shortName) && matches(v))
         .slice(0, 80),
     };
-  }, [query, recentVoices, recommendedVoices, otherVoices]);
+  }, [query, recentVoices, recommendedVoices, otherVoices, voiceAliases, locale]);
 
   function renderVoiceRow(v: VoiceInfo, isRecommended: boolean) {
     const isSelected = v.shortName === selectedVoice;
     const isLoading = loadingPreviewVoice === v.shortName;
     const isPlaying = playingPreviewVoice === v.shortName;
+    const meta = getVoiceDisplayMeta(v, voiceAliases, locale);
 
     return (
       <div
@@ -122,9 +139,20 @@ export function VoicePickerDropdown({
             ) : null}
           </span>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-xs font-medium">{v.friendlyName}</div>
+            <div className="flex items-center gap-1.5">
+              <span className="truncate text-xs font-medium">
+                {meta.displayName}
+              </span>
+              {meta.personaTag && (
+                <span className="shrink-0 rounded px-1 py-0.5 text-[9px] font-medium text-[var(--text-secondary)] bg-[var(--bg-ctrl)]">
+                  {meta.personaTag}
+                </span>
+              )}
+            </div>
             <div className="truncate font-mono text-[10px] text-[var(--text-muted)]">
-              {v.locale} · {v.gender}
+              {meta.hasCustomAlias
+                ? `${meta.defaultName} · ${v.locale} · ${v.gender}`
+                : `${v.locale} · ${v.gender}`}
             </div>
           </div>
         </button>
@@ -170,7 +198,7 @@ export function VoicePickerDropdown({
       >
         <Volume2 className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
         <span className="truncate">
-          {activeVoice?.friendlyName ?? selectedVoice}
+          {activeMeta?.compactLabel ?? activeVoice?.friendlyName ?? selectedVoice}
         </span>
         <ChevronDown
           className={`h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition-transform ${
@@ -199,7 +227,9 @@ export function VoicePickerDropdown({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search voice (zh-CN, en-US, Yunxi...)"
+              placeholder={
+                searchPlaceholder ?? "Search alias, voice (zh-CN, Yunxi...)"
+              }
               className="w-full bg-transparent text-xs text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)]"
             />
           </div>
