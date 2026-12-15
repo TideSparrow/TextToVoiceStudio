@@ -89,6 +89,8 @@ export interface TranslationDict {
   previewTitle: string;
   clickToJumpHint: string;
   blocksCount: string;
+  charsCount: string;
+  rawCharsTooltip: string;
   cacheStatus: string;
   insertVoiceChip: string;
   exportMp3: string;
@@ -223,6 +225,8 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     previewTitle: "Interactive Reader Preview",
     clickToJumpHint: "Click any sentence to jump playback",
     blocksCount: "blocks",
+    charsCount: "chars",
+    rawCharsTooltip: "Raw Markdown",
     cacheStatus: "SHA-256 incremental sync",
     insertVoiceChip: "Voice override",
     exportMp3: "MP3",
@@ -355,6 +359,8 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     previewTitle: "实时句级高亮预览",
     clickToJumpHint: "点击任意句子即可跳转播放",
     blocksCount: "个段落块",
+    charsCount: "字",
+    rawCharsTooltip: "原文总字符",
     cacheStatus: "SHA-256 增量同步",
     insertVoiceChip: "切换段落音色",
     exportMp3: "导出 MP3",
@@ -487,6 +493,8 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     previewTitle: "リアルタイム文ハイライト",
     clickToJumpHint: "文をクリックするとその位置から再生します",
     blocksCount: "ブロック",
+    charsCount: "文字",
+    rawCharsTooltip: "原文文字数",
     cacheStatus: "SHA-256 差分同期",
     insertVoiceChip: "音声を指定",
     exportMp3: "MP3",
@@ -619,6 +627,8 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     previewTitle: "실시간 문장 하이라이트 미리보기",
     clickToJumpHint: "문장을 클릭하면 해당 위치로 바로 이동합니다",
     blocksCount: "블록",
+    charsCount: "자",
+    rawCharsTooltip: "원문 글자 수",
     cacheStatus: "SHA-256 증분 동기화",
     insertVoiceChip: "음성 지정",
     exportMp3: "MP3",
@@ -751,6 +761,8 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     previewTitle: "Lector interactivo en vivo",
     clickToJumpHint: "Haz clic en cualquier frase para saltar",
     blocksCount: "bloques",
+    charsCount: "caracteres",
+    rawCharsTooltip: "Markdown original",
     cacheStatus: "Caché incremental SHA-256",
     insertVoiceChip: "Cambiar voz",
     exportMp3: "MP3",
@@ -883,6 +895,8 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     previewTitle: "Lecteur interactif synchronisé",
     clickToJumpHint: "Cliquez sur une phrase pour y accéder",
     blocksCount: "blocs",
+    charsCount: "caractères",
+    rawCharsTooltip: "Markdown brut",
     cacheStatus: "Sync incrémentale SHA-256",
     insertVoiceChip: "Voix du bloc",
     exportMp3: "MP3",

@@ -402,6 +402,20 @@ export default function App() {
     [activeDoc.markdown, selectedVoice, rate, pitch]
   );
 
+  const speakableCharCount = useMemo(
+    () =>
+      parsedBlocks.reduce(
+        (sum, blk) => sum + Array.from(blk.plainText).length,
+        0
+      ),
+    [parsedBlocks]
+  );
+
+  const rawCharCount = useMemo(
+    () => Array.from(activeDoc.markdown).length,
+    [activeDoc.markdown]
+  );
+
   const recommendedVoiceSet = useMemo(() => {
     const opt = LOCALE_OPTIONS.find((l) => l.code === locale);
     return new Set(opt?.recommendedVoices ?? []);
@@ -1358,6 +1372,16 @@ export default function App() {
                     >
                       {parsedBlocks.length} {t.blocksCount}
                     </span>
+                    <span
+                      title={`${t.rawCharsTooltip}: ${rawCharCount.toLocaleString()}`}
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums ${
+                        isDark
+                          ? "bg-slate-800 text-slate-400"
+                          : "bg-slate-100 text-slate-500"
+                      }`}
+                    >
+                      {speakableCharCount.toLocaleString()} {t.charsCount}
+                    </span>
                   </div>
                   <button
                     type="button"
@@ -1387,7 +1411,7 @@ export default function App() {
                           ? "border-slate-800 bg-[#0F1924] text-slate-300"
                           : "border-slate-200 bg-white text-slate-600"
                       }`}
-                      title={`SHA-256: ${blk.contentHash}`}
+                      title={`${Array.from(blk.plainText).length.toLocaleString()} ${t.charsCount} · SHA-256: ${blk.contentHash}`}
                     >
                       <span className="font-mono text-[10px] text-slate-500">
                         {blk.id}
