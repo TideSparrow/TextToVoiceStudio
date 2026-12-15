@@ -317,20 +317,18 @@ pub fn sync_global_shortcut(app: &AppHandle, state: &QuickReadState) {
 
     let shortcut_str = settings.shortcut.trim().to_string();
     let app_handle = app.clone();
-    let state_clone = state.clone();
 
     match gs.on_shortcut(shortcut_str.as_str(), move |_app, _shortcut, event| {
         if event.state != ShortcutState::Pressed {
             return;
         }
         let app_h = app_handle.clone();
-        let st = state_clone.clone();
         std::thread::spawn(move || {
             let (cx, cy) = get_cursor_position().unwrap_or((360.0, 220.0));
             if let Some(text) = capture_selected_text() {
-                let s = st.get_settings();
-                let auto_play = s.click_mode == "direct";
-                let _ = show_quick_read_orb(&app_h, text, "shortcut", auto_play, cx, cy);
+                // Always summon the floating orb in the same idle state as drag-selection
+                // so the user decides when to click to synthesize.
+                let _ = show_quick_read_orb(&app_h, text, "shortcut", false, cx, cy);
             }
         });
     }) {
@@ -391,6 +389,13 @@ pub fn request_accessibility_permission() -> bool {
     #[cfg(not(target_os = "macos"))]
     {
         true
+    }
+}
+
+pub fn deactivate_app_after_orb_hide() {
+    #[cfg(target_os = "macos")]
+    {
+        macos::deactivate_app();
     }
 }
 
@@ -587,6 +592,35 @@ mod macos {
         ) -> CGEventRef;
         fn CGEventSetFlags(event: CGEventRef, flags: u64);
         fn CGEventPost(tap: u32, event: CGEventRef);
+    }
+
+    #[link(name = "objc")]
+    extern "C" {
+        fn objc_getClass(name: *const c_char) -> *mut c_void;
+        fn sel_registerName(name: *const c_char) -> *mut c_void;
+        fn objc_msgSend();
+    }
+
+    pub fn deactivate_app() {
+        unsafe {
+            let cls_name = std::ffi::CString::new("NSApplication").unwrap();
+            let sel_shared = std::ffi::CString::new("sharedApplication").unwrap();
+            let sel_deactivate = std::ffi::CString::new("deactivate").unwrap();
+
+            let cls = objc_getClass(cls_name.as_ptr());
+            if cls.is_null() {
+                return;
+            }
+            let get_shared: extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void =
+                std::mem::transmute(objc_msgSend as *const ());
+            let app = get_shared(cls, sel_registerName(sel_shared.as_ptr()));
+            if app.is_null() {
+                return;
+            }
+            let call_void: extern "C" fn(*mut c_void, *mut c_void) =
+                std::mem::transmute(objc_msgSend as *const ());
+            call_void(app, sel_registerName(sel_deactivate.as_ptr()));
+        }
     }
 
     pub fn is_accessibility_trusted() -> bool {
@@ -799,6 +833,7 @@ mod macos {
                         ctx.state.orb_busy_playing.store(false, Ordering::Relaxed);
                         let _ = ctx.app.emit_to(QUICK_READ_WINDOW_LABEL, "quick-read:dismiss", ());
                         let _ = win.hide();
+                        deactivate_app();
                     }
                 }
             }

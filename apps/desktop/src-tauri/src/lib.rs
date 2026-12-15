@@ -992,6 +992,8 @@ fn quick_read_hide_window(
         if let Some(win) = app.get_webview_window(quick_read::QUICK_READ_WINDOW_LABEL) {
             let _ = win.hide();
         }
+        // Prevent macOS from automatically bringing the main window to front when hiding the floating orb
+        quick_read::deactivate_app_after_orb_hide();
     }
     #[cfg(not(desktop))]
     let _ = app;
