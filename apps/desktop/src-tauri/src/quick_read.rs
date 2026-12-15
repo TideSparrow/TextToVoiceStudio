@@ -102,6 +102,7 @@ pub struct QuickReadState {
     pub settings: Arc<StdMutex<QuickReadSettings>>,
     pub monitor_running: Arc<AtomicBool>,
     pub orb_busy_playing: Arc<AtomicBool>,
+    pub orb_opened_from_external: Arc<AtomicBool>,
     pub shortcut_registered: Arc<AtomicBool>,
     pub shortcut_error: Arc<StdMutex<Option<String>>>,
     pub active_shortcut: Arc<StdMutex<Option<String>>>,
@@ -114,6 +115,7 @@ impl QuickReadState {
             settings: Arc::new(StdMutex::new(initial_settings)),
             monitor_running: Arc::new(AtomicBool::new(false)),
             orb_busy_playing: Arc::new(AtomicBool::new(false)),
+            orb_opened_from_external: Arc::new(AtomicBool::new(false)),
             shortcut_registered: Arc::new(AtomicBool::new(false)),
             shortcut_error: Arc::new(StdMutex::new(None)),
             active_shortcut: Arc::new(StdMutex::new(None)),
@@ -276,6 +278,9 @@ pub fn show_quick_read_orb(
     };
 
     if let Some(qr_state) = app.try_state::<QuickReadState>() {
+        qr_state
+            .orb_opened_from_external
+            .store(trigger != "demo", Ordering::Relaxed);
         qr_state.set_latest_selection(Some(payload.clone()));
     }
 
@@ -392,11 +397,25 @@ pub fn request_accessibility_permission() -> bool {
     }
 }
 
-pub fn deactivate_app_after_orb_hide() {
-    #[cfg(target_os = "macos")]
+pub fn hide_orb_without_activating_main(app: &AppHandle, state: &QuickReadState) {
+    state.orb_busy_playing.store(false, Ordering::Relaxed);
+    let from_external = state.orb_opened_from_external.swap(false, Ordering::Relaxed);
+
+    #[cfg(desktop)]
     {
-        macos::deactivate_app();
+        let app_handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if let Some(win) = app_handle.get_webview_window(QUICK_READ_WINDOW_LABEL) {
+                let _ = win.hide();
+            }
+            #[cfg(target_os = "macos")]
+            if from_external {
+                macos::hide_app();
+            }
+        });
     }
+    #[cfg(not(desktop))]
+    let _ = (app, from_external);
 }
 
 pub fn open_accessibility_settings() -> Result<(), String> {
@@ -601,11 +620,11 @@ mod macos {
         fn objc_msgSend();
     }
 
-    pub fn deactivate_app() {
+    pub fn hide_app() {
         unsafe {
             let cls_name = std::ffi::CString::new("NSApplication").unwrap();
             let sel_shared = std::ffi::CString::new("sharedApplication").unwrap();
-            let sel_deactivate = std::ffi::CString::new("deactivate").unwrap();
+            let sel_hide = std::ffi::CString::new("hide:").unwrap();
 
             let cls = objc_getClass(cls_name.as_ptr());
             if cls.is_null() {
@@ -617,9 +636,9 @@ mod macos {
             if app.is_null() {
                 return;
             }
-            let call_void: extern "C" fn(*mut c_void, *mut c_void) =
+            let call_hide: extern "C" fn(*mut c_void, *mut c_void, *mut c_void) =
                 std::mem::transmute(objc_msgSend as *const ());
-            call_void(app, sel_registerName(sel_deactivate.as_ptr()));
+            call_hide(app, sel_registerName(sel_hide.as_ptr()), std::ptr::null_mut());
         }
     }
 
@@ -830,10 +849,8 @@ mod macos {
             if keycode == K_VK_ESCAPE {
                 if let Some(win) = ctx.app.get_webview_window(QUICK_READ_WINDOW_LABEL) {
                     if win.is_visible().unwrap_or(false) {
-                        ctx.state.orb_busy_playing.store(false, Ordering::Relaxed);
                         let _ = ctx.app.emit_to(QUICK_READ_WINDOW_LABEL, "quick-read:dismiss", ());
-                        let _ = win.hide();
-                        deactivate_app();
+                        hide_orb_without_activating_main(&ctx.app, &ctx.state);
                     }
                 }
             }

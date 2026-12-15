@@ -2836,6 +2836,10 @@ export default function App() {
         controlCls={controlCls}
         inTauri={inTauri}
         voices={voices}
+        voiceAliases={voiceAliases}
+        onPreviewVoice={(v) => void handlePreviewVoice(v)}
+        loadingPreviewVoice={loadingPreviewVoice}
+        playingPreviewVoice={playingPreviewVoice}
         quickReadSettings={quickReadSettings}
         quickReadPermissions={quickReadPermissions}
         onChangeQuickReadSettings={(next) =>

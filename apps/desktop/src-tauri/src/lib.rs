@@ -984,19 +984,7 @@ fn quick_read_hide_window(
     app: tauri::AppHandle,
     qr_state: State<'_, quick_read::QuickReadState>,
 ) -> Result<(), String> {
-    use std::sync::atomic::Ordering;
-    qr_state.orb_busy_playing.store(false, Ordering::Relaxed);
-    #[cfg(desktop)]
-    {
-        use tauri::Manager;
-        if let Some(win) = app.get_webview_window(quick_read::QUICK_READ_WINDOW_LABEL) {
-            let _ = win.hide();
-        }
-        // Prevent macOS from automatically bringing the main window to front when hiding the floating orb
-        quick_read::deactivate_app_after_orb_hide();
-    }
-    #[cfg(not(desktop))]
-    let _ = app;
+    quick_read::hide_orb_without_activating_main(&app, &qr_state);
     Ok(())
 }
 

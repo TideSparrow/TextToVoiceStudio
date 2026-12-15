@@ -493,10 +493,6 @@ export function QuickReadOrbApp() {
   return (
     <div
       className="flex h-full w-full items-start justify-start bg-transparent p-1.5 select-none"
-      onMouseEnter={() => {
-        // Ensure first click on macOS floating window fires immediately instead of being consumed by activation
-        getCurrentWindow().setFocus().catch(() => {});
-      }}
       onContextMenu={(e) => {
         e.preventDefault();
         if (viewState === "orb") handleOpenMenu();

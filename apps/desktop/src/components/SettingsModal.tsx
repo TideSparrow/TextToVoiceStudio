@@ -40,6 +40,8 @@ import {
   ThemeMiniPreview,
   THEME_VISUALS,
 } from "./ThemePicker";
+import { VoicePickerDropdown } from "./VoicePickerDropdown";
+import type { VoiceAliasMap } from "../lib/voiceAliases";
 import {
   BUY_ME_A_COFFEE_URL,
   getMcpServerInfoBridge,
@@ -102,6 +104,10 @@ interface SettingsModalProps {
   controlCls: string;
   inTauri: boolean;
   voices: VoiceInfo[];
+  voiceAliases: VoiceAliasMap;
+  onPreviewVoice: (voice: VoiceInfo) => void;
+  loadingPreviewVoice: string | null;
+  playingPreviewVoice: string | null;
   quickReadSettings: QuickReadSettings;
   quickReadPermissions: QuickReadPermissionStatus | null;
   onChangeQuickReadSettings: (next: QuickReadSettings) => void;
@@ -136,6 +142,10 @@ export function SettingsModal({
   controlCls,
   inTauri,
   voices,
+  voiceAliases,
+  onPreviewVoice,
+  loadingPreviewVoice,
+  playingPreviewVoice,
   quickReadSettings,
   quickReadPermissions,
   onChangeQuickReadSettings,
@@ -157,6 +167,39 @@ export function SettingsModal({
   const [checkingPerm, setCheckingPerm] = useState(false);
   const [permCheckNote, setPermCheckNote] = useState<string | null>(null);
   const [recordingShortcut, setRecordingShortcut] = useState(false);
+
+  const zhVoices = useMemo(
+    () => voices.filter((v) => v.locale.toLowerCase().startsWith("zh")),
+    [voices]
+  );
+  const enVoices = useMemo(
+    () => voices.filter((v) => v.locale.toLowerCase().startsWith("en")),
+    [voices]
+  );
+  const zhRecommendedVoices = useMemo(
+    () =>
+      zhVoices.filter((v) =>
+        [
+          "zh-CN-XiaoxiaoNeural",
+          "zh-CN-YunxiNeural",
+          "zh-CN-YunjianNeural",
+          "zh-CN-XiaoyiNeural",
+        ].includes(v.shortName)
+      ),
+    [zhVoices]
+  );
+  const enRecommendedVoices = useMemo(
+    () =>
+      enVoices.filter((v) =>
+        [
+          "en-US-AvaMultilingualNeural",
+          "en-US-AndrewMultilingualNeural",
+          "en-GB-SoniaNeural",
+          "en-US-BrianMultilingualNeural",
+        ].includes(v.shortName)
+      ),
+    [enVoices]
+  );
 
   // Capture custom global shortcut combo when recording
   useEffect(() => {
@@ -1786,57 +1829,73 @@ export function SettingsModal({
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                    <label className="space-y-1">
-                      <span className="text-[11px] text-[var(--text-muted)]">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div className="space-y-1">
+                      <span className="block text-[11px] text-[var(--text-muted)]">
                         {isZh ? "中文默认音色" : "Chinese Voice"}
                       </span>
-                      <select
-                        value={quickReadSettings.zhVoice}
-                        onChange={(e) =>
+                      <VoicePickerDropdown
+                        voices={zhVoices.length > 0 ? zhVoices : voices}
+                        recentVoices={[]}
+                        recommendedVoices={zhRecommendedVoices}
+                        otherVoices={zhVoices.filter(
+                          (v) =>
+                            !zhRecommendedVoices.some(
+                              (r) => r.shortName === v.shortName
+                            )
+                        )}
+                        voiceAliases={voiceAliases}
+                        locale={locale}
+                        selectedVoice={quickReadSettings.zhVoice}
+                        onSelect={(shortName) =>
                           onChangeQuickReadSettings({
                             ...quickReadSettings,
-                            zhVoice: e.target.value,
+                            zhVoice: shortName,
                           })
                         }
-                        className={`w-full ${controlCls}`}
-                      >
-                        {voices
-                          .filter((v) => v.locale.startsWith("zh"))
-                          .slice(0, 20)
-                          .map((v) => (
-                            <option key={v.shortName} value={v.shortName}>
-                              {v.friendlyName}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
-                    <label className="space-y-1">
-                      <span className="text-[11px] text-[var(--text-muted)]">
+                        onPreview={onPreviewVoice}
+                        loadingPreviewVoice={loadingPreviewVoice}
+                        playingPreviewVoice={playingPreviewVoice}
+                        recentLabel={t.recentVoicesGroup}
+                        recommendedLabel={t.recommendedGroup}
+                        allVoicesLabel={t.allVoicesGroup}
+                        isDark={isDark}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <span className="block text-[11px] text-[var(--text-muted)]">
                         {isZh ? "英文默认音色" : "English Voice"}
                       </span>
-                      <select
-                        value={quickReadSettings.enVoice}
-                        onChange={(e) =>
+                      <VoicePickerDropdown
+                        voices={enVoices.length > 0 ? enVoices : voices}
+                        recentVoices={[]}
+                        recommendedVoices={enRecommendedVoices}
+                        otherVoices={enVoices.filter(
+                          (v) =>
+                            !enRecommendedVoices.some(
+                              (r) => r.shortName === v.shortName
+                            )
+                        )}
+                        voiceAliases={voiceAliases}
+                        locale={locale}
+                        selectedVoice={quickReadSettings.enVoice}
+                        onSelect={(shortName) =>
                           onChangeQuickReadSettings({
                             ...quickReadSettings,
-                            enVoice: e.target.value,
+                            enVoice: shortName,
                           })
                         }
-                        className={`w-full ${controlCls}`}
-                      >
-                        {voices
-                          .filter((v) => v.locale.startsWith("en"))
-                          .slice(0, 20)
-                          .map((v) => (
-                            <option key={v.shortName} value={v.shortName}>
-                              {v.friendlyName}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
+                        onPreview={onPreviewVoice}
+                        loadingPreviewVoice={loadingPreviewVoice}
+                        playingPreviewVoice={playingPreviewVoice}
+                        recentLabel={t.recentVoicesGroup}
+                        recommendedLabel={t.recommendedGroup}
+                        allVoicesLabel={t.allVoicesGroup}
+                        isDark={isDark}
+                      />
+                    </div>
                     <label className="space-y-1">
-                      <span className="text-[11px] text-[var(--text-muted)]">
+                      <span className="block text-[11px] text-[var(--text-muted)]">
                         {isZh ? "记忆播放倍速" : "Remembered Speed"}
                       </span>
                       <select
