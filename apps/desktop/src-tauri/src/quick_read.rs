@@ -252,10 +252,6 @@ pub fn show_quick_read_orb(
         return Ok(());
     }
 
-    // Position slightly offset from cursor so we don't cover the selected text
-    let target_x = (cursor_x + 12.0).max(16.0);
-    let target_y = (cursor_y - 54.0).max(32.0);
-
     let (init_w, init_h) = if auto_play {
         (244.0, 54.0)
     } else if trigger == "shortcut" {
@@ -269,8 +265,8 @@ pub fn show_quick_read_orb(
         text: trimmed,
         trigger: trigger.to_string(),
         auto_play,
-        x: target_x,
-        y: target_y,
+        x: cursor_x,
+        y: cursor_y,
     };
 
     if let Some(qr_state) = app.try_state::<QuickReadState>() {
@@ -284,10 +280,10 @@ pub fn show_quick_read_orb(
     let payload_for_emit = payload.clone();
     let _ = app.run_on_main_thread(move || {
         if let Ok(win) = ensure_quick_read_window(&app_handle) {
+            let (tx, ty) = resolve_orb_logical_position(&win, cursor_x, cursor_y, init_w, init_h);
             let _ = win.set_size(LogicalSize::new(init_w, init_h));
-            let _ = win.set_position(LogicalPosition::new(target_x, target_y));
-            let _ = win.set_always_on_top(true);
-            let _ = win.show();
+            let _ = win.set_position(LogicalPosition::new(tx, ty));
+            show_window_without_activating(&win);
         }
         let _ = app_handle.emit_to(QUICK_READ_WINDOW_LABEL, "quick-read:selection", payload_for_emit);
     });
@@ -301,9 +297,6 @@ pub fn show_quick_read_notice(
     cursor_x: f64,
     cursor_y: f64,
 ) -> Result<(), String> {
-    let target_x = (cursor_x + 12.0).max(16.0);
-    let target_y = (cursor_y - 54.0).max(32.0);
-
     if let Some(qr_state) = app.try_state::<QuickReadState>() {
         qr_state
             .orb_opened_from_external
@@ -313,14 +306,74 @@ pub fn show_quick_read_notice(
     let app_handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         if let Ok(win) = ensure_quick_read_window(&app_handle) {
+            let (tx, ty) = resolve_orb_logical_position(&win, cursor_x, cursor_y, 320.0, 56.0);
             let _ = win.set_size(LogicalSize::new(320.0, 56.0));
-            let _ = win.set_position(LogicalPosition::new(target_x, target_y));
-            let _ = win.set_always_on_top(true);
-            let _ = win.show();
+            let _ = win.set_position(LogicalPosition::new(tx, ty));
+            show_window_without_activating(&win);
         }
         let _ = app_handle.emit_to(QUICK_READ_WINDOW_LABEL, "quick-read:notice", message);
     });
     Ok(())
+}
+
+/// Convert platform cursor coordinates into clamped logical coordinates so the orb
+/// works accurately on high-DPI Windows displays and never spawns off-screen.
+#[cfg(desktop)]
+fn resolve_orb_logical_position(
+    win: &WebviewWindow,
+    raw_cursor_x: f64,
+    raw_cursor_y: f64,
+    win_w: f64,
+    win_h: f64,
+) -> (f64, f64) {
+    let scale = win.scale_factor().unwrap_or(1.0).max(0.5);
+    // macOS CGEventGetLocation returns logical points; Windows GetCursorPos returns physical pixels.
+    let (cx, cy) = if cfg!(target_os = "windows") {
+        (raw_cursor_x / scale, raw_cursor_y / scale)
+    } else {
+        (raw_cursor_x, raw_cursor_y)
+    };
+
+    let mut tx = cx + 12.0;
+    let mut ty = cy - 54.0;
+
+    if let Ok(Some(mon)) = win.current_monitor() {
+        let m_scale = mon.scale_factor().max(0.5);
+        let m_pos = mon.position();
+        let m_size = mon.size();
+        let min_x = m_pos.x as f64 / m_scale + 12.0;
+        let min_y = m_pos.y as f64 / m_scale + 28.0;
+        let max_x = (m_pos.x as f64 + m_size.width as f64) / m_scale - win_w - 12.0;
+        let max_y = (m_pos.y as f64 + m_size.height as f64) / m_scale - win_h - 12.0;
+        if max_x >= min_x {
+            tx = tx.clamp(min_x, max_x);
+        }
+        if max_y >= min_y {
+            ty = ty.clamp(min_y, max_y);
+        }
+    } else {
+        tx = tx.max(16.0);
+        ty = ty.max(32.0);
+    }
+
+    (tx, ty)
+}
+
+#[cfg(desktop)]
+fn show_window_without_activating(win: &WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    {
+        if macos::show_orb_window_without_activating(win) {
+            return;
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        if windows_impl::show_orb_window_without_activating(win) {
+            return;
+        }
+    }
+    let _ = win.show();
 }
 
 #[cfg(not(desktop))]
@@ -442,7 +495,7 @@ pub fn request_accessibility_permission() -> bool {
 
 pub fn hide_orb_without_activating_main(app: &AppHandle, state: &QuickReadState) {
     state.orb_busy_playing.store(false, Ordering::Relaxed);
-    let from_external = state.orb_opened_from_external.swap(false, Ordering::Relaxed);
+    let _ = state.orb_opened_from_external.swap(false, Ordering::Relaxed);
 
     #[cfg(desktop)]
     {
@@ -451,14 +504,10 @@ pub fn hide_orb_without_activating_main(app: &AppHandle, state: &QuickReadState)
             if let Some(win) = app_handle.get_webview_window(QUICK_READ_WINDOW_LABEL) {
                 let _ = win.hide();
             }
-            #[cfg(target_os = "macos")]
-            if from_external {
-                macos::hide_app();
-            }
         });
     }
     #[cfg(not(desktop))]
-    let _ = (app, from_external);
+    let _ = app;
 }
 
 pub fn open_accessibility_settings() -> Result<(), String> {
@@ -497,7 +546,11 @@ pub fn get_cursor_position() -> Option<(f64, f64)> {
     {
         macos::get_cursor_position()
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        windows_impl::get_cursor_position()
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         Some((360.0, 220.0))
     }
@@ -509,7 +562,11 @@ pub fn capture_selected_text() -> Option<String> {
     {
         macos::capture_selected_text()
     }
-    #[cfg(all(desktop, not(target_os = "macos")))]
+    #[cfg(target_os = "windows")]
+    {
+        windows_impl::capture_selected_text_for_shortcut()
+    }
+    #[cfg(all(desktop, not(any(target_os = "macos", target_os = "windows"))))]
     {
         // Cross-platform fallback via clipboard read
         let mut cb = arboard::Clipboard::new().ok()?;
@@ -532,7 +589,11 @@ pub fn capture_selected_text_for_shortcut() -> Option<String> {
     {
         macos::capture_selected_text_for_shortcut()
     }
-    #[cfg(all(desktop, not(target_os = "macos")))]
+    #[cfg(target_os = "windows")]
+    {
+        windows_impl::capture_selected_text_for_shortcut()
+    }
+    #[cfg(all(desktop, not(any(target_os = "macos", target_os = "windows"))))]
     {
         capture_selected_text()
     }
@@ -697,31 +758,36 @@ mod macos {
 
     #[link(name = "objc")]
     extern "C" {
-        fn objc_getClass(name: *const c_char) -> *mut c_void;
         fn sel_registerName(name: *const c_char) -> *mut c_void;
         fn objc_msgSend();
     }
 
-    pub fn hide_app() {
-        unsafe {
-            let cls_name = std::ffi::CString::new("NSApplication").unwrap();
-            let sel_shared = std::ffi::CString::new("sharedApplication").unwrap();
-            let sel_hide = std::ffi::CString::new("hide:").unwrap();
-
-            let cls = objc_getClass(cls_name.as_ptr());
-            if cls.is_null() {
-                return;
-            }
-            let get_shared: extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void =
-                std::mem::transmute(objc_msgSend as *const ());
-            let app = get_shared(cls, sel_registerName(sel_shared.as_ptr()));
-            if app.is_null() {
-                return;
-            }
-            let call_hide: extern "C" fn(*mut c_void, *mut c_void, *mut c_void) =
-                std::mem::transmute(objc_msgSend as *const ());
-            call_hide(app, sel_registerName(sel_hide.as_ptr()), std::ptr::null_mut());
+    pub fn show_orb_window_without_activating(win: &WebviewWindow) -> bool {
+        let Ok(ns_win) = win.ns_window() else {
+            return false;
+        };
+        if ns_win.is_null() {
+            return false;
         }
+        unsafe {
+            let sel_hides = std::ffi::CString::new("setHidesOnDeactivate:").unwrap();
+            let sel_level = std::ffi::CString::new("setLevel:").unwrap();
+            let sel_order = std::ffi::CString::new("orderFrontRegardless").unwrap();
+
+            let set_bool: extern "C" fn(*mut c_void, *mut c_void, bool) =
+                std::mem::transmute(objc_msgSend as *const ());
+            let set_level: extern "C" fn(*mut c_void, *mut c_void, isize) =
+                std::mem::transmute(objc_msgSend as *const ());
+            let order_front: extern "C" fn(*mut c_void, *mut c_void) =
+                std::mem::transmute(objc_msgSend as *const ());
+
+            // Keep orb visible above other apps without activating NSApplication or surfacing main window
+            set_bool(ns_win, sel_registerName(sel_hides.as_ptr()), false);
+            // NSStatusWindowLevel = 25
+            set_level(ns_win, sel_registerName(sel_level.as_ptr()), 25);
+            order_front(ns_win, sel_registerName(sel_order.as_ptr()));
+        }
+        true
     }
 
     pub fn is_accessibility_trusted() -> bool {
@@ -909,7 +975,7 @@ mod macos {
 
         // Poll clipboard briefly so fast apps return immediately and slower Electron/Chrome apps have enough time
         let mut copied: Option<String> = None;
-        for _ in 0..10 {
+        for _ in 0..12 {
             std::thread::sleep(Duration::from_millis(25));
             if let Ok(cur) = cb.get_text() {
                 if cur != sentinel {
@@ -961,8 +1027,11 @@ pub fn capture_selected_text() -> Option<String> {
             }
             // Wait briefly for the user to release Alt/Shift/Cmd from the shortcut combo
             // so simulated Cmd+C isn't turned into Cmd+Alt+C / Cmd+Shift+C.
-            wait_for_modifiers_release(280);
-            return capture_via_clipboard_fallback(true);
+            wait_for_modifiers_release(300);
+            std::thread::sleep(Duration::from_millis(25));
+            // Do NOT fall back to stale previous clipboard text when Accessibility is granted;
+            // if nothing was selected, return None so we show a clear notice instead of reading old text.
+            return capture_via_clipboard_fallback(false);
         }
         // Without Accessibility permission, AX and synthetic Cmd+C are blocked by macOS.
         // Fall back to whatever text the user already copied to the clipboard.
@@ -1147,5 +1216,118 @@ pub fn capture_selected_text() -> Option<String> {
                 CFRunLoopRun();
             }
         });
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Windows Native Non-Activating Show + Selection Capture (Ctrl+C)
+// ---------------------------------------------------------------------------
+#[cfg(target_os = "windows")]
+mod windows_impl {
+    use super::*;
+    use std::ffi::c_void;
+    use std::time::{Duration, Instant};
+
+    const SW_SHOWNOACTIVATE: i32 = 4;
+    const VK_SHIFT: i32 = 0x10;
+    const VK_CONTROL: i32 = 0x11;
+    const VK_MENU: i32 = 0x12; // Alt
+    const VK_LWIN: i32 = 0x5B;
+    const VK_RWIN: i32 = 0x5C;
+    const VK_C: u8 = 0x43;
+    const KEYEVENTF_KEYUP: u32 = 0x0002;
+
+    #[repr(C)]
+    struct POINT {
+        x: i32,
+        y: i32,
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn ShowWindow(hwnd: *mut c_void, n_cmd_show: i32) -> i32;
+        fn GetCursorPos(lp_point: *mut POINT) -> i32;
+        fn GetAsyncKeyState(v_key: i32) -> i16;
+        fn keybd_event(b_vk: u8, b_scan: u8, dw_flags: u32, dw_extra_info: usize);
+    }
+
+    pub fn show_orb_window_without_activating(win: &WebviewWindow) -> bool {
+        let Ok(hwnd) = win.hwnd() else {
+            return false;
+        };
+        unsafe {
+            ShowWindow(hwnd.0 as *mut c_void, SW_SHOWNOACTIVATE);
+        }
+        true
+    }
+
+    pub fn get_cursor_position() -> Option<(f64, f64)> {
+        let mut pt = POINT { x: 0, y: 0 };
+        let ok = unsafe { GetCursorPos(&mut pt) };
+        if ok != 0 {
+            Some((pt.x as f64, pt.y as f64))
+        } else {
+            None
+        }
+    }
+
+    fn is_key_down(vk: i32) -> bool {
+        unsafe { (GetAsyncKeyState(vk) as u16 & 0x8000) != 0 }
+    }
+
+    fn wait_for_modifiers_release(max_wait_ms: u64) {
+        let deadline = Instant::now() + Duration::from_millis(max_wait_ms);
+        while Instant::now() < deadline {
+            if !is_key_down(VK_MENU)
+                && !is_key_down(VK_SHIFT)
+                && !is_key_down(VK_CONTROL)
+                && !is_key_down(VK_LWIN)
+                && !is_key_down(VK_RWIN)
+            {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn simulate_ctrl_c() {
+        unsafe {
+            keybd_event(VK_CONTROL as u8, 0, 0, 0);
+            keybd_event(VK_C, 0, 0, 0);
+            keybd_event(VK_C, 0, KEYEVENTF_KEYUP, 0);
+            keybd_event(VK_CONTROL as u8, 0, KEYEVENTF_KEYUP, 0);
+        }
+    }
+
+    pub fn capture_selected_text_for_shortcut() -> Option<String> {
+        wait_for_modifiers_release(300);
+        std::thread::sleep(Duration::from_millis(25));
+
+        let mut cb = arboard::Clipboard::new().ok()?;
+        let prev = cb.get_text().ok();
+        let sentinel = format!("__ets_qr_{}__", std::process::id());
+        let _ = cb.set_text(sentinel.clone());
+
+        simulate_ctrl_c();
+
+        let mut copied: Option<String> = None;
+        for _ in 0..12 {
+            std::thread::sleep(Duration::from_millis(25));
+            if let Ok(cur) = cb.get_text() {
+                if cur != sentinel {
+                    copied = Some(cur);
+                    break;
+                }
+            }
+        }
+
+        if let Some(old) = &prev {
+            let _ = cb.set_text(old.clone());
+        }
+
+        copied
+            .filter(|s| s != &sentinel)
+            .map(|s| s.trim().to_string())
+            .filter(|s| s.chars().count() >= 1 && s.chars().count() <= 10_000)
     }
 }

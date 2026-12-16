@@ -100,6 +100,7 @@ export function QuickReadOrbApp() {
   const settingsRef = useRef<QuickReadSettings>(DEFAULT_QUICK_READ_SETTINGS);
   const speedIdxRef = useRef(0);
   const synthSeqRef = useRef(0);
+  const lastPayloadIdRef = useRef<string | null>(null);
 
   // Ensure transparent background for the frameless floating window
   useEffect(() => {
@@ -259,6 +260,10 @@ export function QuickReadOrbApp() {
   const applySelectionPayload = useCallback(
     (payload: QuickReadSelectionPayload) => {
       if (!payload?.text?.trim()) return;
+      if (payload.id && lastPayloadIdRef.current === payload.id) return;
+      if (payload.id) {
+        lastPayloadIdRef.current = payload.id;
+      }
 
       const curSettings = settingsRef.current;
       const resolved = resolveVoiceForText(payload.text, curSettings);
@@ -381,25 +386,46 @@ export function QuickReadOrbApp() {
   }, []);
 
   const handleOrbPrimaryClick = async () => {
+    // Always fetch the latest selection from backend first so we never read stale React state
+    // if the WebView event arrived slightly late or while backgrounded.
     let text = selectedText.trim();
-    if (!text) {
-      const latest = await getQuickReadLatestSelectionBridge().catch(() => null);
-      if (latest?.text?.trim()) {
-        text = latest.text.trim();
-        setSelectedText(text);
+    let voice = activeVoice;
+    let lang = detectedLang;
+
+    const latest = await getQuickReadLatestSelectionBridge().catch(() => null);
+    if (latest?.text?.trim()) {
+      const freshText = latest.text.trim();
+      if (freshText !== text) {
+        const resolved = resolveVoiceForText(freshText, settingsRef.current);
+        text = freshText;
+        voice = resolved.voice;
+        lang = resolved.lang;
+        setSelectedText(freshText);
+        setActiveVoice(voice);
+        setDetectedLang(lang);
       }
     }
     if (!text) return;
 
-    if (settings.clickMode === "menu") {
+    if (settingsRef.current.clickMode === "menu") {
       setViewState("menu");
       resizeForState("menu");
     } else {
-      void startSynthesis(text, activeVoice, detectedLang);
+      void startSynthesis(text, voice, lang);
     }
   };
 
-  const handleOpenMenu = () => {
+  const handleOpenMenu = async () => {
+    const latest = await getQuickReadLatestSelectionBridge().catch(() => null);
+    if (latest?.text?.trim()) {
+      const freshText = latest.text.trim();
+      if (freshText !== selectedText.trim()) {
+        const resolved = resolveVoiceForText(freshText, settingsRef.current);
+        setSelectedText(freshText);
+        setActiveVoice(resolved.voice);
+        setDetectedLang(resolved.lang);
+      }
+    }
     setViewState("menu");
     resizeForState("menu");
   };
@@ -539,7 +565,7 @@ export function QuickReadOrbApp() {
       className="flex h-full w-full items-start justify-start bg-transparent p-1.5 select-none"
       onContextMenu={(e) => {
         e.preventDefault();
-        if (viewState === "orb") handleOpenMenu();
+        if (viewState === "orb") void handleOpenMenu();
       }}
     >
       {/* 1. IDLE ORB */}
@@ -573,7 +599,7 @@ export function QuickReadOrbApp() {
           </button>
           <button
             type="button"
-            onClick={handleOpenMenu}
+            onClick={() => void handleOpenMenu()}
             title="更多选项"
             className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-[var(--text-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
