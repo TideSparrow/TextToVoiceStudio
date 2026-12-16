@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicI32, Ordering},
     Arc, Mutex as StdMutex,
 };
 #[cfg(target_os = "macos")]
@@ -103,6 +103,9 @@ pub struct QuickReadState {
     pub monitor_running: Arc<AtomicBool>,
     pub orb_busy_playing: Arc<AtomicBool>,
     pub orb_opened_from_external: Arc<AtomicBool>,
+    pub orb_visible: Arc<AtomicBool>,
+    pub escape_shortcut_registered: Arc<AtomicBool>,
+    pub previous_frontmost_pid: Arc<AtomicI32>,
     pub shortcut_registered: Arc<AtomicBool>,
     pub shortcut_error: Arc<StdMutex<Option<String>>>,
     pub active_shortcut: Arc<StdMutex<Option<String>>>,
@@ -116,6 +119,9 @@ impl QuickReadState {
             monitor_running: Arc::new(AtomicBool::new(false)),
             orb_busy_playing: Arc::new(AtomicBool::new(false)),
             orb_opened_from_external: Arc::new(AtomicBool::new(false)),
+            orb_visible: Arc::new(AtomicBool::new(false)),
+            escape_shortcut_registered: Arc::new(AtomicBool::new(false)),
+            previous_frontmost_pid: Arc::new(AtomicI32::new(0)),
             shortcut_registered: Arc::new(AtomicBool::new(false)),
             shortcut_error: Arc::new(StdMutex::new(None)),
             active_shortcut: Arc::new(StdMutex::new(None)),
@@ -227,6 +233,7 @@ pub fn ensure_quick_read_window(app: &AppHandle) -> Result<WebviewWindow, String
     .always_on_top(true)
     .skip_taskbar(true)
     .focused(false)
+    .focusable(false)
     .accept_first_mouse(true)
     .visible(false);
 
@@ -270,9 +277,22 @@ pub fn show_quick_read_orb(
     };
 
     if let Some(qr_state) = app.try_state::<QuickReadState>() {
+        let is_external = trigger != "demo";
         qr_state
             .orb_opened_from_external
-            .store(trigger != "demo", Ordering::Relaxed);
+            .store(is_external, Ordering::Relaxed);
+        qr_state.orb_visible.store(true, Ordering::Relaxed);
+        if is_external {
+            #[cfg(target_os = "macos")]
+            {
+                let pid = macos::get_external_frontmost_pid();
+                if pid > 0 {
+                    qr_state.previous_frontmost_pid.store(pid, Ordering::Relaxed);
+                }
+            }
+        } else {
+            qr_state.previous_frontmost_pid.store(0, Ordering::Relaxed);
+        }
         qr_state.set_latest_selection(Some(payload.clone()));
     }
 
@@ -284,6 +304,9 @@ pub fn show_quick_read_orb(
             let _ = win.set_size(LogicalSize::new(init_w, init_h));
             let _ = win.set_position(LogicalPosition::new(tx, ty));
             show_window_without_activating(&win);
+        }
+        if let Some(qr_state) = app_handle.try_state::<QuickReadState>() {
+            register_escape_dismiss_shortcut(&app_handle, &qr_state);
         }
         let _ = app_handle.emit_to(QUICK_READ_WINDOW_LABEL, "quick-read:selection", payload_for_emit);
     });
@@ -301,6 +324,14 @@ pub fn show_quick_read_notice(
         qr_state
             .orb_opened_from_external
             .store(true, Ordering::Relaxed);
+        qr_state.orb_visible.store(true, Ordering::Relaxed);
+        #[cfg(target_os = "macos")]
+        {
+            let pid = macos::get_external_frontmost_pid();
+            if pid > 0 {
+                qr_state.previous_frontmost_pid.store(pid, Ordering::Relaxed);
+            }
+        }
     }
 
     let app_handle = app.clone();
@@ -311,13 +342,55 @@ pub fn show_quick_read_notice(
             let _ = win.set_position(LogicalPosition::new(tx, ty));
             show_window_without_activating(&win);
         }
+        if let Some(qr_state) = app_handle.try_state::<QuickReadState>() {
+            register_escape_dismiss_shortcut(&app_handle, &qr_state);
+        }
         let _ = app_handle.emit_to(QUICK_READ_WINDOW_LABEL, "quick-read:notice", message);
     });
     Ok(())
 }
 
-/// Convert platform cursor coordinates into clamped logical coordinates so the orb
-/// works accurately on high-DPI Windows displays and never spawns off-screen.
+#[cfg(desktop)]
+fn register_escape_dismiss_shortcut(app: &AppHandle, state: &QuickReadState) {
+    if state
+        .escape_shortcut_registered
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return;
+    }
+
+    let app_h = app.clone();
+    let st = state.clone();
+    let gs = app.global_shortcut();
+    if gs
+        .on_shortcut("Escape", move |_app, _shortcut, event| {
+            if event.state != ShortcutState::Pressed {
+                return;
+            }
+            let _ = app_h.emit_to(QUICK_READ_WINDOW_LABEL, "quick-read:dismiss", ());
+            hide_orb_without_activating_main(&app_h, &st);
+        })
+        .is_err()
+    {
+        state
+            .escape_shortcut_registered
+            .store(false, Ordering::SeqCst);
+    }
+}
+
+#[cfg(desktop)]
+fn unregister_escape_dismiss_shortcut(app: &AppHandle, state: &QuickReadState) {
+    if state
+        .escape_shortcut_registered
+        .swap(false, Ordering::SeqCst)
+    {
+        let _ = app.global_shortcut().unregister("Escape");
+    }
+}
+
+/// Convert platform cursor coordinates into clamped logical coordinates on the monitor
+/// that actually contains the cursor (not the monitor where the orb was previously dragged).
 #[cfg(desktop)]
 fn resolve_orb_logical_position(
     win: &WebviewWindow,
@@ -326,8 +399,39 @@ fn resolve_orb_logical_position(
     win_w: f64,
     win_h: f64,
 ) -> (f64, f64) {
-    let scale = win.scale_factor().unwrap_or(1.0).max(0.5);
-    // macOS CGEventGetLocation returns logical points; Windows GetCursorPos returns physical pixels.
+    let monitors = win.available_monitors().unwrap_or_default();
+
+    // Find the monitor that actually contains the cursor.
+    // On macOS, CGEventGetLocation is already in global logical points;
+    // on Windows, GetCursorPos is in physical pixels matching monitor.position()/size().
+    let target_mon = monitors.iter().find(|mon| {
+        let m_scale = mon.scale_factor().max(0.5);
+        let m_pos = mon.position();
+        let m_size = mon.size();
+        if cfg!(target_os = "windows") {
+            let x = raw_cursor_x;
+            let y = raw_cursor_y;
+            let left = m_pos.x as f64;
+            let top = m_pos.y as f64;
+            let right = left + m_size.width as f64;
+            let bottom = top + m_size.height as f64;
+            x >= left && x < right && y >= top && y < bottom
+        } else {
+            let left = m_pos.x as f64 / m_scale;
+            let top = m_pos.y as f64 / m_scale;
+            let right = left + m_size.width as f64 / m_scale;
+            let bottom = top + m_size.height as f64 / m_scale;
+            raw_cursor_x >= left
+                && raw_cursor_x < right
+                && raw_cursor_y >= top
+                && raw_cursor_y < bottom
+        }
+    });
+
+    let scale = target_mon
+        .map(|m| m.scale_factor().max(0.5))
+        .unwrap_or_else(|| win.scale_factor().unwrap_or(1.0).max(0.5));
+
     let (cx, cy) = if cfg!(target_os = "windows") {
         (raw_cursor_x / scale, raw_cursor_y / scale)
     } else {
@@ -337,7 +441,7 @@ fn resolve_orb_logical_position(
     let mut tx = cx + 12.0;
     let mut ty = cy - 54.0;
 
-    if let Ok(Some(mon)) = win.current_monitor() {
+    if let Some(mon) = target_mon {
         let m_scale = mon.scale_factor().max(0.5);
         let m_pos = mon.position();
         let m_size = mon.size();
@@ -447,14 +551,12 @@ pub fn sync_global_shortcut(app: &AppHandle, state: &QuickReadState) {
     }
 }
 
-/// Start platform selection monitor if enabled and permitted.
+/// Start platform selection monitor if permitted.
+/// Even when Trigger 1 (auto-popup on selection) is disabled, the monitor still handles Esc dismissal
+/// while checking `settings.enabled` before popping up on mouse selection.
 #[cfg(desktop)]
 pub fn maybe_start_selection_monitor(app: &AppHandle, state: &QuickReadState) {
     if state.monitor_running.load(Ordering::Relaxed) {
-        return;
-    }
-    let settings = state.get_settings();
-    if !settings.enabled {
         return;
     }
     if !is_accessibility_trusted() {
@@ -495,19 +597,29 @@ pub fn request_accessibility_permission() -> bool {
 
 pub fn hide_orb_without_activating_main(app: &AppHandle, state: &QuickReadState) {
     state.orb_busy_playing.store(false, Ordering::Relaxed);
-    let _ = state.orb_opened_from_external.swap(false, Ordering::Relaxed);
+    state.orb_visible.store(false, Ordering::Relaxed);
+    let from_external = state.orb_opened_from_external.swap(false, Ordering::Relaxed);
+    let prev_pid = state.previous_frontmost_pid.swap(0, Ordering::Relaxed);
 
     #[cfg(desktop)]
     {
         let app_handle = app.clone();
+        let st = state.clone();
         let _ = app.run_on_main_thread(move || {
+            unregister_escape_dismiss_shortcut(&app_handle, &st);
             if let Some(win) = app_handle.get_webview_window(QUICK_READ_WINDOW_LABEL) {
                 let _ = win.hide();
+            }
+            // If clicking the close button on the orb accidentally activated our app on macOS,
+            // seamlessly restore focus back to the previous external app so the main window never surfaces.
+            #[cfg(target_os = "macos")]
+            if from_external && prev_pid > 0 {
+                macos::activate_app_by_pid(prev_pid);
             }
         });
     }
     #[cfg(not(desktop))]
-    let _ = app;
+    let _ = (app, from_external, prev_pid);
 }
 
 pub fn open_accessibility_settings() -> Result<(), String> {
@@ -758,8 +870,68 @@ mod macos {
 
     #[link(name = "objc")]
     extern "C" {
+        fn objc_getClass(name: *const c_char) -> *mut c_void;
         fn sel_registerName(name: *const c_char) -> *mut c_void;
         fn objc_msgSend();
+    }
+
+    pub fn get_external_frontmost_pid() -> i32 {
+        unsafe {
+            let cls_name = std::ffi::CString::new("NSWorkspace").unwrap();
+            let sel_shared = std::ffi::CString::new("sharedWorkspace").unwrap();
+            let sel_front = std::ffi::CString::new("frontmostApplication").unwrap();
+            let sel_pid = std::ffi::CString::new("processIdentifier").unwrap();
+
+            let cls = objc_getClass(cls_name.as_ptr());
+            if cls.is_null() {
+                return 0;
+            }
+            let get_obj: extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void =
+                std::mem::transmute(objc_msgSend as *const ());
+            let ws = get_obj(cls, sel_registerName(sel_shared.as_ptr()));
+            if ws.is_null() {
+                return 0;
+            }
+            let front = get_obj(ws, sel_registerName(sel_front.as_ptr()));
+            if front.is_null() {
+                return 0;
+            }
+            let get_pid: extern "C" fn(*mut c_void, *mut c_void) -> i32 =
+                std::mem::transmute(objc_msgSend as *const ());
+            let pid = get_pid(front, sel_registerName(sel_pid.as_ptr()));
+            if pid > 0 && pid != std::process::id() as i32 {
+                pid
+            } else {
+                0
+            }
+        }
+    }
+
+    pub fn activate_app_by_pid(pid: i32) {
+        if pid <= 0 || pid == std::process::id() as i32 {
+            return;
+        }
+        unsafe {
+            let cls_name = std::ffi::CString::new("NSRunningApplication").unwrap();
+            let sel_by_pid =
+                std::ffi::CString::new("runningApplicationWithProcessIdentifier:").unwrap();
+            let sel_activate = std::ffi::CString::new("activateWithOptions:").unwrap();
+
+            let cls = objc_getClass(cls_name.as_ptr());
+            if cls.is_null() {
+                return;
+            }
+            let get_app: extern "C" fn(*mut c_void, *mut c_void, i32) -> *mut c_void =
+                std::mem::transmute(objc_msgSend as *const ());
+            let app = get_app(cls, sel_registerName(sel_by_pid.as_ptr()), pid);
+            if app.is_null() {
+                return;
+            }
+            // NSApplicationActivateIgnoringOtherApps = 1 << 1 = 2
+            let activate: extern "C" fn(*mut c_void, *mut c_void, usize) -> bool =
+                std::mem::transmute(objc_msgSend as *const ());
+            let _ = activate(app, sel_registerName(sel_activate.as_ptr()), 2);
+        }
     }
 
     pub fn show_orb_window_without_activating(win: &WebviewWindow) -> bool {
@@ -1069,11 +1241,15 @@ pub fn capture_selected_text() -> Option<String> {
             let keycode =
                 unsafe { CGEventGetIntegerValueField(event, K_CG_KEYBOARD_EVENT_KEYCODE) };
             if keycode == K_VK_ESCAPE {
-                if let Some(win) = ctx.app.get_webview_window(QUICK_READ_WINDOW_LABEL) {
-                    if win.is_visible().unwrap_or(false) {
-                        let _ = ctx.app.emit_to(QUICK_READ_WINDOW_LABEL, "quick-read:dismiss", ());
-                        hide_orb_without_activating_main(&ctx.app, &ctx.state);
-                    }
+                let visible = ctx.state.orb_visible.load(Ordering::Relaxed)
+                    || ctx
+                        .app
+                        .get_webview_window(QUICK_READ_WINDOW_LABEL)
+                        .and_then(|w| w.is_visible().ok())
+                        .unwrap_or(false);
+                if visible {
+                    let _ = ctx.app.emit_to(QUICK_READ_WINDOW_LABEL, "quick-read:dismiss", ());
+                    hide_orb_without_activating_main(&ctx.app, &ctx.state);
                 }
             }
             return event;
