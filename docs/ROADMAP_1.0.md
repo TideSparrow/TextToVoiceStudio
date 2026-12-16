@@ -1,6 +1,6 @@
 # Text to Voice Studio — 15-Day Roadmap to v1.0.0
 
-> Target: Ship daily incremental updates over **15 days**, evolving from `v0.1.0` to a rock-solid, cross-platform, Agent-ready **`v1.0.0`** release across macOS, Windows, Linux, Android, and MCP.
+> Target: Ship steady, focused daily updates over **15 days** (2026-12-14 → 2026-12-28), evolving into a rock-solid, cross-platform, Agent-ready **`v1.0.0`** release across macOS, Windows, Linux, Android, and MCP.
 
 ## Daily Maintenance Routine (Every Day Before Feature Work)
 
@@ -8,22 +8,27 @@
 2. **Check Edge TTS Health & Release CI**: Verify `.github/workflows/tts-health.yml` and the latest release workflow are green (catch upstream Microsoft Edge endpoint/DRM changes early).
 3. **Execute the Day's Milestone**: Build, test (`cargo test`, `pnpm typecheck`, `pnpm build`), update docs/i18n, commit, push, and tag the daily release.
 
-## 15-Day Milestone Schedule
+## Completed Milestones (Days 1–3 · `v0.1.0` → `v0.2.0`)
 
-| Day | Target Version | Focus Area | Deliverables |
+| Day | Date | Shipped Version | Completed Deliverables |
 | --- | --- | --- | --- |
-| **Day 1** | `v0.1.0` | **Foundation + MCP + 4-Platform CI** | Pure Rust `tts-core` + `tts-mcp` stdio server (`list_voices`, `synthesize_speech`, `synthesize_markdown`, `parse_markdown_script`), Settings modal with one-click MCP client connect & path settings, GitHub Actions release pipeline for macOS / Windows / Linux / Android + MCP binaries. |
-| **Day 2** | `v0.2.0` | **Tauri Sidecar Bundling** | Bundle `edge-tts-mcp` directly inside macOS / Windows / Linux installers as a Tauri external sidecar so users never need Rust installed; auto-detect bundled sidecar in Settings. |
-| **Day 3** | `v0.2.1` | **MCP Long-Text Chunking & Pause Directives** | Automatic sentence-boundary chunking in `tts-core` / `synthesize_speech` for 5,000+ character articles; add `<!-- pause: 600ms -->` silence insertion between paragraphs and speakers. |
-| **Day 4** | `v0.3.0` | **Direct Export to Default Folder** | Desktop MP3 / SRT / VTT / `cues.json` exports write directly to the configured Default Export Directory with an instant "Reveal in Finder / Explorer" action. |
-| **Day 5** | `v0.3.1` | **Persistent Disk Cache & Cache Manager** | Persist SHA-256 block audio cache on disk so restarts keep cache hits; show cache size and a "Clear Cache" button in Settings. |
-| **Day 6** | `v0.4.0` | **Voice Favorites & Persistent Speech Defaults** | Persist default rate & pitch across restarts; star/pin favorite voices at the top of the Voice Picker & Voice Packs view. |
-| **Day 7** | `v0.5.0` | **MCP Generation History & In-App Audition** | Log MCP-generated audio tasks (path, voice, duration, timestamp) to a shared local history file and add a "Recent MCP Outputs" drawer in the desktop app to play or reveal files. |
-| **Day 8** | `v0.6.0` | **True Multi-Document Batch Queue** | Upgrade Batch Queue to process multiple Markdown documents in one click with per-doc progress bars, cancellation, and batch export. |
-| **Day 9** | `v0.6.1` | **Mobile / Android Responsive Polish** | Optimize touch targets, collapsible bottom sheets, and compact player bar for Android portrait & tablet viewports. |
-| **Day 10** | `v0.7.0` | **Pronunciation Dictionary & SSML Presets** | Add custom pronunciation/alias rules (e.g. acronyms, brand names, polyphonic Chinese characters) shared between Desktop and MCP. |
-| **Day 11** | `v0.8.0` | **Pluggable TTS Engine Abstraction + BYOK Cloud** | Introduce `TtsEngine` trait in `tts-core` and add optional BYOK providers (OpenAI TTS / MiniMax / Azure) configurable in Settings. |
-| **Day 12** | `v0.8.1` | **Cloudflare R2 / S3 One-Click Upload** | Add optional S3-compatible storage config in Settings; one-click upload MP3 + `cues.json` + `player.js` and auto-copy ready-to-embed `<edge-tts-player>` snippet. |
-| **Day 13** | `v0.9.0` | **Signed Releases & Auto-Updater Activation** | Configure Tauri updater signing keys in CI, enable `latest.json` updater artifacts, and verify end-to-end in-app update flow. |
-| **Day 14** | `v0.9.5` | **QA, Performance & Accessibility Pass** | End-to-end tests across `tts-core`, `tts-mcp`, `<edge-tts-player>`, keyboard navigation, error recovery, and 6-language i18n proofreading. |
-| **Day 15** | **`v1.0.0`** | **Official v1.0.0 Launch** | Finalize documentation, demo site (`apps/web-demo`), release notes, and publish stable `v1.0.0` across macOS, Windows, Linux, Android, and MCP. |
+| **Day 1** | 2026-12-14 | `v0.1.0` – `v0.1.5` | Pure Rust `tts-core` + `tts-mcp` stdio server, 4-platform CI, Tauri sidecar bundling (`edge-tts-mcp`), signed releases & `latest.json` auto-updater, long-text chunking & `<!-- pause: ... -->` directives. |
+| **Day 2** | 2026-12-15 | `v0.1.6` – `v0.1.11` | Direct export to default folder with Finder/Explorer reveal, Global Quick-Read Floating Orb, separated Quick Reads library, draggable orb, macOS permission reset, localized READMEs & walkthrough videos. |
+| **Day 3** | 2026-12-16 | `v0.1.12` – `v0.2.0` | Shared SHA-256 disk audio cache (documents + Quick Read clippings) with Settings cache manager (toggle, LRU limit, clear/open folder), OS-aware shortcut key labels, reliable cursor-monitor orb positioning, global Esc dismiss, and non-activating orb close. |
+
+## Remaining Daily Schedule (Days 4–15 · `v0.3.0` → `v1.0.0`)
+
+| Day | Date | Target Version | Focus Area | Deliverables |
+| --- | --- | --- | --- | --- |
+| **Day 4** | 2026-12-17 | `v0.3.0` | **Voice Favorites & Persistent Speech Defaults** | Persist default rate & pitch across restarts; star/pin favorite voices at the top of the Voice Picker & Voice Packs view. |
+| **Day 5** | 2026-12-18 | `v0.3.1` | **Quick-Read Orb Polish & App Exclusion List** | Add optional per-app exclusion rules (avoid accidental popups in games/IDEs), refine Windows/macOS shortcut edge cases, and add quick replay / copy actions. |
+| **Day 6** | 2026-12-19 | `v0.4.0` | **MCP Generation History & In-App Audition** | Log MCP-generated audio tasks (path, voice, duration, timestamp) to a shared local history file and add a "Recent MCP Outputs" drawer in the desktop app to play or reveal files. |
+| **Day 7** | 2026-12-20 | `v0.5.0` | **True Multi-Document Batch Queue** | Upgrade Batch Queue to process multiple Markdown documents in one click with per-doc progress bars, cancellation, and batch export. |
+| **Day 8** | 2026-12-21 | `v0.5.1` | **Editor & Player Ergonomics** | Add editor/player keyboard shortcuts (play/pause, prev/next sentence, speed), smoother waveform scrubbing, and subtitle export polish. |
+| **Day 9** | 2026-12-22 | `v0.6.0` | **Pronunciation Dictionary & Alias Rules** | Add custom pronunciation/replacement rules (acronyms, brand names, polyphonic Chinese characters) shared between Desktop and MCP. |
+| **Day 10** | 2026-12-23 | `v0.6.1` | **Mobile / Android Responsive Polish** | Optimize touch targets, collapsible bottom sheets, and compact player bar for Android portrait & tablet viewports. |
+| **Day 11** | 2026-12-24 | `v0.7.0` | **Pluggable TTS Engine Abstraction + BYOK Cloud** | Introduce `TtsEngine` trait in `tts-core` and add optional BYOK cloud providers (OpenAI TTS / MiniMax / Azure) configurable in Settings. |
+| **Day 12** | 2026-12-25 | `v0.8.0` | **Cloudflare R2 / S3 One-Click Upload** | Add optional S3-compatible storage config in Settings; one-click upload MP3 + `cues.json` + `player.js` and auto-copy ready-to-embed `<edge-tts-player>` snippet. |
+| **Day 13** | 2026-12-26 | `v0.9.0` | **Reliability, Performance & Test Coverage** | Expand automated tests across `tts-core`, `tts-mcp`, and audio cache; audit large-document synthesis memory/latency and network retry recovery. |
+| **Day 14** | 2026-12-27 | `v0.9.5` | **6-Language i18n, Accessibility & Web Demo Sync** | Proofread all 6 UI locales, verify keyboard navigation/focus states, and sync `apps/web-demo` with the latest `<edge-tts-player>` features. |
+| **Day 15** | 2026-12-28 | **`v1.0.0`** | **Official v1.0.0 Launch** | Finalize documentation, showcase assets, release notes, and publish stable `v1.0.0` across macOS, Windows, Linux, Android, and MCP. |
