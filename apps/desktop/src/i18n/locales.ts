@@ -83,6 +83,10 @@ export interface TranslationDict {
   recommendedGroup: string;
   favoriteVoicesGroup: string;
   favoriteVoicesFilter: string;
+  voiceTabRecent: string;
+  voiceTabRecommended: string;
+  voiceTabAll: string;
+  noFavoriteVoicesHint: string;
   starVoice: string;
   unstarVoice: string;
   recentVoicesGroup: string;
@@ -229,6 +233,10 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     recommendedGroup: "Recommended for English",
     favoriteVoicesGroup: "Favorite Voices",
     favoriteVoicesFilter: "Favorites",
+    voiceTabRecent: "Recent",
+    voiceTabRecommended: "Featured",
+    voiceTabAll: "All",
+    noFavoriteVoicesHint: "Click ★ on any voice to pin it here",
     starVoice: "Pin to favorites",
     unstarVoice: "Remove from favorites",
     recentVoicesGroup: "Recently Used",
@@ -373,6 +381,10 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     recommendedGroup: "中文推荐神经语音",
     favoriteVoicesGroup: "收藏音色",
     favoriteVoicesFilter: "已收藏",
+    voiceTabRecent: "最近",
+    voiceTabRecommended: "推荐",
+    voiceTabAll: "全部",
+    noFavoriteVoicesHint: "点击任意音色右侧 ★ 即可收藏置顶",
     starVoice: "收藏并置顶",
     unstarVoice: "取消收藏",
     recentVoicesGroup: "最近使用",
@@ -517,6 +529,10 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     recommendedGroup: "日本語おすすめ音声",
     favoriteVoicesGroup: "お気に入り音声",
     favoriteVoicesFilter: "お気に入り",
+    voiceTabRecent: "最近",
+    voiceTabRecommended: "おすすめ",
+    voiceTabAll: "すべて",
+    noFavoriteVoicesHint: "音声の ★ をクリックしてお気に入りに固定",
     starVoice: "お気に入りに固定",
     unstarVoice: "お気に入りから削除",
     recentVoicesGroup: "最近使った音声",
@@ -661,6 +677,10 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     recommendedGroup: "한국어 추천 음성",
     favoriteVoicesGroup: "즐겨찾는 음성",
     favoriteVoicesFilter: "즐겨찾기",
+    voiceTabRecent: "최근",
+    voiceTabRecommended: "추천",
+    voiceTabAll: "전체",
+    noFavoriteVoicesHint: "음성의 ★ 아이콘을 눌러 여기에 고정하세요",
     starVoice: "즐겨찾기에 고정",
     unstarVoice: "즐겨찾기에서 제거",
     recentVoicesGroup: "최근 사용",
@@ -805,6 +825,10 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     recommendedGroup: "Recomendadas en español",
     favoriteVoicesGroup: "Voces favoritas",
     favoriteVoicesFilter: "Favoritas",
+    voiceTabRecent: "Recientes",
+    voiceTabRecommended: "Destacadas",
+    voiceTabAll: "Todas",
+    noFavoriteVoicesHint: "Pulsa ★ en cualquier voz para fijarla aquí",
     starVoice: "Fijar en favoritos",
     unstarVoice: "Quitar de favoritos",
     recentVoicesGroup: "Usadas recientemente",
@@ -949,6 +973,10 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     recommendedGroup: "Recommandées en français",
     favoriteVoicesGroup: "Voix favorites",
     favoriteVoicesFilter: "Favoris",
+    voiceTabRecent: "Récent",
+    voiceTabRecommended: "Recommandées",
+    voiceTabAll: "Toutes",
+    noFavoriteVoicesHint: "Cliquez sur ★ pour épingler une voix ici",
     starVoice: "Épingler aux favoris",
     unstarVoice: "Retirer des favoris",
     recentVoicesGroup: "Utilisées récemment",

@@ -960,7 +960,26 @@ fn reveal_in_file_manager(app: tauri::AppHandle, path: String) -> Result<(), Str
 
 #[tauri::command]
 fn restart_app(app: tauri::AppHandle) {
-    #[cfg(desktop)]
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(bundle_path) = exe
+                .ancestors()
+                .find(|p| p.extension().and_then(|e| e.to_str()) == Some("app"))
+            {
+                let _ = std::process::Command::new("/bin/sh")
+                    .arg("-c")
+                    .arg("sleep 0.4; open \"$1\"")
+                    .arg("--")
+                    .arg(bundle_path)
+                    .spawn();
+                app.exit(0);
+                return;
+            }
+        }
+        app.restart();
+    }
+    #[cfg(all(desktop, not(target_os = "macos")))]
     app.restart();
     #[cfg(not(desktop))]
     let _ = app;
@@ -1090,15 +1109,6 @@ fn quick_read_set_playing_state(
 ) {
     use std::sync::atomic::Ordering;
     qr_state.orb_busy_playing.store(playing, Ordering::Relaxed);
-}
-
-#[tauri::command]
-fn quick_read_orb_interacted(
-    app: tauri::AppHandle,
-    qr_state: State<'_, quick_read::QuickReadState>,
-) {
-    qr_state.mark_orb_interaction();
-    quick_read::keep_main_background_for_orb(&app, &qr_state, true);
 }
 
 #[tauri::command]
@@ -1245,6 +1255,7 @@ pub fn run() {
 
             #[cfg(desktop)]
             {
+                quick_read::terminate_other_bundle_instances();
                 let _ = quick_read::ensure_quick_read_window(app.handle());
                 quick_read::sync_global_shortcut(app.handle(), &qr_state);
                 quick_read::maybe_start_selection_monitor(app.handle(), &qr_state);
@@ -1311,43 +1322,17 @@ pub fn run() {
         .on_window_event(|window, event| {
             #[cfg(desktop)]
             {
-                use std::sync::atomic::Ordering;
                 use tauri::Manager;
                 if window.label() == "main" {
-                    match event {
-                        tauri::WindowEvent::CloseRequested { api, .. } => {
-                            if let Some(qr_state) =
-                                window.try_state::<quick_read::QuickReadState>()
-                            {
-                                if qr_state.get_settings().close_to_tray {
-                                    api.prevent_close();
-                                    let _ = window.hide();
-                                }
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        if let Some(qr_state) =
+                            window.try_state::<quick_read::QuickReadState>()
+                        {
+                            if qr_state.get_settings().close_to_tray {
+                                api.prevent_close();
+                                let _ = window.hide();
                             }
                         }
-                        tauri::WindowEvent::Focused(true) => {
-                            #[cfg(target_os = "macos")]
-                            if let Some(qr_state) =
-                                window.try_state::<quick_read::QuickReadState>()
-                            {
-                                if qr_state.allow_main_focus_once.swap(false, Ordering::SeqCst) {
-                                    // Explicit Dock / Tray / Send-to-Main activation
-                                } else if qr_state.orb_visible.load(Ordering::Relaxed)
-                                    && qr_state.orb_opened_from_external.load(Ordering::Relaxed)
-                                    && (qr_state.is_recent_orb_interaction(800)
-                                        || quick_read::is_cursor_inside_orb(window.app_handle()))
-                                {
-                                    // Clicking a button on the floating orb caused macOS to activate our app;
-                                    // immediately send main window back so it never pops up over the user's app.
-                                    quick_read::keep_main_background_for_orb(
-                                        window.app_handle(),
-                                        &qr_state,
-                                        false,
-                                    );
-                                }
-                            }
-                        }
-                        _ => {}
                     }
                 }
             }
@@ -1386,7 +1371,6 @@ pub fn run() {
             quick_read_resize_window,
             quick_read_hide_window,
             quick_read_set_playing_state,
-            quick_read_orb_interacted,
             quick_read_send_to_main,
             quick_read_synthesize
         ])

@@ -32,6 +32,11 @@ interface VoicePickerDropdownProps {
   loadingPreviewVoice: string | null;
   playingPreviewVoice: string | null;
   favoritesLabel?: string;
+  favoritesTabLabel?: string;
+  recentTabLabel?: string;
+  recommendedTabLabel?: string;
+  allTabLabel?: string;
+  emptyFavoritesHint?: string;
   starVoiceLabel?: string;
   unstarVoiceLabel?: string;
   recentLabel: string;
@@ -43,6 +48,8 @@ interface VoicePickerDropdownProps {
   placement?: "bottom" | "top";
   fullWidth?: boolean;
 }
+
+type VoicePickerTab = "favorites" | "recent" | "recommended" | "all";
 
 export function VoicePickerDropdown({
   voices,
@@ -60,6 +67,11 @@ export function VoicePickerDropdown({
   loadingPreviewVoice,
   playingPreviewVoice,
   favoritesLabel = "Favorites",
+  favoritesTabLabel,
+  recentTabLabel,
+  recommendedTabLabel,
+  allTabLabel,
+  emptyFavoritesHint = "Click ★ on any voice to pin it here",
   starVoiceLabel = "Pin to favorites",
   unstarVoiceLabel = "Remove from favorites",
   recentLabel,
@@ -73,6 +85,9 @@ export function VoicePickerDropdown({
 }: VoicePickerDropdownProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [activeTab, setActiveTab] = useState<VoicePickerTab>(() =>
+    favoriteVoices.length > 0 ? "favorites" : "recommended"
+  );
   const rootRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -91,6 +106,16 @@ export function VoicePickerDropdown({
 
   useEffect(() => {
     if (!open) return;
+    setQuery("");
+    setActiveTab((prev) => {
+      if (prev === "favorites" && favoriteVoices.length === 0) {
+        return "recommended";
+      }
+      if (prev === "recent" && recentVoices.length === 0) {
+        return favoriteVoices.length > 0 ? "favorites" : "recommended";
+      }
+      return prev;
+    });
     window.setTimeout(() => searchInputRef.current?.focus(), 20);
 
     function handleOutsideClick(e: globalThis.MouseEvent) {
@@ -108,42 +133,93 @@ export function VoicePickerDropdown({
       document.removeEventListener("mousedown", handleOutsideClick);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [open]);
+  }, [open, favoriteVoices.length, recentVoices.length]);
 
-  const { filteredFavorites, filteredRecent, filteredRec, filteredOther } =
-    useMemo(() => {
-      const q = query.trim().toLowerCase();
-      const matches = (v: VoiceInfo) =>
-        !q ||
-        getVoiceDisplayMeta(v, voiceAliases, locale).searchText.includes(q);
-      const favMatched = favoriteVoices.filter(matches);
-      const favIds = new Set(favMatched.map((v) => v.shortName));
-      const recentMatched = recentVoices.filter(
-        (v) => !favIds.has(v.shortName) && matches(v)
-      );
-      const seenIds = new Set([
-        ...favIds,
-        ...recentMatched.map((v) => v.shortName),
-      ]);
-      return {
-        filteredFavorites: favMatched,
-        filteredRecent: recentMatched,
-        filteredRec: recommendedVoices.filter(
-          (v) => !seenIds.has(v.shortName) && matches(v)
-        ),
-        filteredOther: otherVoices
-          .filter((v) => !seenIds.has(v.shortName) && matches(v))
-          .slice(0, 80),
-      };
-    }, [
-      query,
-      favoriteVoices,
-      recentVoices,
-      recommendedVoices,
-      otherVoices,
-      voiceAliases,
-      locale,
-    ]);
+  const hasSearch = query.trim().length > 0;
+
+  const searchResults = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    const matched = voices.filter((v) =>
+      getVoiceDisplayMeta(v, voiceAliases, locale).searchText.includes(q)
+    );
+    if (!favoriteVoiceIds || favoriteVoiceIds.size === 0) {
+      return matched.slice(0, 80);
+    }
+    return [...matched]
+      .sort((a, b) => {
+        const aFav = favoriteVoiceIds.has(a.shortName) ? 0 : 1;
+        const bFav = favoriteVoiceIds.has(b.shortName) ? 0 : 1;
+        return aFav - bFav;
+      })
+      .slice(0, 80);
+  }, [query, voices, voiceAliases, locale, favoriteVoiceIds]);
+
+  const allTabVoices = useMemo(() => {
+    const seen = new Set<string>();
+    const ordered: VoiceInfo[] = [];
+    for (const v of [...favoriteVoices, ...recommendedVoices, ...otherVoices]) {
+      if (!seen.has(v.shortName)) {
+        seen.add(v.shortName);
+        ordered.push(v);
+      }
+    }
+    return ordered.slice(0, 120);
+  }, [favoriteVoices, recommendedVoices, otherVoices]);
+
+  const recommendedSet = useMemo(
+    () => new Set(recommendedVoices.map((v) => v.shortName)),
+    [recommendedVoices]
+  );
+
+  const visibleTabs = useMemo(() => {
+    const tabs: { id: VoicePickerTab; label: string; count?: number }[] = [];
+    if (onToggleFavorite || favoriteVoices.length > 0) {
+      tabs.push({
+        id: "favorites",
+        label: favoritesTabLabel ?? favoritesLabel,
+        count: favoriteVoices.length,
+      });
+    }
+    if (recentVoices.length > 0) {
+      tabs.push({
+        id: "recent",
+        label: recentTabLabel ?? recentLabel,
+        count: recentVoices.length,
+      });
+    }
+    if (recommendedVoices.length > 0) {
+      tabs.push({
+        id: "recommended",
+        label: recommendedTabLabel ?? recommendedLabel,
+      });
+    }
+    tabs.push({
+      id: "all",
+      label: allTabLabel ?? allVoicesLabel,
+    });
+    return tabs;
+  }, [
+    onToggleFavorite,
+    favoriteVoices.length,
+    recentVoices.length,
+    recommendedVoices.length,
+    favoritesTabLabel,
+    favoritesLabel,
+    recentTabLabel,
+    recentLabel,
+    recommendedTabLabel,
+    recommendedLabel,
+    allTabLabel,
+    allVoicesLabel,
+  ]);
+
+  const currentTabVoices = useMemo(() => {
+    if (activeTab === "favorites") return favoriteVoices;
+    if (activeTab === "recent") return recentVoices;
+    if (activeTab === "recommended") return recommendedVoices;
+    return allTabVoices;
+  }, [activeTab, favoriteVoices, recentVoices, recommendedVoices, allTabVoices]);
 
   function renderVoiceRow(v: VoiceInfo, isRecommended: boolean) {
     const isSelected = v.shortName === selectedVoice;
@@ -300,62 +376,78 @@ export function VoicePickerDropdown({
             />
           </div>
 
+          {/* Category Tabs (hidden while actively searching) */}
+          {!hasSearch && (
+            <div
+              className="flex items-center gap-1 border-b px-2 py-1.5"
+              style={{ borderColor: "var(--border-subtle)" }}
+            >
+              {visibleTabs.map((tab) => {
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className="flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition"
+                    style={{
+                      backgroundColor: active
+                        ? "var(--nav-active-bg)"
+                        : "transparent",
+                      color: active
+                        ? "var(--nav-active-text)"
+                        : "var(--text-muted)",
+                    }}
+                  >
+                    {tab.id === "favorites" && (
+                      <Star
+                        className={`h-3 w-3 shrink-0 ${
+                          active ? "fill-amber-400 text-amber-400" : ""
+                        }`}
+                      />
+                    )}
+                    {tab.id === "recent" && (
+                      <Clock className="h-3 w-3 shrink-0" />
+                    )}
+                    <span className="truncate">{tab.label}</span>
+                    {tab.count !== undefined && tab.count > 0 && (
+                      <span className="text-[10px] opacity-70">
+                        {tab.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {/* Scrollable Voice List */}
           <div className="max-h-64 overflow-y-auto p-2">
-            {filteredFavorites.length > 0 && (
-              <div className="mb-2">
-                <div className="flex items-center gap-1 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-amber-400">
-                  <Star className="h-3 w-3 fill-amber-400" />
-                  <span>{favoritesLabel}</span>
-                </div>
+            {hasSearch ? (
+              searchResults.length > 0 ? (
                 <div className="space-y-0.5">
-                  {filteredFavorites.map((v) => renderVoiceRow(v, false))}
+                  {searchResults.map((v) =>
+                    renderVoiceRow(v, recommendedSet.has(v.shortName))
+                  )}
                 </div>
-              </div>
-            )}
-
-            {filteredRecent.length > 0 && (
-              <div className="mb-2">
-                <div className="flex items-center gap-1 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  <Clock className="h-3 w-3" />
-                  <span>{recentLabel}</span>
-                </div>
-                <div className="space-y-0.5">
-                  {filteredRecent.map((v) => renderVoiceRow(v, false))}
-                </div>
-              </div>
-            )}
-
-            {filteredRec.length > 0 && (
-              <div className="mb-2">
-                <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  {recommendedLabel}
-                </div>
-                <div className="space-y-0.5">
-                  {filteredRec.map((v) => renderVoiceRow(v, true))}
-                </div>
-              </div>
-            )}
-
-            {filteredOther.length > 0 && (
-              <div>
-                <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  {allVoicesLabel}
-                </div>
-                <div className="space-y-0.5">
-                  {filteredOther.map((v) => renderVoiceRow(v, false))}
-                </div>
-              </div>
-            )}
-
-            {filteredFavorites.length === 0 &&
-              filteredRecent.length === 0 &&
-              filteredRec.length === 0 &&
-              filteredOther.length === 0 && (
+              ) : (
                 <div className="py-6 text-center text-xs text-[var(--text-muted)]">
                   No matching voices
                 </div>
-              )}
+              )
+            ) : currentTabVoices.length > 0 ? (
+              <div className="space-y-0.5">
+                {currentTabVoices.map((v) =>
+                  renderVoiceRow(v, recommendedSet.has(v.shortName))
+                )}
+              </div>
+            ) : (
+              <div className="py-6 text-center text-xs text-[var(--text-muted)]">
+                {activeTab === "favorites"
+                  ? emptyFavoritesHint
+                  : "No matching voices"}
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -1872,6 +1872,11 @@ export default function App() {
               loadingPreviewVoice={loadingPreviewVoice}
               playingPreviewVoice={playingPreviewVoice}
               favoritesLabel={t.favoriteVoicesGroup}
+              favoritesTabLabel={t.favoriteVoicesFilter}
+              recentTabLabel={t.voiceTabRecent}
+              recommendedTabLabel={t.voiceTabRecommended}
+              allTabLabel={t.voiceTabAll}
+              emptyFavoritesHint={t.noFavoriteVoicesHint}
               starVoiceLabel={t.starVoice}
               unstarVoiceLabel={t.unstarVoice}
               recentLabel={t.recentVoicesGroup}
