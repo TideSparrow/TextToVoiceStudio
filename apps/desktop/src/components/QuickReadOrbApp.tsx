@@ -22,6 +22,7 @@ import {
   getQuickReadLatestSelectionBridge,
   getQuickReadSettingsBridge,
   quickReadHideWindowBridge,
+  quickReadOrbInteractedBridge,
   quickReadResizeWindowBridge,
   quickReadSendToMainBridge,
   quickReadSetPlayingStateBridge,
@@ -563,6 +564,12 @@ export function QuickReadOrbApp() {
   return (
     <div
       className="flex h-full w-full items-start justify-start bg-transparent p-1.5 select-none"
+      onClickCapture={(e) => {
+        const btn = (e.target as HTMLElement | null)?.closest("button");
+        if (btn && !btn.hasAttribute("data-allow-app-focus")) {
+          quickReadOrbInteractedBridge().catch(() => {});
+        }
+      }}
       onContextMenu={(e) => {
         e.preventDefault();
         if (viewState === "orb") void handleOpenMenu();
@@ -667,6 +674,7 @@ export function QuickReadOrbApp() {
           </button>
           <button
             type="button"
+            data-allow-app-focus="true"
             onClick={handleSendToMain}
             className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-[var(--text-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
@@ -679,6 +687,7 @@ export function QuickReadOrbApp() {
           <div className="my-1 h-px bg-[var(--border-subtle)]" />
           <button
             type="button"
+            data-allow-app-focus="true"
             onClick={handleQuickSaveMp3}
             disabled={savingMp3}
             className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-[var(--text-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
@@ -694,6 +703,7 @@ export function QuickReadOrbApp() {
           </button>
           <button
             type="button"
+            data-allow-app-focus="true"
             onClick={() => void handleQuickSaveText()}
             className="flex w-full cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-left text-[var(--text-secondary)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
@@ -797,6 +807,7 @@ export function QuickReadOrbApp() {
 
           <button
             type="button"
+            data-allow-app-focus="true"
             onClick={() => void handleQuickSaveMp3()}
             disabled={savingMp3}
             title="下载音频 (MP3)"
@@ -811,6 +822,7 @@ export function QuickReadOrbApp() {
 
           <button
             type="button"
+            data-allow-app-focus="true"
             onClick={handleSendToMain}
             title="发送到主窗口（划词摘录）"
             className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"

@@ -1093,6 +1093,15 @@ fn quick_read_set_playing_state(
 }
 
 #[tauri::command]
+fn quick_read_orb_interacted(
+    app: tauri::AppHandle,
+    qr_state: State<'_, quick_read::QuickReadState>,
+) {
+    qr_state.mark_orb_interaction();
+    quick_read::keep_main_background_for_orb(&app, &qr_state, true);
+}
+
+#[tauri::command]
 fn quick_read_send_to_main(
     app: tauri::AppHandle,
     payload: quick_read::QuickReadClipPayload,
@@ -1102,12 +1111,7 @@ fn quick_read_send_to_main(
     let _ = app.emit_to("main", "quick-read:clip", payload);
     #[cfg(desktop)]
     if focus_main {
-        use tauri::Manager;
-        if let Some(main_win) = app.get_webview_window("main") {
-            let _ = main_win.unminimize();
-            let _ = main_win.show();
-            let _ = main_win.set_focus();
-        }
+        quick_read::show_and_focus_main_window(&app);
     }
     #[cfg(not(desktop))]
     let _ = focus_main;
@@ -1267,11 +1271,7 @@ pub fn run() {
                     .tooltip("Text to Voice Studio")
                     .on_menu_event(|app_h, event| match event.id.as_ref() {
                         "tray_show" => {
-                            if let Some(w) = app_h.get_webview_window("main") {
-                                let _ = w.unminimize();
-                                let _ = w.show();
-                                let _ = w.set_focus();
-                            }
+                            quick_read::show_and_focus_main_window(app_h);
                         }
                         "tray_demo" => {
                             let (cx, cy) = quick_read::get_cursor_position().unwrap_or((420.0, 240.0));
@@ -1296,11 +1296,7 @@ pub fn run() {
                             ..
                         } = event
                         {
-                            if let Some(w) = tray.app_handle().get_webview_window("main") {
-                                let _ = w.unminimize();
-                                let _ = w.show();
-                                let _ = w.set_focus();
-                            }
+                            quick_read::show_and_focus_main_window(tray.app_handle());
                         }
                     });
 
@@ -1315,15 +1311,43 @@ pub fn run() {
         .on_window_event(|window, event| {
             #[cfg(desktop)]
             {
+                use std::sync::atomic::Ordering;
                 use tauri::Manager;
                 if window.label() == "main" {
-                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                        if let Some(qr_state) = window.try_state::<quick_read::QuickReadState>() {
-                            if qr_state.get_settings().close_to_tray {
-                                api.prevent_close();
-                                let _ = window.hide();
+                    match event {
+                        tauri::WindowEvent::CloseRequested { api, .. } => {
+                            if let Some(qr_state) =
+                                window.try_state::<quick_read::QuickReadState>()
+                            {
+                                if qr_state.get_settings().close_to_tray {
+                                    api.prevent_close();
+                                    let _ = window.hide();
+                                }
                             }
                         }
+                        tauri::WindowEvent::Focused(true) => {
+                            #[cfg(target_os = "macos")]
+                            if let Some(qr_state) =
+                                window.try_state::<quick_read::QuickReadState>()
+                            {
+                                if qr_state.allow_main_focus_once.swap(false, Ordering::SeqCst) {
+                                    // Explicit Dock / Tray / Send-to-Main activation
+                                } else if qr_state.orb_visible.load(Ordering::Relaxed)
+                                    && qr_state.orb_opened_from_external.load(Ordering::Relaxed)
+                                    && (qr_state.is_recent_orb_interaction(800)
+                                        || quick_read::is_cursor_inside_orb(window.app_handle()))
+                                {
+                                    // Clicking a button on the floating orb caused macOS to activate our app;
+                                    // immediately send main window back so it never pops up over the user's app.
+                                    quick_read::keep_main_background_for_orb(
+                                        window.app_handle(),
+                                        &qr_state,
+                                        false,
+                                    );
+                                }
+                            }
+                        }
+                        _ => {}
                     }
                 }
             }
@@ -1362,11 +1386,20 @@ pub fn run() {
             quick_read_resize_window,
             quick_read_hide_window,
             quick_read_set_playing_state,
+            quick_read_orb_interacted,
             quick_read_send_to_main,
             quick_read_synthesize
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Edge TTS Studio");
+        .build(tauri::generate_context!())
+        .expect("error while building Edge TTS Studio")
+        .run(|app_handle, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                quick_read::show_and_focus_main_window(app_handle);
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app_handle, event);
+        });
 }
 
 #[cfg(test)]

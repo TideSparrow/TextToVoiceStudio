@@ -110,6 +110,9 @@ interface SettingsModalProps {
   controlCls: string;
   inTauri: boolean;
   voices: VoiceInfo[];
+  favoriteVoices?: VoiceInfo[];
+  favoriteVoiceIds?: Set<string>;
+  onToggleFavoriteVoice?: (shortName: string) => void;
   voiceAliases: VoiceAliasMap;
   onPreviewVoice: (voice: VoiceInfo) => void;
   loadingPreviewVoice: string | null;
@@ -149,6 +152,9 @@ export function SettingsModal({
   controlCls,
   inTauri,
   voices,
+  favoriteVoices = [],
+  favoriteVoiceIds,
+  onToggleFavoriteVoice,
   voiceAliases,
   onPreviewVoice,
   loadingPreviewVoice,
@@ -2041,6 +2047,10 @@ export function SettingsModal({
                       </span>
                       <VoicePickerDropdown
                         voices={zhVoices.length > 0 ? zhVoices : voices}
+                        favoriteVoices={favoriteVoices.filter((v) =>
+                          v.locale.toLowerCase().startsWith("zh")
+                        )}
+                        favoriteVoiceIds={favoriteVoiceIds}
                         recentVoices={[]}
                         recommendedVoices={zhRecommendedVoices}
                         otherVoices={zhVoices.filter(
@@ -2059,8 +2069,12 @@ export function SettingsModal({
                           })
                         }
                         onPreview={onPreviewVoice}
+                        onToggleFavorite={onToggleFavoriteVoice}
                         loadingPreviewVoice={loadingPreviewVoice}
                         playingPreviewVoice={playingPreviewVoice}
+                        favoritesLabel={t.favoriteVoicesGroup}
+                        starVoiceLabel={t.starVoice}
+                        unstarVoiceLabel={t.unstarVoice}
                         recentLabel={t.recentVoicesGroup}
                         recommendedLabel={
                           isZh ? "推荐中文神经语音" : "Recommended Chinese Voices"
@@ -2085,6 +2099,10 @@ export function SettingsModal({
                       </span>
                       <VoicePickerDropdown
                         voices={enVoices.length > 0 ? enVoices : voices}
+                        favoriteVoices={favoriteVoices.filter((v) =>
+                          v.locale.toLowerCase().startsWith("en")
+                        )}
+                        favoriteVoiceIds={favoriteVoiceIds}
                         recentVoices={[]}
                         recommendedVoices={enRecommendedVoices}
                         otherVoices={enVoices.filter(
@@ -2103,8 +2121,12 @@ export function SettingsModal({
                           })
                         }
                         onPreview={onPreviewVoice}
+                        onToggleFavorite={onToggleFavoriteVoice}
                         loadingPreviewVoice={loadingPreviewVoice}
                         playingPreviewVoice={playingPreviewVoice}
+                        favoritesLabel={t.favoriteVoicesGroup}
+                        starVoiceLabel={t.starVoice}
+                        unstarVoiceLabel={t.unstarVoice}
                         recentLabel={t.recentVoicesGroup}
                         recommendedLabel={
                           isZh ? "推荐英文神经语音" : "Recommended English Voices"

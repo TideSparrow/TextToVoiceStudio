@@ -81,6 +81,10 @@ export interface TranslationDict {
   updateFailed: string;
   dismiss: string;
   recommendedGroup: string;
+  favoriteVoicesGroup: string;
+  favoriteVoicesFilter: string;
+  starVoice: string;
+  unstarVoice: string;
   recentVoicesGroup: string;
   allVoicesGroup: string;
   synthesize: string;
@@ -223,6 +227,10 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     updateFailed: "Update failed",
     dismiss: "Later",
     recommendedGroup: "Recommended for English",
+    favoriteVoicesGroup: "Favorite Voices",
+    favoriteVoicesFilter: "Favorites",
+    starVoice: "Pin to favorites",
+    unstarVoice: "Remove from favorites",
     recentVoicesGroup: "Recently Used",
     allVoicesGroup: "All Edge Neural Voices",
     synthesize: "Synthesize",
@@ -363,6 +371,10 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     updateFailed: "更新失败",
     dismiss: "稍后",
     recommendedGroup: "中文推荐神经语音",
+    favoriteVoicesGroup: "收藏音色",
+    favoriteVoicesFilter: "已收藏",
+    starVoice: "收藏并置顶",
+    unstarVoice: "取消收藏",
     recentVoicesGroup: "最近使用",
     allVoicesGroup: "全部 Edge 神经语音",
     synthesize: "开始合成",
@@ -503,6 +515,10 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     updateFailed: "更新に失敗しました",
     dismiss: "後で",
     recommendedGroup: "日本語おすすめ音声",
+    favoriteVoicesGroup: "お気に入り音声",
+    favoriteVoicesFilter: "お気に入り",
+    starVoice: "お気に入りに固定",
+    unstarVoice: "お気に入りから削除",
     recentVoicesGroup: "最近使った音声",
     allVoicesGroup: "すべての Edge 音声",
     synthesize: "音声合成",
@@ -643,6 +659,10 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     updateFailed: "업데이트 실패",
     dismiss: "나중에",
     recommendedGroup: "한국어 추천 음성",
+    favoriteVoicesGroup: "즐겨찾는 음성",
+    favoriteVoicesFilter: "즐겨찾기",
+    starVoice: "즐겨찾기에 고정",
+    unstarVoice: "즐겨찾기에서 제거",
     recentVoicesGroup: "최근 사용",
     allVoicesGroup: "전체 Edge 뉴럴 음성",
     synthesize: "음성 합성",
@@ -783,6 +803,10 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     updateFailed: "Error al actualizar",
     dismiss: "Luego",
     recommendedGroup: "Recomendadas en español",
+    favoriteVoicesGroup: "Voces favoritas",
+    favoriteVoicesFilter: "Favoritas",
+    starVoice: "Fijar en favoritos",
+    unstarVoice: "Quitar de favoritos",
     recentVoicesGroup: "Usadas recientemente",
     allVoicesGroup: "Todas las voces Edge",
     synthesize: "Sintetizar",
@@ -923,6 +947,10 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     updateFailed: "Échec de la mise à jour",
     dismiss: "Plus tard",
     recommendedGroup: "Recommandées en français",
+    favoriteVoicesGroup: "Voix favorites",
+    favoriteVoicesFilter: "Favoris",
+    starVoice: "Épingler aux favoris",
+    unstarVoice: "Retirer des favoris",
     recentVoicesGroup: "Utilisées récemment",
     allVoicesGroup: "Toutes les voix Edge",
     synthesize: "Synthétiser",

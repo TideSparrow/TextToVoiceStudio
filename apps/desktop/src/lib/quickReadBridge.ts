@@ -220,6 +220,11 @@ export async function quickReadSetPlayingStateBridge(
   await invoke("quick_read_set_playing_state", { playing });
 }
 
+export async function quickReadOrbInteractedBridge(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("quick_read_orb_interacted");
+}
+
 export async function quickReadSendToMainBridge(
   payload: QuickReadClipPayload
 ): Promise<void> {

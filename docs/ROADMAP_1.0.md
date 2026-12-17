@@ -8,19 +8,19 @@
 2. **Check Edge TTS Health & Release CI**: Verify `.github/workflows/tts-health.yml` and the latest release workflow are green (catch upstream Microsoft Edge endpoint/DRM changes early).
 3. **Execute the Day's Milestone**: Build, test (`cargo test`, `pnpm typecheck`, `pnpm build`), update docs/i18n, commit, push, and tag the daily release.
 
-## Completed Milestones (Days 1–3 · `v0.1.0` → `v0.2.0`)
+## Completed Milestones (Days 1–4 · `v0.1.0` → `v0.3.0`)
 
 | Day | Date | Shipped Version | Completed Deliverables |
 | --- | --- | --- | --- |
 | **Day 1** | 2026-12-14 | `v0.1.0` – `v0.1.5` | Pure Rust `tts-core` + `tts-mcp` stdio server, 4-platform CI, Tauri sidecar bundling (`edge-tts-mcp`), signed releases & `latest.json` auto-updater, long-text chunking & `<!-- pause: ... -->` directives. |
 | **Day 2** | 2026-12-15 | `v0.1.6` – `v0.1.11` | Direct export to default folder with Finder/Explorer reveal, Global Quick-Read Floating Orb, separated Quick Reads library, draggable orb, macOS permission reset, localized READMEs & walkthrough videos. |
 | **Day 3** | 2026-12-16 | `v0.1.12` – `v0.2.0` | Shared SHA-256 disk audio cache (documents + Quick Read clippings) with Settings cache manager (toggle, LRU limit, clear/open folder), OS-aware shortcut key labels, reliable cursor-monitor orb positioning, global Esc dismiss, and non-activating orb close. |
+| **Day 4** | 2026-12-17 | `v0.3.0` | Persistent default speech rate & pitch across restarts; star/pin favorite voices at the top of the Voice Picker dropdown, Quick Read voice pickers, and Voice Packs view (with Favorites filter pill & quick bar) across all 6 UI locales; macOS non-activating orb button clicks & reliable Dock icon reopen. |
 
-## Remaining Daily Schedule (Days 4–15 · `v0.3.0` → `v1.0.0`)
+## Remaining Daily Schedule (Days 5–15 · `v0.3.1` → `v1.0.0`)
 
 | Day | Date | Target Version | Focus Area | Deliverables |
 | --- | --- | --- | --- | --- |
-| **Day 4** | 2026-12-17 | `v0.3.0` | **Voice Favorites & Persistent Speech Defaults** | Persist default rate & pitch across restarts; star/pin favorite voices at the top of the Voice Picker & Voice Packs view. |
 | **Day 5** | 2026-12-18 | `v0.3.1` | **Quick-Read Orb Polish & App Exclusion List** | Add optional per-app exclusion rules (avoid accidental popups in games/IDEs), refine Windows/macOS shortcut edge cases, and add quick replay / copy actions. |
 | **Day 6** | 2026-12-19 | `v0.4.0` | **MCP Generation History & In-App Audition** | Log MCP-generated audio tasks (path, voice, duration, timestamp) to a shared local history file and add a "Recent MCP Outputs" drawer in the desktop app to play or reveal files. |
 | **Day 7** | 2026-12-20 | `v0.5.0` | **True Multi-Document Batch Queue** | Upgrade Batch Queue to process multiple Markdown documents in one click with per-doc progress bars, cancellation, and batch export. |

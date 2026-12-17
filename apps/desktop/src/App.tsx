@@ -37,6 +37,7 @@ import {
   Share2,
   Sparkles,
   Square,
+  Star,
   Tag,
   Trash2,
   Volume2,
@@ -114,6 +115,8 @@ import type {
 type NavTab = "docs" | "batch" | "voices" | "export";
 
 const SPEEDS = [1, 1.25, 1.5, 1.75, 2];
+const VALID_RATES = new Set(["-20%", "-10%", "+0%", "+15%", "+30%"]);
+const VALID_PITCHES = new Set(["-4Hz", "+0Hz", "+4Hz"]);
 
 const WAVEFORM_BARS = [
   28, 45, 62, 38, 76, 92, 54, 41, 68, 84, 96, 60, 48, 72, 88, 52, 34, 65, 90, 74,
@@ -236,6 +239,39 @@ function loadRecentVoiceIds(): string[] {
   }
 }
 
+function loadFavoriteVoiceIds(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem("ets-favorite-voices-v1");
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const item of parsed) {
+      if (typeof item === "string" && item.trim() && !seen.has(item)) {
+        seen.add(item);
+        result.push(item);
+      }
+    }
+    return result;
+  } catch {
+    return [];
+  }
+}
+
+function loadSavedRate(): string {
+  if (typeof window === "undefined") return "+0%";
+  const saved = window.localStorage.getItem("ets-default-rate");
+  return saved && VALID_RATES.has(saved) ? saved : "+0%";
+}
+
+function loadSavedPitch(): string {
+  if (typeof window === "undefined") return "+0Hz";
+  const saved = window.localStorage.getItem("ets-default-pitch");
+  return saved && VALID_PITCHES.has(saved) ? saved : "+0Hz";
+}
+
 function formatNowLabel(): string {
   const now = new Date();
   return `${String(now.getHours()).padStart(2, "0")}:${String(
@@ -289,6 +325,9 @@ export default function App() {
   const [recentVoiceIds, setRecentVoiceIds] = useState<string[]>(() =>
     loadRecentVoiceIds()
   );
+  const [favoriteVoiceIds, setFavoriteVoiceIds] = useState<string[]>(() =>
+    loadFavoriteVoiceIds()
+  );
   const [selectedVoice, setSelectedVoice] = useState<string>(() => {
     if (typeof window !== "undefined") {
       const saved = window.localStorage.getItem("ets-selected-voice");
@@ -299,8 +338,8 @@ export default function App() {
         ?.recommendedVoices[0] ?? "en-US-AndrewMultilingualNeural"
     );
   });
-  const [rate, setRate] = useState<string>("+0%");
-  const [pitch, setPitch] = useState<string>("+0Hz");
+  const [rate, setRate] = useState<string>(() => loadSavedRate());
+  const [pitch, setPitch] = useState<string>(() => loadSavedPitch());
   const [voiceSearch, setVoiceSearch] = useState<string>("");
   const [voiceLocaleFilter, setVoiceLocaleFilter] = useState<string>("all");
   const [customPreviewText, setCustomPreviewText] = useState<string>("");
@@ -418,11 +457,34 @@ export default function App() {
   }, [selectedVoice]);
 
   useEffect(() => {
+    window.localStorage.setItem("ets-default-rate", rate);
+  }, [rate]);
+
+  useEffect(() => {
+    window.localStorage.setItem("ets-default-pitch", pitch);
+  }, [pitch]);
+
+  useEffect(() => {
     window.localStorage.setItem(
       "ets-recent-voices",
       JSON.stringify(recentVoiceIds)
     );
   }, [recentVoiceIds]);
+
+  useEffect(() => {
+    window.localStorage.setItem(
+      "ets-favorite-voices-v1",
+      JSON.stringify(favoriteVoiceIds)
+    );
+  }, [favoriteVoiceIds]);
+
+  function toggleFavoriteVoice(shortName: string) {
+    setFavoriteVoiceIds((prev) =>
+      prev.includes(shortName)
+        ? prev.filter((id) => id !== shortName)
+        : [shortName, ...prev]
+    );
+  }
 
   function recordRecentVoice(shortName: string) {
     setRecentVoiceIds((prev) =>
@@ -434,6 +496,18 @@ export default function App() {
     setSelectedVoice(shortName);
     recordRecentVoice(shortName);
   }
+
+  const favoriteVoiceSet = useMemo(
+    () => new Set(favoriteVoiceIds),
+    [favoriteVoiceIds]
+  );
+
+  const favoriteVoices = useMemo(() => {
+    const byId = new Map(voices.map((v) => [v.shortName, v]));
+    return favoriteVoiceIds
+      .map((id) => byId.get(id))
+      .filter((v): v is VoiceInfo => Boolean(v));
+  }, [voices, favoriteVoiceIds]);
 
   const recentVoices = useMemo(() => {
     const byId = new Map(voices.map((v) => [v.shortName, v]));
@@ -1343,8 +1417,10 @@ export default function App() {
 
   const filteredVoices = useMemo(() => {
     const q = voiceSearch.trim().toLowerCase();
-    return voices.filter((v) => {
-      if (voiceLocaleFilter === "aliased") {
+    const matched = voices.filter((v) => {
+      if (voiceLocaleFilter === "favorites") {
+        if (!favoriteVoiceSet.has(v.shortName)) return false;
+      } else if (voiceLocaleFilter === "aliased") {
         if (!voiceAliases[v.shortName]) return false;
       } else if (
         voiceLocaleFilter !== "all" &&
@@ -1355,7 +1431,27 @@ export default function App() {
       if (!q) return true;
       return getVoiceDisplayMeta(v, voiceAliases, locale).searchText.includes(q);
     });
-  }, [voices, voiceSearch, voiceLocaleFilter, voiceAliases, locale]);
+    if (favoriteVoiceIds.length === 0) return matched;
+    const favOrder = new Map(
+      favoriteVoiceIds.map((id, idx) => [id, idx] as const)
+    );
+    return [...matched].sort((a, b) => {
+      const aIdx = favOrder.get(a.shortName);
+      const bIdx = favOrder.get(b.shortName);
+      if (aIdx !== undefined && bIdx !== undefined) return aIdx - bIdx;
+      if (aIdx !== undefined) return -1;
+      if (bIdx !== undefined) return 1;
+      return 0;
+    });
+  }, [
+    voices,
+    voiceSearch,
+    voiceLocaleFilter,
+    voiceAliases,
+    locale,
+    favoriteVoiceSet,
+    favoriteVoiceIds,
+  ]);
 
   const progressRatio = totalDuration > 0 ? currentTime / totalDuration : 0;
 
@@ -1759,9 +1855,11 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Custom Voice Picker with Recent History + Inline Audition */}
+            {/* Custom Voice Picker with Favorites, Recent History + Inline Audition */}
             <VoicePickerDropdown
               voices={voices}
+              favoriteVoices={favoriteVoices}
+              favoriteVoiceIds={favoriteVoiceSet}
               recentVoices={recentVoices}
               recommendedVoices={recommendedVoices}
               otherVoices={otherVoices}
@@ -1770,8 +1868,12 @@ export default function App() {
               selectedVoice={selectedVoice}
               onSelect={handleSelectVoice}
               onPreview={(v) => void handlePreviewVoice(v)}
+              onToggleFavorite={toggleFavoriteVoice}
               loadingPreviewVoice={loadingPreviewVoice}
               playingPreviewVoice={playingPreviewVoice}
+              favoritesLabel={t.favoriteVoicesGroup}
+              starVoiceLabel={t.starVoice}
+              unstarVoiceLabel={t.unstarVoice}
               recentLabel={t.recentVoicesGroup}
               recommendedLabel={t.recommendedGroup}
               allVoicesLabel={t.allVoicesGroup}
@@ -2254,6 +2356,10 @@ export default function App() {
                       [
                         { id: "all", label: `All (${voices.length})` },
                         {
+                          id: "favorites",
+                          label: `★ ${t.favoriteVoicesFilter} (${favoriteVoices.length})`,
+                        },
+                        {
                           id: "aliased",
                           label: `${t.voiceAliasFilter} (${aliasedVoiceCount})`,
                         },
@@ -2295,6 +2401,78 @@ export default function App() {
                     className={`min-w-[260px] flex-1 max-w-md ${controlCls}`}
                   />
                 </div>
+
+                {/* Favorite / Pinned Voices Quick Bar */}
+                {favoriteVoices.length > 0 && (
+                  <div
+                    className={`rounded-xl border p-3 ${surfaceBorder} ${
+                      isDark ? "bg-[#0B141E]/80" : "bg-white"
+                    }`}
+                  >
+                    <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-amber-400">
+                      <Star className="h-3.5 w-3.5 fill-amber-400" />
+                      <span>{t.favoriteVoicesGroup}</span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {favoriteVoices.map((v) => {
+                        const isSelected = v.shortName === selectedVoice;
+                        const isPlaying = playingPreviewVoice === v.shortName;
+                        const meta = getVoiceDisplayMeta(v, voiceAliases, locale);
+                        return (
+                          <div
+                            key={v.shortName}
+                            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition ${
+                              isSelected
+                                ? isDark
+                                  ? "border-teal-400/50 bg-teal-500/15 text-teal-200"
+                                  : "border-teal-600 bg-teal-50 text-teal-900"
+                                : isDark
+                                  ? "border-amber-500/30 bg-amber-500/5 text-slate-200"
+                                  : "border-amber-300 bg-amber-50/70 text-slate-800"
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleSelectVoice(v.shortName)}
+                              title={v.shortName}
+                              className="inline-flex items-center gap-1 font-medium hover:underline"
+                            >
+                              {meta.hasCustomAlias && (
+                                <Tag className="h-3 w-3 shrink-0 text-amber-400" />
+                              )}
+                              <span>{meta.compactLabel}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handlePreviewVoice(v)}
+                              title={t.previewVoice}
+                              className={`rounded p-0.5 transition ${
+                                isPlaying
+                                  ? "text-teal-300"
+                                  : "text-slate-400 hover:text-teal-300"
+                              }`}
+                            >
+                              {isPlaying ? (
+                                <Square className="h-2.5 w-2.5 fill-current" />
+                              ) : (
+                                <Volume2 className="h-3 w-3" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => toggleFavoriteVoice(v.shortName)}
+                              title={t.unstarVoice}
+                              aria-label={t.unstarVoice}
+                              className="rounded p-0.5 text-amber-400 transition hover:text-amber-300"
+                            >
+                              <Star className="h-3 w-3 fill-amber-400" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {/* Recently Used Voices Quick Bar */}
                 {recentVoices.length > 0 && (
@@ -2362,6 +2540,7 @@ export default function App() {
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                   {filteredVoices.map((v) => {
                     const isRec = recommendedVoiceSet.has(v.shortName);
+                    const isFavorite = favoriteVoiceSet.has(v.shortName);
                     const isSelected = selectedVoice === v.shortName;
                     const isPreviewLoading = loadingPreviewVoice === v.shortName;
                     const isPreviewPlaying = playingPreviewVoice === v.shortName;
@@ -2478,6 +2657,31 @@ export default function App() {
                                     ★
                                   </span>
                                 )}
+                                <button
+                                  type="button"
+                                  onClick={() => toggleFavoriteVoice(v.shortName)}
+                                  title={
+                                    isFavorite ? t.unstarVoice : t.starVoice
+                                  }
+                                  aria-label={
+                                    isFavorite ? t.unstarVoice : t.starVoice
+                                  }
+                                  className={`flex h-6 w-6 items-center justify-center rounded-md transition ${
+                                    isFavorite
+                                      ? isDark
+                                        ? "bg-amber-500/15 text-amber-300 hover:bg-amber-500/25"
+                                        : "bg-amber-100 text-amber-600 hover:bg-amber-200"
+                                      : isDark
+                                        ? "text-slate-500 hover:bg-slate-800 hover:text-amber-300"
+                                        : "text-slate-400 hover:bg-slate-100 hover:text-amber-600"
+                                  }`}
+                                >
+                                  <Star
+                                    className={`h-3 w-3 ${
+                                      isFavorite ? "fill-current" : ""
+                                    }`}
+                                  />
+                                </button>
                                 <button
                                   type="button"
                                   onClick={() => handleStartEditAlias(v.shortName)}
@@ -2977,6 +3181,9 @@ export default function App() {
         controlCls={controlCls}
         inTauri={inTauri}
         voices={voices}
+        favoriteVoices={favoriteVoices}
+        favoriteVoiceIds={favoriteVoiceSet}
+        onToggleFavoriteVoice={toggleFavoriteVoice}
         voiceAliases={voiceAliases}
         onPreviewVoice={(v) => void handlePreviewVoice(v)}
         loadingPreviewVoice={loadingPreviewVoice}

@@ -6,6 +6,7 @@ import {
   Loader2,
   Search,
   Square,
+  Star,
   Volume2,
 } from "lucide-react";
 import type { LocaleCode } from "../i18n/locales";
@@ -17,6 +18,8 @@ import {
 
 interface VoicePickerDropdownProps {
   voices: VoiceInfo[];
+  favoriteVoices?: VoiceInfo[];
+  favoriteVoiceIds?: Set<string>;
   recentVoices: VoiceInfo[];
   recommendedVoices: VoiceInfo[];
   otherVoices: VoiceInfo[];
@@ -25,8 +28,12 @@ interface VoicePickerDropdownProps {
   selectedVoice: string;
   onSelect: (shortName: string) => void;
   onPreview: (voice: VoiceInfo) => void;
+  onToggleFavorite?: (shortName: string) => void;
   loadingPreviewVoice: string | null;
   playingPreviewVoice: string | null;
+  favoritesLabel?: string;
+  starVoiceLabel?: string;
+  unstarVoiceLabel?: string;
   recentLabel: string;
   recommendedLabel: string;
   allVoicesLabel: string;
@@ -39,6 +46,8 @@ interface VoicePickerDropdownProps {
 
 export function VoicePickerDropdown({
   voices,
+  favoriteVoices = [],
+  favoriteVoiceIds,
   recentVoices,
   recommendedVoices,
   otherVoices,
@@ -47,8 +56,12 @@ export function VoicePickerDropdown({
   selectedVoice,
   onSelect,
   onPreview,
+  onToggleFavorite,
   loadingPreviewVoice,
   playingPreviewVoice,
+  favoritesLabel = "Favorites",
+  starVoiceLabel = "Pin to favorites",
+  unstarVoiceLabel = "Remove from favorites",
   recentLabel,
   recommendedLabel,
   allVoicesLabel,
@@ -97,25 +110,44 @@ export function VoicePickerDropdown({
     };
   }, [open]);
 
-  const { filteredRecent, filteredRec, filteredOther } = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const matches = (v: VoiceInfo) =>
-      !q || getVoiceDisplayMeta(v, voiceAliases, locale).searchText.includes(q);
-    const recentMatched = recentVoices.filter(matches);
-    const recentIds = new Set(recentMatched.map((v) => v.shortName));
-    return {
-      filteredRecent: recentMatched,
-      filteredRec: recommendedVoices.filter(
-        (v) => !recentIds.has(v.shortName) && matches(v)
-      ),
-      filteredOther: otherVoices
-        .filter((v) => !recentIds.has(v.shortName) && matches(v))
-        .slice(0, 80),
-    };
-  }, [query, recentVoices, recommendedVoices, otherVoices, voiceAliases, locale]);
+  const { filteredFavorites, filteredRecent, filteredRec, filteredOther } =
+    useMemo(() => {
+      const q = query.trim().toLowerCase();
+      const matches = (v: VoiceInfo) =>
+        !q ||
+        getVoiceDisplayMeta(v, voiceAliases, locale).searchText.includes(q);
+      const favMatched = favoriteVoices.filter(matches);
+      const favIds = new Set(favMatched.map((v) => v.shortName));
+      const recentMatched = recentVoices.filter(
+        (v) => !favIds.has(v.shortName) && matches(v)
+      );
+      const seenIds = new Set([
+        ...favIds,
+        ...recentMatched.map((v) => v.shortName),
+      ]);
+      return {
+        filteredFavorites: favMatched,
+        filteredRecent: recentMatched,
+        filteredRec: recommendedVoices.filter(
+          (v) => !seenIds.has(v.shortName) && matches(v)
+        ),
+        filteredOther: otherVoices
+          .filter((v) => !seenIds.has(v.shortName) && matches(v))
+          .slice(0, 80),
+      };
+    }, [
+      query,
+      favoriteVoices,
+      recentVoices,
+      recommendedVoices,
+      otherVoices,
+      voiceAliases,
+      locale,
+    ]);
 
   function renderVoiceRow(v: VoiceInfo, isRecommended: boolean) {
     const isSelected = v.shortName === selectedVoice;
+    const isFavorite = favoriteVoiceIds?.has(v.shortName) ?? false;
     const isLoading = loadingPreviewVoice === v.shortName;
     const isPlaying = playingPreviewVoice === v.shortName;
     const meta = getVoiceDisplayMeta(v, voiceAliases, locale);
@@ -163,29 +195,51 @@ export function VoicePickerDropdown({
           </div>
         </button>
 
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onPreview(v);
-          }}
-          disabled={isLoading}
-          title="Preview voice"
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition disabled:opacity-60"
-          style={{
-            backgroundColor: isPlaying ? "var(--play-bg)" : "var(--bg-ctrl)",
-            borderColor: isPlaying ? "transparent" : "var(--border-ctrl)",
-            color: isPlaying ? "var(--play-text)" : "var(--text-secondary)",
-          }}
-        >
-          {isLoading ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : isPlaying ? (
-            <Square className="h-2.5 w-2.5 fill-current" />
-          ) : (
-            <Volume2 className="h-3.5 w-3.5" />
+        <div className="flex shrink-0 items-center gap-1">
+          {onToggleFavorite && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleFavorite(v.shortName);
+              }}
+              title={isFavorite ? unstarVoiceLabel : starVoiceLabel}
+              aria-label={isFavorite ? unstarVoiceLabel : starVoiceLabel}
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition ${
+                isFavorite
+                  ? "text-amber-400 hover:bg-amber-500/15"
+                  : "text-[var(--text-muted)] opacity-60 hover:opacity-100 hover:text-amber-400 hover:bg-[var(--bg-ctrl)]"
+              }`}
+            >
+              <Star
+                className={`h-3.5 w-3.5 ${isFavorite ? "fill-amber-400" : ""}`}
+              />
+            </button>
           )}
-        </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onPreview(v);
+            }}
+            disabled={isLoading}
+            title="Preview voice"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition disabled:opacity-60"
+            style={{
+              backgroundColor: isPlaying ? "var(--play-bg)" : "var(--bg-ctrl)",
+              borderColor: isPlaying ? "transparent" : "var(--border-ctrl)",
+              color: isPlaying ? "var(--play-text)" : "var(--text-secondary)",
+            }}
+          >
+            {isLoading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : isPlaying ? (
+              <Square className="h-2.5 w-2.5 fill-current" />
+            ) : (
+              <Volume2 className="h-3.5 w-3.5" />
+            )}
+          </button>
+        </div>
       </div>
     );
   }
@@ -248,6 +302,18 @@ export function VoicePickerDropdown({
 
           {/* Scrollable Voice List */}
           <div className="max-h-64 overflow-y-auto p-2">
+            {filteredFavorites.length > 0 && (
+              <div className="mb-2">
+                <div className="flex items-center gap-1 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-amber-400">
+                  <Star className="h-3 w-3 fill-amber-400" />
+                  <span>{favoritesLabel}</span>
+                </div>
+                <div className="space-y-0.5">
+                  {filteredFavorites.map((v) => renderVoiceRow(v, false))}
+                </div>
+              </div>
+            )}
+
             {filteredRecent.length > 0 && (
               <div className="mb-2">
                 <div className="flex items-center gap-1 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
@@ -282,7 +348,8 @@ export function VoicePickerDropdown({
               </div>
             )}
 
-            {filteredRecent.length === 0 &&
+            {filteredFavorites.length === 0 &&
+              filteredRecent.length === 0 &&
               filteredRec.length === 0 &&
               filteredOther.length === 0 && (
                 <div className="py-6 text-center text-xs text-[var(--text-muted)]">

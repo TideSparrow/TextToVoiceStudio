@@ -1,10 +1,11 @@
 use std::path::PathBuf;
 use std::sync::{
-    atomic::{AtomicBool, AtomicI32, Ordering},
+    atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering},
     Arc, Mutex as StdMutex,
 };
 #[cfg(target_os = "macos")]
 use std::time::{Duration, Instant};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
@@ -104,12 +105,21 @@ pub struct QuickReadState {
     pub orb_busy_playing: Arc<AtomicBool>,
     pub orb_opened_from_external: Arc<AtomicBool>,
     pub orb_visible: Arc<AtomicBool>,
+    pub allow_main_focus_once: Arc<AtomicBool>,
+    pub last_orb_interaction_ms: Arc<AtomicU64>,
     pub escape_shortcut_registered: Arc<AtomicBool>,
     pub previous_frontmost_pid: Arc<AtomicI32>,
     pub shortcut_registered: Arc<AtomicBool>,
     pub shortcut_error: Arc<StdMutex<Option<String>>>,
     pub active_shortcut: Arc<StdMutex<Option<String>>>,
     pub latest_selection: Arc<StdMutex<Option<QuickReadSelectionPayload>>>,
+}
+
+fn now_epoch_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 impl QuickReadState {
@@ -120,6 +130,8 @@ impl QuickReadState {
             orb_busy_playing: Arc::new(AtomicBool::new(false)),
             orb_opened_from_external: Arc::new(AtomicBool::new(false)),
             orb_visible: Arc::new(AtomicBool::new(false)),
+            allow_main_focus_once: Arc::new(AtomicBool::new(false)),
+            last_orb_interaction_ms: Arc::new(AtomicU64::new(0)),
             escape_shortcut_registered: Arc::new(AtomicBool::new(false)),
             previous_frontmost_pid: Arc::new(AtomicI32::new(0)),
             shortcut_registered: Arc::new(AtomicBool::new(false)),
@@ -127,6 +139,26 @@ impl QuickReadState {
             active_shortcut: Arc::new(StdMutex::new(None)),
             latest_selection: Arc::new(StdMutex::new(None)),
         }
+    }
+
+    pub fn mark_orb_interaction(&self) {
+        self.last_orb_interaction_ms
+            .store(now_epoch_ms(), Ordering::Relaxed);
+    }
+
+    pub fn is_recent_orb_interaction(&self, within_ms: u64) -> bool {
+        let last = self.last_orb_interaction_ms.load(Ordering::Relaxed);
+        if last == 0 {
+            return false;
+        }
+        now_epoch_ms().saturating_sub(last) <= within_ms
+    }
+
+    pub fn mark_allow_main_focus(&self) {
+        self.allow_main_focus_once.store(true, Ordering::SeqCst);
+        self.orb_opened_from_external
+            .store(false, Ordering::Relaxed);
+        self.previous_frontmost_pid.store(0, Ordering::Relaxed);
     }
 
     pub fn get_latest_selection(&self) -> Option<QuickReadSelectionPayload> {
@@ -614,12 +646,96 @@ pub fn hide_orb_without_activating_main(app: &AppHandle, state: &QuickReadState)
             // seamlessly restore focus back to the previous external app so the main window never surfaces.
             #[cfg(target_os = "macos")]
             if from_external && prev_pid > 0 {
+                if let Some(main_win) = app_handle.get_webview_window("main") {
+                    if main_win.is_visible().unwrap_or(false) {
+                        macos::order_window_back(&main_win);
+                    }
+                }
                 macos::activate_app_by_pid(prev_pid);
             }
         });
     }
     #[cfg(not(desktop))]
     let _ = (app, from_external, prev_pid);
+}
+
+/// Keep the main studio window in the background while the user interacts with buttons
+/// on the floating Quick Read orb (e.g. speed toggle, play/pause, menu) from an external app.
+pub fn keep_main_background_for_orb(
+    app: &AppHandle,
+    state: &QuickReadState,
+    restore_prev_app: bool,
+) {
+    if !state.orb_visible.load(Ordering::Relaxed)
+        || !state.orb_opened_from_external.load(Ordering::Relaxed)
+    {
+        return;
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let prev_pid = state.previous_frontmost_pid.load(Ordering::Relaxed);
+        let app_handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if let Some(main_win) = app_handle.get_webview_window("main") {
+                if main_win.is_visible().unwrap_or(false) {
+                    macos::order_window_back(&main_win);
+                }
+            }
+            if restore_prev_app && prev_pid > 0 {
+                macos::activate_app_by_pid(prev_pid);
+            }
+            if let Some(orb_win) = app_handle.get_webview_window(QUICK_READ_WINDOW_LABEL) {
+                if orb_win.is_visible().unwrap_or(false) {
+                    macos::show_orb_window_without_activating(&orb_win);
+                }
+            }
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, restore_prev_app);
+}
+
+/// Reliably unhide, unminimize, show, and focus the main studio window
+/// (used by macOS Dock click Reopen, tray icon/menu, and "Send to Main").
+pub fn show_and_focus_main_window(app: &AppHandle) {
+    if let Some(qr_state) = app.try_state::<QuickReadState>() {
+        qr_state.mark_allow_main_focus();
+    }
+
+    #[cfg(desktop)]
+    {
+        let app_handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if let Some(w) = app_handle.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+                #[cfg(target_os = "macos")]
+                macos::activate_self_and_focus_window(&w);
+            }
+        });
+    }
+    #[cfg(not(desktop))]
+    let _ = app;
+}
+
+/// Check if the mouse cursor is currently inside the visible floating orb window.
+pub fn is_cursor_inside_orb(app: &AppHandle) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        if let Some((cx, cy)) = macos::get_cursor_position() {
+            if let Some(orb_win) = app.get_webview_window(QUICK_READ_WINDOW_LABEL) {
+                return point_inside_window(&orb_win, cx, cy);
+            }
+        }
+        false
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        false
+    }
 }
 
 pub fn open_accessibility_settings() -> Result<(), String> {
@@ -944,22 +1060,93 @@ mod macos {
         unsafe {
             let sel_hides = std::ffi::CString::new("setHidesOnDeactivate:").unwrap();
             let sel_level = std::ffi::CString::new("setLevel:").unwrap();
+            let sel_behavior = std::ffi::CString::new("setCollectionBehavior:").unwrap();
             let sel_order = std::ffi::CString::new("orderFrontRegardless").unwrap();
 
             let set_bool: extern "C" fn(*mut c_void, *mut c_void, bool) =
                 std::mem::transmute(objc_msgSend as *const ());
             let set_level: extern "C" fn(*mut c_void, *mut c_void, isize) =
                 std::mem::transmute(objc_msgSend as *const ());
+            let set_usize: extern "C" fn(*mut c_void, *mut c_void, usize) =
+                std::mem::transmute(objc_msgSend as *const ());
             let order_front: extern "C" fn(*mut c_void, *mut c_void) =
                 std::mem::transmute(objc_msgSend as *const ());
 
-            // Keep orb visible above other apps without activating NSApplication or surfacing main window
+            // Keep orb visible above other apps (including fullscreen Spaces) without activating NSApplication
             set_bool(ns_win, sel_registerName(sel_hides.as_ptr()), false);
+            // NSWindowCollectionBehaviorCanJoinAllSpaces (1<<0) | Stationary (1<<4) | IgnoresCycle (1<<6) | FullScreenAuxiliary (1<<8)
+            set_usize(
+                ns_win,
+                sel_registerName(sel_behavior.as_ptr()),
+                (1 << 0) | (1 << 4) | (1 << 6) | (1 << 8),
+            );
             // NSStatusWindowLevel = 25
             set_level(ns_win, sel_registerName(sel_level.as_ptr()), 25);
             order_front(ns_win, sel_registerName(sel_order.as_ptr()));
         }
         true
+    }
+
+    pub fn order_window_back(win: &WebviewWindow) {
+        let Ok(ns_win) = win.ns_window() else {
+            return;
+        };
+        if ns_win.is_null() {
+            return;
+        }
+        unsafe {
+            let sel_order_back = std::ffi::CString::new("orderBack:").unwrap();
+            let send_ptr: extern "C" fn(*mut c_void, *mut c_void, *mut c_void) =
+                std::mem::transmute(objc_msgSend as *const ());
+            send_ptr(
+                ns_win,
+                sel_registerName(sel_order_back.as_ptr()),
+                std::ptr::null_mut(),
+            );
+        }
+    }
+
+    pub fn activate_self_and_focus_window(win: &WebviewWindow) {
+        let Ok(ns_win) = win.ns_window() else {
+            return;
+        };
+        if ns_win.is_null() {
+            return;
+        }
+        unsafe {
+            let cls_app = std::ffi::CString::new("NSApplication").unwrap();
+            let sel_shared = std::ffi::CString::new("sharedApplication").unwrap();
+            let sel_unhide = std::ffi::CString::new("unhide:").unwrap();
+            let sel_activate = std::ffi::CString::new("activateIgnoringOtherApps:").unwrap();
+            let sel_make_key = std::ffi::CString::new("makeKeyAndOrderFront:").unwrap();
+
+            let cls = objc_getClass(cls_app.as_ptr());
+            if !cls.is_null() {
+                let get_obj: extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void =
+                    std::mem::transmute(objc_msgSend as *const ());
+                let ns_app = get_obj(cls, sel_registerName(sel_shared.as_ptr()));
+                if !ns_app.is_null() {
+                    let send_ptr: extern "C" fn(*mut c_void, *mut c_void, *mut c_void) =
+                        std::mem::transmute(objc_msgSend as *const ());
+                    let send_bool: extern "C" fn(*mut c_void, *mut c_void, bool) =
+                        std::mem::transmute(objc_msgSend as *const ());
+                    send_ptr(
+                        ns_app,
+                        sel_registerName(sel_unhide.as_ptr()),
+                        std::ptr::null_mut(),
+                    );
+                    send_bool(ns_app, sel_registerName(sel_activate.as_ptr()), true);
+                }
+            }
+
+            let send_ptr: extern "C" fn(*mut c_void, *mut c_void, *mut c_void) =
+                std::mem::transmute(objc_msgSend as *const ());
+            send_ptr(
+                ns_win,
+                sel_registerName(sel_make_key.as_ptr()),
+                std::ptr::null_mut(),
+            );
+        }
     }
 
     pub fn is_accessibility_trusted() -> bool {
@@ -1258,6 +1445,11 @@ pub fn capture_selected_text() -> Option<String> {
         let pt = unsafe { CGEventGetLocation(event) };
 
         if event_type == K_CG_EVENT_LEFT_MOUSE_DOWN {
+            if let Some(orb_win) = ctx.app.get_webview_window(QUICK_READ_WINDOW_LABEL) {
+                if point_inside_window(&orb_win, pt.x, pt.y) {
+                    ctx.state.mark_orb_interaction();
+                }
+            }
             if let Ok(mut guard) = ctx.mouse_down_pos.lock() {
                 *guard = Some((pt.x, pt.y, Instant::now()));
             }
@@ -1265,16 +1457,17 @@ pub fn capture_selected_text() -> Option<String> {
         }
 
         if event_type == K_CG_EVENT_LEFT_MOUSE_UP {
-            let settings = ctx.state.get_settings();
-            if !settings.enabled {
-                return event;
-            }
-
             // Ignore clicks inside our own floating orb or focused main window
             if let Some(orb_win) = ctx.app.get_webview_window(QUICK_READ_WINDOW_LABEL) {
                 if point_inside_window(&orb_win, pt.x, pt.y) {
+                    ctx.state.mark_orb_interaction();
                     return event;
                 }
+            }
+
+            let settings = ctx.state.get_settings();
+            if !settings.enabled {
+                return event;
             }
             if let Some(main_win) = ctx.app.get_webview_window("main") {
                 if main_win.is_focused().unwrap_or(false)
