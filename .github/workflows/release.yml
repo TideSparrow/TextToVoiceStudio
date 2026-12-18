@@ -48,7 +48,7 @@ jobs:
             gh release create "$TAG" \
               --title "Text to Voice Studio $TAG" \
               --notes "Cross-platform release for macOS, Windows, Linux, and Android with built-in MCP sidecar and signed in-app auto-updater. See \`docs/ROADMAP_1.0.md\` for the 15-day roadmap to v1.0.0." \
-              --draft=false \
+              --draft=true \
               --prerelease=false
           fi
 
@@ -247,6 +247,10 @@ jobs:
                 };
               }
             }
+            if (Object.keys(platforms).length === 0) {
+              console.error("No updater metadata files found; refusing to publish empty latest.json.");
+              process.exit(1);
+            }
             const manifest = {
               version: process.env.VERSION,
               notes: `Text to Voice Studio ${process.env.TAG} — see https://github.com/${process.env.REPO}/releases/tag/${process.env.TAG}`,
@@ -257,6 +261,7 @@ jobs:
             console.log(fs.readFileSync("latest.json", "utf8"));
           '
           gh release upload "$TAG" latest.json --repo "$REPO" --clobber
+          gh release edit "$TAG" --repo "$REPO" --draft=false --latest
 
   build-android:
     needs: prepare-release

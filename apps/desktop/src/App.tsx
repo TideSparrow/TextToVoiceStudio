@@ -1282,12 +1282,18 @@ export default function App() {
   async function handleManualUpdateCheck() {
     setCheckingUpdate(true);
     setUpdateError(null);
-    const info = await checkForAppUpdate();
-    setUpdateInfo(info);
-    if (info) {
-      setUpdateToastDismissed(false);
+    try {
+      const info = await checkForAppUpdate({ throwOnError: true });
+      setUpdateInfo(info);
+      if (info) {
+        setUpdateToastDismissed(false);
+      }
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      setUpdateError(detail || t.updateFailed);
+    } finally {
+      setCheckingUpdate(false);
     }
-    setCheckingUpdate(false);
   }
 
   async function handleInstallUpdate() {

@@ -1440,7 +1440,9 @@ export function SettingsModal({
                     <p className="mt-0.5 text-xs text-slate-500">
                       {updateInfo
                         ? `${t.updateAvailable}: v${updateInfo.version}`
-                        : t.upToDate}
+                        : updateError
+                          ? t.updateFailed
+                          : t.upToDate}
                     </p>
                   </div>
 

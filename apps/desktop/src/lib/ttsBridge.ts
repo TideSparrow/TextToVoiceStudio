@@ -795,7 +795,9 @@ export interface UpdateInfo {
   install: (onProgress?: (progress: UpdateInstallProgress) => void) => Promise<void>;
 }
 
-export async function checkForAppUpdate(): Promise<UpdateInfo | null> {
+export async function checkForAppUpdate(options?: {
+  throwOnError?: boolean;
+}): Promise<UpdateInfo | null> {
   if (!isTauriRuntime()) return null;
   try {
     const update = await checkUpdater();
@@ -846,7 +848,10 @@ export async function checkForAppUpdate(): Promise<UpdateInfo | null> {
         await invoke("restart_app");
       },
     };
-  } catch {
+  } catch (err) {
+    if (options?.throwOnError) {
+      throw err;
+    }
     return null;
   }
 }
