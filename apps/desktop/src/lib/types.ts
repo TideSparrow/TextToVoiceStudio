@@ -25,6 +25,18 @@ export interface DocumentBlock {
   pitch: string;
   contentHash: string;
   pauseBeforeMs?: number;
+  /** 0-based line index of the first source line of this block (client parser). */
+  startLine?: number;
+  /** 0-based line index of the last source line of this block (client parser). */
+  endLine?: number;
+  /** Character offset in the source markdown where this block starts. */
+  startOffset?: number;
+  /** Character offset in the source markdown where this block ends. */
+  endOffset?: number;
+  /** 0-based line index of the explicit voice directive preceding this block, if any. */
+  voiceDirectiveLine?: number | null;
+  /** Whether this block has an explicit per-block voice override directive. */
+  hasVoiceOverride?: boolean;
 }
 
 export interface Cue {

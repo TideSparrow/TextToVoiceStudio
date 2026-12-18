@@ -101,6 +101,14 @@ export interface TranslationDict {
   rawCharsTooltip: string;
   cacheStatus: string;
   insertVoiceChip: string;
+  jumpToBlockHint: string;
+  switchBlockVoiceHint: string;
+  resetBlockVoice: string;
+  expandBlocksBar: string;
+  collapseBlocksBar: string;
+  hideBlocksBar: string;
+  showBlocksBar: string;
+  customVoicesCount: string;
   exportMp3: string;
   exportSrt: string;
   exportVtt: string;
@@ -251,6 +259,14 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     rawCharsTooltip: "Raw Markdown",
     cacheStatus: "SHA-256 incremental sync",
     insertVoiceChip: "Voice override",
+    jumpToBlockHint: "Click to jump to paragraph",
+    switchBlockVoiceHint: "Click to switch voice for this block",
+    resetBlockVoice: "Use document default",
+    expandBlocksBar: "Expand",
+    collapseBlocksBar: "Collapse",
+    hideBlocksBar: "Hide blocks",
+    showBlocksBar: "Show blocks",
+    customVoicesCount: "custom",
     exportMp3: "MP3",
     exportSrt: "SRT",
     exportVtt: "VTT",
@@ -399,6 +415,14 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     rawCharsTooltip: "原文总字符",
     cacheStatus: "SHA-256 增量同步",
     insertVoiceChip: "切换段落音色",
+    jumpToBlockHint: "点击跳转到对应段落",
+    switchBlockVoiceHint: "点击快捷切换该段落音色",
+    resetBlockVoice: "恢复默认音色",
+    expandBlocksBar: "展开",
+    collapseBlocksBar: "收起",
+    hideBlocksBar: "隐藏段落条",
+    showBlocksBar: "显示段落条",
+    customVoicesCount: "处独立音色",
     exportMp3: "导出 MP3",
     exportSrt: "SRT",
     exportVtt: "VTT",
@@ -547,6 +571,14 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     rawCharsTooltip: "原文文字数",
     cacheStatus: "SHA-256 差分同期",
     insertVoiceChip: "音声を指定",
+    jumpToBlockHint: "クリックして該当段落へ移動",
+    switchBlockVoiceHint: "クリックしてこの段落の音声を変更",
+    resetBlockVoice: "既定の音声に戻す",
+    expandBlocksBar: "展開",
+    collapseBlocksBar: "折りたたむ",
+    hideBlocksBar: "段落バーを隠す",
+    showBlocksBar: "段落バーを表示",
+    customVoicesCount: "件カスタム",
     exportMp3: "MP3",
     exportSrt: "SRT",
     exportVtt: "VTT",
@@ -695,6 +727,14 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     rawCharsTooltip: "원문 글자 수",
     cacheStatus: "SHA-256 증분 동기화",
     insertVoiceChip: "음성 지정",
+    jumpToBlockHint: "클릭하여 해당 문단으로 이동",
+    switchBlockVoiceHint: "클릭하여 이 문단의 음성 변경",
+    resetBlockVoice: "기본 음성으로 복원",
+    expandBlocksBar: "펼치기",
+    collapseBlocksBar: "접기",
+    hideBlocksBar: "블록 바 숨기기",
+    showBlocksBar: "블록 바 표시",
+    customVoicesCount: "개 개별 음성",
     exportMp3: "MP3",
     exportSrt: "SRT",
     exportVtt: "VTT",
@@ -843,6 +883,14 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     rawCharsTooltip: "Markdown original",
     cacheStatus: "Caché incremental SHA-256",
     insertVoiceChip: "Cambiar voz",
+    jumpToBlockHint: "Haz clic para ir al párrafo",
+    switchBlockVoiceHint: "Haz clic para cambiar la voz de este bloque",
+    resetBlockVoice: "Usar voz predeterminada",
+    expandBlocksBar: "Expandir",
+    collapseBlocksBar: "Contraer",
+    hideBlocksBar: "Ocultar bloques",
+    showBlocksBar: "Mostrar bloques",
+    customVoicesCount: "personalizadas",
     exportMp3: "MP3",
     exportSrt: "SRT",
     exportVtt: "VTT",
@@ -991,6 +1039,14 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     rawCharsTooltip: "Markdown brut",
     cacheStatus: "Sync incrémentale SHA-256",
     insertVoiceChip: "Voix du bloc",
+    jumpToBlockHint: "Cliquer pour aller au paragraphe",
+    switchBlockVoiceHint: "Cliquer pour changer la voix de ce bloc",
+    resetBlockVoice: "Utiliser la voix par défaut",
+    expandBlocksBar: "Déplier",
+    collapseBlocksBar: "Replier",
+    hideBlocksBar: "Masquer les blocs",
+    showBlocksBar: "Afficher les blocs",
+    customVoicesCount: "personnalisées",
     exportMp3: "MP3",
     exportSrt: "SRT",
     exportVtt: "VTT",

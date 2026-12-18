@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Text to Voice Studio",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "identifier": "com.tidesparrow.edgettsstudio",
   "build": {
     "beforeDevCommand": "pnpm dev",
@@ -14,8 +14,8 @@
     "windows": [
       {
         "title": "Text to Voice Studio",
-        "width": 1280,
-        "height": 820,
+        "width": 1400,
+        "height": 880,
         "minWidth": 960,
         "minHeight": 640,
         "resizable": true,

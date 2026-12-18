@@ -12,6 +12,8 @@ import {
   ArrowRightCircle,
   AudioLines,
   Check,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Coffee,
   Copy,
@@ -50,6 +52,7 @@ import {
   type LocaleCode,
 } from "./i18n/locales";
 import { VoicePickerDropdown } from "./components/VoicePickerDropdown";
+import { BlockVoicePopover } from "./components/BlockVoicePopover";
 import { SettingsModal } from "./components/SettingsModal";
 import { HelpModal } from "./components/HelpModal";
 import { ThemePickerDropdown } from "./components/ThemePicker";
@@ -65,6 +68,7 @@ import {
   type VoiceAliasMap,
 } from "./lib/voiceAliases";
 import {
+  applyBlockVoiceOverride,
   buildEmbedSnippet,
   buildStandaloneHtml,
   BUY_ME_A_COFFEE_URL,
@@ -103,6 +107,7 @@ import {
 } from "./lib/quickReadBridge";
 import type {
   Cue,
+  DocumentBlock,
   DocumentKind,
   QuickReadClipPayload,
   QuickReadPermissionStatus,
@@ -674,6 +679,49 @@ export default function App() {
     [activeDoc.markdown, selectedVoice, rate, pitch]
   );
 
+  const customVoiceBlockCount = useMemo(
+    () => parsedBlocks.filter((b) => b.hasVoiceOverride).length,
+    [parsedBlocks]
+  );
+
+  const voiceById = useMemo(
+    () => new Map(voices.map((v) => [v.shortName, v])),
+    [voices]
+  );
+
+  const editorTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const previewContainerRef = useRef<HTMLDivElement | null>(null);
+  const focusedBlockTimerRef = useRef<number | null>(null);
+  const [blocksBarMode, setBlocksBarMode] = useState<
+    "compact" | "expanded" | "hidden"
+  >("compact");
+  const [focusedBlockId, setFocusedBlockId] = useState<string | null>(null);
+  const [blockVoicePopover, setBlockVoicePopover] = useState<{
+    blockId: string;
+    anchorRect: DOMRect;
+  } | null>(null);
+
+  const activePopoverBlock = useMemo(
+    () =>
+      blockVoicePopover
+        ? parsedBlocks.find((b) => b.id === blockVoicePopover.blockId) ?? null
+        : null,
+    [blockVoicePopover, parsedBlocks]
+  );
+
+  useEffect(() => {
+    setBlockVoicePopover(null);
+    setFocusedBlockId(null);
+  }, [activeDoc.id]);
+
+  useEffect(() => {
+    return () => {
+      if (focusedBlockTimerRef.current !== null) {
+        window.clearTimeout(focusedBlockTimerRef.current);
+      }
+    };
+  }, []);
+
   const activeDocFingerprint = useMemo(
     () =>
       computeDocSynthesisFingerprint({
@@ -1129,9 +1177,118 @@ export default function App() {
     setActiveTab("docs");
   }
 
+  function scrollTextareaToOffset(
+    textarea: HTMLTextAreaElement,
+    startOffset: number,
+    endOffset: number
+  ) {
+    const value = textarea.value;
+    const clampedStart = Math.max(0, Math.min(startOffset, value.length));
+    const clampedEnd = Math.max(clampedStart, Math.min(endOffset, value.length));
+
+    const style = window.getComputedStyle(textarea);
+    const mirror = document.createElement("div");
+    mirror.style.position = "fixed";
+    mirror.style.visibility = "hidden";
+    mirror.style.pointerEvents = "none";
+    mirror.style.top = "-9999px";
+    mirror.style.left = "-9999px";
+    mirror.style.whiteSpace = "pre-wrap";
+    mirror.style.wordWrap = "break-word";
+    mirror.style.overflowWrap = "break-word";
+    mirror.style.boxSizing = style.boxSizing;
+    mirror.style.width = `${textarea.clientWidth}px`;
+    mirror.style.paddingTop = style.paddingTop;
+    mirror.style.paddingRight = style.paddingRight;
+    mirror.style.paddingBottom = style.paddingBottom;
+    mirror.style.paddingLeft = style.paddingLeft;
+    mirror.style.fontFamily = style.fontFamily;
+    mirror.style.fontSize = style.fontSize;
+    mirror.style.fontWeight = style.fontWeight;
+    mirror.style.lineHeight = style.lineHeight;
+    mirror.style.letterSpacing = style.letterSpacing;
+    mirror.textContent = value.slice(0, clampedStart);
+
+    document.body.appendChild(mirror);
+    const targetY = mirror.scrollHeight;
+    document.body.removeChild(mirror);
+
+    const desiredScrollTop = Math.max(
+      0,
+      targetY - Math.round(textarea.clientHeight * 0.25)
+    );
+
+    textarea.focus({ preventScroll: true });
+    textarea.setSelectionRange(clampedStart, clampedEnd);
+    textarea.scrollTop = desiredScrollTop;
+    // Re-apply after WebKit's post-selection internal scroll pass so the first click always lands cleanly.
+    window.requestAnimationFrame(() => {
+      textarea.scrollTop = desiredScrollTop;
+    });
+  }
+
+  function handleJumpToBlock(blk: DocumentBlock) {
+    setBlockVoicePopover(null);
+    setFocusedBlockId(blk.id);
+    if (focusedBlockTimerRef.current !== null) {
+      window.clearTimeout(focusedBlockTimerRef.current);
+    }
+    focusedBlockTimerRef.current = window.setTimeout(() => {
+      setFocusedBlockId((cur) => (cur === blk.id ? null : cur));
+    }, 2600);
+
+    const textarea = editorTextareaRef.current;
+    if (
+      textarea &&
+      typeof blk.startOffset === "number" &&
+      typeof blk.endOffset === "number"
+    ) {
+      scrollTextareaToOffset(textarea, blk.startOffset, blk.endOffset);
+    }
+
+    const previewEl = previewContainerRef.current?.querySelector<HTMLElement>(
+      `[data-block-id="${blk.id}"]`
+    );
+    if (previewEl) {
+      previewEl.scrollIntoView({ behavior: "auto", block: "center" });
+    }
+  }
+
+  function handleSetBlockVoice(blk: DocumentBlock, nextVoice: string | null) {
+    const updated = applyBlockVoiceOverride(
+      activeDoc.markdown,
+      blk,
+      nextVoice,
+      selectedVoice
+    );
+    if (updated !== activeDoc.markdown) {
+      updateActiveDoc({ markdown: updated });
+    }
+    if (nextVoice) {
+      setRecentVoiceIds((prev) =>
+        [nextVoice, ...prev.filter((id) => id !== nextVoice)].slice(0, 6)
+      );
+    }
+  }
+
   function handleInsertVoiceDirective(voiceShortName: string) {
+    const textarea = editorTextareaRef.current;
+    const md = activeDoc.markdown;
+    if (textarea && typeof textarea.selectionStart === "number") {
+      const cursor = textarea.selectionStart;
+      const lineStart = md.lastIndexOf("\n", Math.max(0, cursor - 1)) + 1;
+      const directive = `<!-- voice: ${voiceShortName} -->\n`;
+      const nextMd = md.slice(0, lineStart) + directive + md.slice(lineStart);
+      updateActiveDoc({ markdown: nextMd });
+      window.requestAnimationFrame(() => {
+        const nextPos = lineStart + directive.length;
+        textarea.focus();
+        textarea.setSelectionRange(nextPos, nextPos);
+      });
+      return;
+    }
     const snippet = `\n\n<!-- voice: ${voiceShortName} -->\n`;
-    updateActiveDoc({ markdown: activeDoc.markdown + snippet });
+    updateActiveDoc({ markdown: md + snippet });
   }
 
   function triggerExportToast(label: string, revealPath?: string) {
@@ -2041,30 +2198,59 @@ export default function App() {
               }`}
             >
               {/* Center: Markdown / Script Editor */}
-              <section className="flex min-h-0 flex-col bg-[var(--bg-panel)]">
+              <section className="flex min-h-0 flex-col overflow-hidden bg-[var(--bg-panel)]">
                 <div
-                  className={`flex items-center justify-between border-b ${softBorder} px-5 py-2.5`}
+                  className={`flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b ${softBorder} px-5 py-2.5`}
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                     <span
-                      className={`text-xs font-semibold ${
+                      className={`shrink-0 text-xs font-semibold ${
                         isDark ? "text-slate-200" : "text-slate-700"
                       }`}
                     >
                       {t.editorTitle}
                     </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBlocksBarMode((m) =>
+                          m === "hidden" ? "compact" : "hidden"
+                        )
+                      }
+                      title={
+                        blocksBarMode === "hidden"
+                          ? t.showBlocksBar
+                          : t.hideBlocksBar
+                      }
+                      className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition ${
                         isDark
-                          ? "bg-slate-800 text-slate-400"
-                          : "bg-slate-100 text-slate-500"
+                          ? "bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white"
+                          : "bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900"
                       }`}
                     >
-                      {parsedBlocks.length} {t.blocksCount}
-                    </span>
+                      <span>
+                        {parsedBlocks.length} {t.blocksCount}
+                      </span>
+                      {blocksBarMode === "hidden" ? (
+                        <ChevronDown className="h-3 w-3 opacity-70" />
+                      ) : (
+                        <ChevronUp className="h-3 w-3 opacity-70" />
+                      )}
+                    </button>
+                    {customVoiceBlockCount > 0 && (
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                          isDark
+                            ? "bg-amber-500/15 text-amber-300 ring-1 ring-amber-400/25"
+                            : "bg-amber-50 text-amber-700 ring-1 ring-amber-200"
+                        }`}
+                      >
+                        {customVoiceBlockCount} {t.customVoicesCount}
+                      </span>
+                    )}
                     <span
                       title={`${t.rawCharsTooltip}: ${rawCharCount.toLocaleString()}`}
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums ${
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums ${
                         isDark
                           ? "bg-slate-800 text-slate-400"
                           : "bg-slate-100 text-slate-500"
@@ -2073,7 +2259,7 @@ export default function App() {
                       {speakableCharCount.toLocaleString()} {t.charsCount}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex shrink-0 items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => void handleDownloadMarkdownDoc(activeDoc)}
@@ -2106,37 +2292,173 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Detected Block Voice Chips */}
-                <div
-                  className={`flex flex-wrap gap-1.5 border-b ${softBorder} px-5 py-2 ${
-                    isDark ? "bg-slate-950/40" : "bg-slate-50/70"
-                  }`}
-                >
-                  {parsedBlocks.map((blk) => (
-                    <span
-                      key={blk.id}
-                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] ${
-                        isDark
-                          ? "border-slate-800 bg-[#0F1924] text-slate-300"
-                          : "border-slate-200 bg-white text-slate-600"
+                {/* Detected Block Voice Chips (bounded height + scrollable + jump & quick voice switch) */}
+                {blocksBarMode !== "hidden" && parsedBlocks.length > 0 && (
+                  <div
+                    className={`shrink-0 border-b ${softBorder} ${
+                      isDark ? "bg-slate-950/40" : "bg-slate-50/70"
+                    }`}
+                  >
+                    <div
+                      className={`flex flex-wrap gap-1.5 overflow-y-auto px-5 py-2 transition-[max-height] ${
+                        blocksBarMode === "expanded"
+                          ? "max-h-[200px]"
+                          : "max-h-[82px]"
                       }`}
-                      title={`${Array.from(blk.plainText).length.toLocaleString()} ${t.charsCount} · SHA-256: ${blk.contentHash}`}
                     >
-                      <span className="font-mono text-[10px] text-slate-500">
-                        {blk.id}
-                      </span>
-                      <span
-                        className={`font-medium ${
-                          isDark ? "text-teal-400" : "text-teal-700"
-                        }`}
+                      {parsedBlocks.map((blk) => {
+                        const voiceObj = voiceById.get(blk.voice);
+                        const voiceLabel = voiceObj
+                          ? getVoiceDisplayMeta(voiceObj, voiceAliases, locale)
+                              .displayName
+                          : shortVoiceLabel(blk.voice);
+                        const isFocused = focusedBlockId === blk.id;
+                        const isPopoverOpen =
+                          blockVoicePopover?.blockId === blk.id;
+                        const hasOverride = Boolean(blk.hasVoiceOverride);
+
+                        return (
+                          <div
+                            key={blk.id}
+                            className={`inline-flex select-none items-center overflow-hidden rounded-full border text-[11px] transition ${
+                              isFocused || isPopoverOpen
+                                ? isDark
+                                  ? "border-teal-400/70 bg-teal-500/15 ring-1 ring-teal-400/35"
+                                  : "border-teal-500 bg-teal-50 ring-1 ring-teal-400/40"
+                                : hasOverride
+                                  ? isDark
+                                    ? "border-amber-500/45 bg-amber-500/10"
+                                    : "border-amber-300 bg-amber-50/80"
+                                  : isDark
+                                    ? "border-slate-800 bg-[#0F1924]"
+                                    : "border-slate-200 bg-white"
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => handleJumpToBlock(blk)}
+                              title={`${t.jumpToBlockHint} · ${Array.from(blk.plainText).length.toLocaleString()} ${t.charsCount}\n${blk.plainText.slice(0, 80)}`}
+                              className={`cursor-pointer px-2.5 py-1 font-mono text-[10px] transition ${
+                                isDark
+                                  ? "text-slate-400 hover:bg-slate-800/80 hover:text-slate-100"
+                                  : "text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                              }`}
+                            >
+                              {blk.id}
+                            </button>
+                            <button
+                              type="button"
+                              data-block-voice-trigger={blk.id}
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={(e) => {
+                                const rect =
+                                  e.currentTarget.getBoundingClientRect();
+                                setBlockVoicePopover((cur) =>
+                                  cur?.blockId === blk.id
+                                    ? null
+                                    : { blockId: blk.id, anchorRect: rect }
+                                );
+                              }}
+                              title={`${t.switchBlockVoiceHint} (${blk.voice})`}
+                              className={`inline-flex cursor-pointer items-center gap-0.5 border-l px-2 py-1 font-medium transition ${
+                                isDark
+                                  ? "border-slate-800/90 hover:bg-slate-800/80"
+                                  : "border-slate-200 hover:bg-slate-100"
+                              } ${
+                                hasOverride
+                                  ? isDark
+                                    ? "text-amber-300"
+                                    : "text-amber-700"
+                                  : isDark
+                                    ? "text-teal-400"
+                                    : "text-teal-700"
+                              }`}
+                            >
+                              <span className="max-w-[96px] truncate">
+                                {voiceLabel}
+                              </span>
+                              <ChevronDown className="h-2.5 w-2.5 shrink-0 opacity-70" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {parsedBlocks.length > 6 && (
+                      <div
+                        className={`flex justify-end border-t px-5 py-1 ${softBorder}`}
                       >
-                        {blk.voice.replace("Neural", "")}
-                      </span>
-                    </span>
-                  ))}
-                </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setBlocksBarMode((m) =>
+                              m === "expanded" ? "compact" : "expanded"
+                            )
+                          }
+                          title={
+                            blocksBarMode === "expanded"
+                              ? t.collapseBlocksBar
+                              : t.expandBlocksBar
+                          }
+                          className={`inline-flex cursor-pointer items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium transition ${
+                            isDark
+                              ? "text-slate-400 hover:bg-slate-800/80 hover:text-slate-200"
+                              : "text-slate-500 hover:bg-slate-200/70 hover:text-slate-800"
+                          }`}
+                        >
+                          {blocksBarMode === "expanded" ? (
+                            <>
+                              <ChevronUp className="h-3 w-3" />
+                              <span>{t.collapseBlocksBar}</span>
+                            </>
+                          ) : (
+                            <>
+                              <ChevronDown className="h-3 w-3" />
+                              <span>{t.expandBlocksBar}</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {activePopoverBlock && blockVoicePopover && (
+                  <BlockVoicePopover
+                    block={activePopoverBlock}
+                    anchorRect={blockVoicePopover.anchorRect}
+                    defaultVoice={selectedVoice}
+                    voices={voices}
+                    favoriteVoices={favoriteVoices}
+                    favoriteVoiceIds={favoriteVoiceSet}
+                    recentVoices={recentVoices}
+                    recommendedVoices={recommendedVoices}
+                    otherVoices={otherVoices}
+                    voiceAliases={voiceAliases}
+                    locale={locale}
+                    onSelectVoice={(shortName) =>
+                      handleSetBlockVoice(activePopoverBlock, shortName)
+                    }
+                    onPreview={(v) => void handlePreviewVoice(v)}
+                    onToggleFavorite={toggleFavoriteVoice}
+                    onClose={() => setBlockVoicePopover(null)}
+                    loadingPreviewVoice={loadingPreviewVoice}
+                    playingPreviewVoice={playingPreviewVoice}
+                    favoritesTabLabel={t.favoriteVoicesFilter}
+                    recentTabLabel={t.voiceTabRecent}
+                    recommendedTabLabel={t.voiceTabRecommended}
+                    allTabLabel={t.voiceTabAll}
+                    emptyFavoritesHint={t.noFavoriteVoicesHint}
+                    starVoiceLabel={t.starVoice}
+                    unstarVoiceLabel={t.unstarVoice}
+                    searchPlaceholder={t.voiceSearchPlaceholder}
+                    resetToDefaultLabel={t.resetBlockVoice}
+                  />
+                )}
 
                 <textarea
+                  ref={editorTextareaRef}
                   value={activeDoc.markdown}
                   onChange={(e) => updateActiveDoc({ markdown: e.target.value })}
                   spellCheck={false}
@@ -2175,7 +2497,10 @@ export default function App() {
                   )}
                 </div>
 
-                <div className="flex-1 overflow-y-auto px-7 py-6">
+                <div
+                  ref={previewContainerRef}
+                  className="flex-1 overflow-y-auto px-7 py-6"
+                >
                   <article className="mx-auto max-w-2xl rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-article)] p-7 transition">
                     {synthesis && synthesis.summary.blocks.length > 0 ? (
                       <div className="space-y-4">
@@ -2184,10 +2509,12 @@ export default function App() {
                           const isHeading = blk.kind.type === "heading";
                           const isQuote = blk.kind.type === "quote";
                           const isList = blk.kind.type === "listItem";
+                          const isFocusedBlock = focusedBlockId === blk.id;
                           return (
                             <div
                               key={blk.id}
-                              className={
+                              data-block-id={blk.id}
+                              className={`${
                                 isHeading
                                   ? "text-xl font-bold tracking-tight text-[var(--text-primary)]"
                                   : isQuote
@@ -2195,7 +2522,11 @@ export default function App() {
                                     : isList
                                       ? "pl-4 text-[15px] leading-8 text-[var(--text-secondary)] before:mr-2 before:text-[var(--text-muted)] before:content-['•']"
                                       : "text-[15px] leading-8 text-[var(--text-secondary)]"
-                              }
+                              } rounded-lg transition-all ${
+                                isFocusedBlock
+                                  ? "bg-[var(--nav-active-bg)] px-2 py-1 ring-1 ring-[var(--border-focus)]"
+                                  : ""
+                              }`}
                             >
                               {blkCues.map((cue) => {
                                 const isActive = cue.id === activeCueId;
@@ -2230,10 +2561,12 @@ export default function App() {
                           const isHeading = blk.kind.type === "heading";
                           const isQuote = blk.kind.type === "quote";
                           const isList = blk.kind.type === "listItem";
+                          const isFocusedBlock = focusedBlockId === blk.id;
                           return (
                             <div
                               key={blk.id}
-                              className={
+                              data-block-id={blk.id}
+                              className={`${
                                 isHeading
                                   ? "text-xl font-bold tracking-tight text-[var(--text-primary)]"
                                   : isQuote
@@ -2241,7 +2574,11 @@ export default function App() {
                                     : isList
                                       ? "pl-4 text-[15px] leading-8 text-[var(--text-secondary)] before:mr-2 before:text-[var(--text-muted)] before:content-['•']"
                                       : "text-[15px] leading-8 text-[var(--text-secondary)]"
-                              }
+                              } rounded-lg transition-all ${
+                                isFocusedBlock
+                                  ? "bg-[var(--nav-active-bg)] px-2 py-1 ring-1 ring-[var(--border-focus)]"
+                                  : ""
+                              }`}
                             >
                               {blk.plainText}
                             </div>

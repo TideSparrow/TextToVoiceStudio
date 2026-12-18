@@ -448,15 +448,40 @@ export function parseMarkdownClient(
   defaultPitch: string
 ): DocumentBlock[] {
   const blocks: DocumentBlock[] = [];
-  const lines = markdown.split(/\r?\n/);
-  let current: string[] = [];
+  const lineEntries: Array<{ text: string; startOffset: number; endOffset: number }> = [];
+  {
+    let pos = 0;
+    while (pos <= markdown.length) {
+      const nl = markdown.indexOf("\n", pos);
+      if (nl === -1) {
+        lineEntries.push({
+          text: markdown.slice(pos),
+          startOffset: pos,
+          endOffset: markdown.length,
+        });
+        break;
+      }
+      const lineEnd = nl > pos && markdown[nl - 1] === "\r" ? nl - 1 : nl;
+      lineEntries.push({
+        text: markdown.slice(pos, lineEnd),
+        startOffset: pos,
+        endOffset: lineEnd,
+      });
+      pos = nl + 1;
+    }
+  }
+
+  let current: Array<{ text: string; lineIdx: number; startOffset: number; endOffset: number }> = [];
   let pendingVoice: string | null = null;
+  let pendingVoiceLine: number | null = null;
   let pendingPauseMs = 0;
   let inCode = false;
 
   const flush = () => {
     if (current.length === 0) return;
-    const raw = current.join("\n").trim();
+    const raw = current.map((c) => c.text).join("\n").trim();
+    const first = current[0];
+    const last = current[current.length - 1];
     current = [];
     if (!raw) return;
 
@@ -488,8 +513,11 @@ export function parseMarkdownClient(
 
     if (!plainText || !/[\p{L}\p{N}]/u.test(plainText)) return;
 
+    const hasVoiceOverride = Boolean(pendingVoice);
     const voice = pendingVoice ?? defaultVoice;
+    const voiceDirectiveLine = pendingVoiceLine;
     pendingVoice = null;
+    pendingVoiceLine = null;
     const pauseBeforeMs = pendingPauseMs;
     pendingPauseMs = 0;
     const index = blocks.length;
@@ -503,11 +531,19 @@ export function parseMarkdownClient(
       rate: defaultRate,
       pitch: defaultPitch,
       contentHash: simpleHash(`${plainText}|${voice}|${defaultRate}|${defaultPitch}`),
+      startLine: first.lineIdx,
+      endLine: last.lineIdx,
+      startOffset: first.startOffset,
+      endOffset: last.endOffset,
+      voiceDirectiveLine,
+      hasVoiceOverride,
       ...(pauseBeforeMs > 0 ? { pauseBeforeMs } : {}),
     });
   };
 
-  for (const line of lines) {
+  for (let lineIdx = 0; lineIdx < lineEntries.length; lineIdx++) {
+    const entry = lineEntries[lineIdx];
+    const line = entry.text;
     const trimmed = line.trim();
     if (trimmed.startsWith("```")) {
       inCode = !inCode;
@@ -521,6 +557,7 @@ export function parseMarkdownClient(
     if (commentVoice || bracketVoice) {
       flush();
       pendingVoice = (commentVoice?.[1] ?? bracketVoice?.[1] ?? "").trim();
+      pendingVoiceLine = lineIdx;
       continue;
     }
 
@@ -554,15 +591,69 @@ export function parseMarkdownClient(
       trimmed.startsWith("> ")
     ) {
       flush();
-      current.push(line);
+      current.push({
+        text: line,
+        lineIdx,
+        startOffset: entry.startOffset,
+        endOffset: entry.endOffset,
+      });
       flush();
       continue;
     }
 
-    current.push(line);
+    current.push({
+      text: line,
+      lineIdx,
+      startOffset: entry.startOffset,
+      endOffset: entry.endOffset,
+    });
   }
   flush();
   return blocks;
+}
+
+/**
+ * Inserts, updates, or removes the per-block `<!-- voice: ... -->` directive
+ * immediately preceding `block` in `markdown`.
+ */
+export function applyBlockVoiceOverride(
+  markdown: string,
+  block: DocumentBlock,
+  nextVoice: string | null,
+  defaultVoice: string
+): string {
+  const eol = markdown.includes("\r\n") ? "\r\n" : "\n";
+  const lines = markdown.split(/\r?\n/);
+  const shouldRemove = !nextVoice || nextVoice === defaultVoice;
+
+  if (shouldRemove) {
+    if (
+      block.voiceDirectiveLine != null &&
+      block.voiceDirectiveLine >= 0 &&
+      block.voiceDirectiveLine < lines.length
+    ) {
+      lines.splice(block.voiceDirectiveLine, 1);
+      return lines.join(eol);
+    }
+    return markdown;
+  }
+
+  const directive = `<!-- voice: ${nextVoice} -->`;
+  if (
+    block.voiceDirectiveLine != null &&
+    block.voiceDirectiveLine >= 0 &&
+    block.voiceDirectiveLine < lines.length
+  ) {
+    lines[block.voiceDirectiveLine] = directive;
+    return lines.join(eol);
+  }
+
+  const insertAt =
+    block.startLine != null && block.startLine >= 0 && block.startLine <= lines.length
+      ? block.startLine
+      : lines.length;
+  lines.splice(insertAt, 0, directive);
+  return lines.join(eol);
 }
 
 function formatTs(seconds: number, sep: string): string {
