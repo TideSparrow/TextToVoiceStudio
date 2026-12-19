@@ -9,6 +9,7 @@ import type {
   Cue,
   DocumentBlock,
   DocumentSynthesisSummary,
+  McpHistoryListResponse,
   SynthesisResponse,
   VoiceInfo,
 } from "./types";
@@ -1222,4 +1223,28 @@ export function downloadBase64Mp3(filename: string, base64: string): void {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+export async function listMcpHistoryBridge(): Promise<McpHistoryListResponse> {
+  if (!isTauriRuntime()) {
+    return { historyPath: "", entries: [] };
+  }
+  return invoke<McpHistoryListResponse>("list_mcp_history");
+}
+
+export async function deleteMcpHistoryEntryBridge(id: string): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  return invoke<boolean>("delete_mcp_history_entry", { id });
+}
+
+export async function clearMcpHistoryBridge(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("clear_mcp_history");
+}
+
+export async function readLocalAudioBase64Bridge(path: string): Promise<string> {
+  if (!isTauriRuntime()) {
+    throw new Error("Local audio audition requires the desktop app.");
+  }
+  return invoke<string>("read_local_audio_base64", { path });
 }

@@ -3,6 +3,7 @@ pub mod drm;
 pub mod edge;
 pub mod error;
 pub mod export;
+pub mod mcp_history;
 pub mod parser;
 
 use std::collections::HashMap;

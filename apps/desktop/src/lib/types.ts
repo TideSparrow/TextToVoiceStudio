@@ -140,3 +140,26 @@ export interface AudioCacheStats {
   totalBytes: number;
   cacheDir: string;
 }
+
+export interface McpHistoryEntry {
+  id: string;
+  tool: string;
+  title: string;
+  audioPath: string;
+  voice: string;
+  rate: string;
+  pitch: string;
+  durationSecs: number;
+  bytes: number;
+  cueCount: number;
+  blockCount?: number | null;
+  textPreview: string;
+  writtenFiles: string[];
+  createdAtMs: number;
+  fileExists: boolean;
+}
+
+export interface McpHistoryListResponse {
+  historyPath: string;
+  entries: McpHistoryEntry[];
+}

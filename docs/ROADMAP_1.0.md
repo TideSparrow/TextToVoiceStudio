@@ -8,7 +8,7 @@
 2. **Check Edge TTS Health & Release CI**: Verify `.github/workflows/tts-health.yml` and the latest release workflow are green (catch upstream Microsoft Edge endpoint/DRM changes early).
 3. **Execute the Day's Milestone**: Build, test (`cargo test`, `pnpm typecheck`, `pnpm build`), update docs/i18n, commit, push, and tag the daily release.
 
-## Completed Milestones (Days 1–4 · `v0.1.0` → `v0.3.0`)
+## Completed Milestones (Days 1–6 · `v0.1.0` → `v0.4.0`)
 
 | Day | Date | Shipped Version | Completed Deliverables |
 | --- | --- | --- | --- |
@@ -16,13 +16,13 @@
 | **Day 2** | 2026-12-15 | `v0.1.6` – `v0.1.11` | Direct export to default folder with Finder/Explorer reveal, Global Quick-Read Floating Orb, separated Quick Reads library, draggable orb, macOS permission reset, localized READMEs & walkthrough videos. |
 | **Day 3** | 2026-12-16 | `v0.1.12` – `v0.2.0` | Shared SHA-256 disk audio cache (documents + Quick Read clippings) with Settings cache manager (toggle, LRU limit, clear/open folder), OS-aware shortcut key labels, reliable cursor-monitor orb positioning, global Esc dismiss, and non-activating orb close. |
 | **Day 4** | 2026-12-17 | `v0.3.0` – `v0.3.1` | Persistent default speech rate & pitch across restarts; star/pin favorite voices with tabbed Voice Picker dropdown (Favorites / Recent / Featured / All) and Voice Packs Favorites filter & quick bar across all 6 UI locales; true macOS non-activating `NSPanel` floating orb, reliable Dock reopen, and single-instance handoff (no duplicate icons on update/reinstall). |
+| **Day 5** | 2026-12-18 | `v0.3.2` – `v0.3.3` | Draft-until-ready release pipeline with `latest.json` verification and manual update error reporting; automatic Gitee repo & release sync workflows; scrollable/collapsible block chips bar, click-to-jump paragraph, and inline block voice switcher popover. |
+| **Day 6** | 2026-12-19 | `v0.4.0` | Shared local MCP generation history (`mcp-history.json`) logged automatically by `edge-tts-mcp` (`synthesize_speech` & `synthesize_markdown`); desktop "Recent MCP Outputs" slide-over drawer with search, inline audio audition player, Finder/Explorer reveal, copy path, clear/remove actions across all 6 UI locales; hardened Gitee Release sync workflow (`--http1.1`, retries, 45m timeout). |
 
-## Remaining Daily Schedule (Days 5–15 · `v0.3.2` → `v1.0.0`)
+## Remaining Daily Schedule (Days 7–15 · `v0.5.0` → `v1.0.0`)
 
 | Day | Date | Target Version | Focus Area | Deliverables |
 | --- | --- | --- | --- | --- |
-| **Day 5** | 2026-12-18 | `v0.3.2` | **Quick-Read Orb Polish & App Exclusion List** | Add optional per-app exclusion rules (avoid accidental popups in games/IDEs), refine Windows/macOS shortcut edge cases, and add quick replay / copy actions. |
-| **Day 6** | 2026-12-19 | `v0.4.0` | **MCP Generation History & In-App Audition** | Log MCP-generated audio tasks (path, voice, duration, timestamp) to a shared local history file and add a "Recent MCP Outputs" drawer in the desktop app to play or reveal files. |
 | **Day 7** | 2026-12-20 | `v0.5.0` | **True Multi-Document Batch Queue** | Upgrade Batch Queue to process multiple Markdown documents in one click with per-doc progress bars, cancellation, and batch export. |
 | **Day 8** | 2026-12-21 | `v0.5.1` | **Editor & Player Ergonomics** | Add editor/player keyboard shortcuts (play/pause, prev/next sentence, speed), smoother waveform scrubbing, and subtitle export polish. |
 | **Day 9** | 2026-12-22 | `v0.6.0` | **Pronunciation Dictionary & Alias Rules** | Add custom pronunciation/replacement rules (acronyms, brand names, polyphonic Chinese characters) shared between Desktop and MCP. |

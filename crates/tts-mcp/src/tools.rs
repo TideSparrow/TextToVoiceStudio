@@ -9,6 +9,9 @@ use tts_core::{
     aligner::align_block_cues,
     edge::{EdgeTtsClient, SynthesizeRequest, VoiceInfo},
     export::{to_cues_json, to_srt, to_vtt, CuesManifest},
+    mcp_history::{
+        append_history_entry, build_text_preview, new_entry_id, now_epoch_ms, McpHistoryEntry,
+    },
     parser::{compute_block_hash, parse_markdown_blocks, BlockKind, DocumentBlock, ParseOptions},
     synthesize_markdown_document, CachedBlockAudio,
 };
@@ -276,6 +279,30 @@ impl ToolState {
             }
         }
 
+        let written_file_list: Vec<String> = written_files
+            .values()
+            .filter_map(|v| v.as_str().map(str::to_string))
+            .collect();
+        let history_entry = McpHistoryEntry {
+            id: new_entry_id(),
+            tool: "synthesize_speech".to_string(),
+            title: title.clone(),
+            audio_path: output_path.display().to_string(),
+            voice: voice.clone(),
+            rate: rate.clone(),
+            pitch: pitch.clone(),
+            duration_secs,
+            bytes: output.audio_mp3.len() as u64,
+            cue_count: cues.len(),
+            block_count: Some(1),
+            text_preview: build_text_preview(text, 160),
+            written_files: written_file_list,
+            created_at_ms: now_epoch_ms(),
+        };
+        if let Err(err) = append_history_entry(history_entry) {
+            eprintln!("[edge-tts-mcp] warning: failed to record MCP history: {err}");
+        }
+
         Ok(json!({
             "audioPath": output_path.display().to_string(),
             "bytes": output.audio_mp3.len(),
@@ -415,6 +442,50 @@ impl ToolState {
                     )));
                 }
             }
+        }
+
+        let written_file_list: Vec<String> = written_files
+            .values()
+            .filter_map(|v| v.as_str().map(str::to_string))
+            .collect();
+        let primary_voice = result
+            .summary
+            .blocks
+            .first()
+            .map(|b| b.voice.clone())
+            .unwrap_or_else(|| options.default_voice.clone());
+        let preview_source = result
+            .summary
+            .blocks
+            .iter()
+            .map(|b| b.plain_text.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let history_entry = McpHistoryEntry {
+            id: new_entry_id(),
+            tool: "synthesize_markdown".to_string(),
+            title: title.clone(),
+            audio_path: mp3_path.display().to_string(),
+            voice: primary_voice,
+            rate: options.default_rate.clone(),
+            pitch: options.default_pitch.clone(),
+            duration_secs: result.summary.duration_secs,
+            bytes: result.audio_mp3.len() as u64,
+            cue_count: result.summary.cues.len(),
+            block_count: Some(result.summary.blocks.len()),
+            text_preview: build_text_preview(
+                if preview_source.trim().is_empty() {
+                    &markdown
+                } else {
+                    &preview_source
+                },
+                160,
+            ),
+            written_files: written_file_list,
+            created_at_ms: now_epoch_ms(),
+        };
+        if let Err(err) = append_history_entry(history_entry) {
+            eprintln!("[edge-tts-mcp] warning: failed to record MCP history: {err}");
         }
 
         Ok(json!({

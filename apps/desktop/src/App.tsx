@@ -26,6 +26,7 @@ import {
   FolderOpen,
   Globe,
   HelpCircle,
+  History,
   Layers,
   Loader2,
   Mic,
@@ -54,6 +55,7 @@ import {
 import { VoicePickerDropdown } from "./components/VoicePickerDropdown";
 import { BlockVoicePopover } from "./components/BlockVoicePopover";
 import { SettingsModal } from "./components/SettingsModal";
+import { McpHistoryDrawer } from "./components/McpHistoryDrawer";
 import { HelpModal } from "./components/HelpModal";
 import { ThemePickerDropdown } from "./components/ThemePicker";
 import {
@@ -83,6 +85,7 @@ import {
   getBundledPlayerJs,
   getSampleTextForLocale,
   isTauriRuntime,
+  listMcpHistoryBridge,
   loadDocAudioCacheBridge,
   openExternalUrl,
   parseMarkdownClient,
@@ -295,6 +298,8 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<NavTab>("docs");
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [mcpHistoryOpen, setMcpHistoryOpen] = useState<boolean>(false);
+  const [mcpHistoryCount, setMcpHistoryCount] = useState<number>(0);
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
   const [docLibraryTab, setDocLibraryTab] = useState<DocumentKind>("authored");
   const [quickReadSettings, setQuickReadSettings] = useState<QuickReadSettings>(
@@ -444,6 +449,26 @@ export default function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  useEffect(() => {
+    if (!inTauri) return;
+    let cancelled = false;
+    const refreshCount = () => {
+      void listMcpHistoryBridge()
+        .then((res) => {
+          if (!cancelled) setMcpHistoryCount(res.entries.length);
+        })
+        .catch(() => {
+          // Ignore transient read errors
+        });
+    };
+    refreshCount();
+    window.addEventListener("focus", refreshCount);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", refreshCount);
+    };
+  }, [inTauri]);
 
   useEffect(() => {
     try {
@@ -2101,6 +2126,41 @@ export default function App() {
               </select>
             </div>
 
+            {/* Recent MCP Outputs Drawer Trigger */}
+            {inTauri && (
+              <button
+                type="button"
+                onClick={() => setMcpHistoryOpen(true)}
+                title={t.mcpOutputsTitle}
+                className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition hover:border-[var(--border-focus)]"
+                style={{
+                  backgroundColor: mcpHistoryOpen
+                    ? "var(--nav-active-bg)"
+                    : "var(--bg-ctrl)",
+                  borderColor: mcpHistoryOpen
+                    ? "var(--border-focus)"
+                    : "var(--border-subtle)",
+                  color: mcpHistoryOpen
+                    ? "var(--nav-active-text)"
+                    : "var(--text-primary)",
+                }}
+              >
+                <History className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden sm:inline">{t.mcpOutputsButton}</span>
+                {mcpHistoryCount > 0 && (
+                  <span
+                    className="rounded-full px-1.5 py-0.2 font-mono text-[10px] font-semibold"
+                    style={{
+                      backgroundColor: "var(--badge-bg)",
+                      color: "var(--badge-text)",
+                    }}
+                  >
+                    {mcpHistoryCount}
+                  </span>
+                )}
+              </button>
+            )}
+
             {/* Theme Picker Dropdown with Visual Mini Previews */}
             <ThemePickerDropdown
               theme={theme}
@@ -3550,6 +3610,16 @@ export default function App() {
         onAudioCacheCleared={() => {
           docSynthesisCacheRef.current.clear();
         }}
+      />
+
+      {/* Recent MCP Outputs Slide-Over Drawer */}
+      <McpHistoryDrawer
+        open={mcpHistoryOpen}
+        onClose={() => setMcpHistoryOpen(false)}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onEntriesCountChange={setMcpHistoryCount}
+        t={t}
+        isDark={isDark}
       />
 
       {/* Help & Usage Limits Modal */}

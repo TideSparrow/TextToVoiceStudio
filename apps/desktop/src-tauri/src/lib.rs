@@ -20,6 +20,12 @@ use tokio::process::Command;
 use tokio::sync::Mutex;
 use tts_core::{
     edge::{EdgeTtsClient, SynthesizeRequest, VoiceInfo},
+    mcp_history::{
+        clear_history as clear_shared_mcp_history,
+        default_history_path as default_shared_mcp_history_path,
+        delete_history_entry as delete_shared_mcp_history_entry,
+        load_history as load_shared_mcp_history, McpHistoryEntry,
+    },
     parser::{parse_markdown_blocks, DocumentBlock, ParseOptions},
     synthesize_markdown_document, CachedBlockAudio, DocumentSynthesisSummary,
 };
@@ -915,6 +921,80 @@ async fn test_mcp_server(binary_path: Option<String>) -> McpTestResult {
     }
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct McpHistoryItemView {
+    #[serde(flatten)]
+    entry: McpHistoryEntry,
+    file_exists: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct McpHistoryListResponse {
+    history_path: String,
+    entries: Vec<McpHistoryItemView>,
+}
+
+#[tauri::command]
+fn list_mcp_history() -> Result<McpHistoryListResponse, String> {
+    let history_path = default_shared_mcp_history_path()
+        .map(|p| p.display().to_string())
+        .unwrap_or_default();
+    let entries = load_shared_mcp_history()
+        .into_iter()
+        .map(|entry| {
+            let file_exists = PathBuf::from(&entry.audio_path).is_file();
+            McpHistoryItemView { entry, file_exists }
+        })
+        .collect();
+    Ok(McpHistoryListResponse {
+        history_path,
+        entries,
+    })
+}
+
+#[tauri::command]
+fn delete_mcp_history_entry(id: String) -> Result<bool, String> {
+    delete_shared_mcp_history_entry(id.trim()).map_err(|e| format!("Failed to delete history entry: {e}"))
+}
+
+#[tauri::command]
+fn clear_mcp_history() -> Result<(), String> {
+    clear_shared_mcp_history().map_err(|e| format!("Failed to clear MCP history: {e}"))
+}
+
+#[tauri::command]
+async fn read_local_audio_base64(path: String) -> Result<String, String> {
+    const MAX_AUDIO_BYTES: u64 = 80 * 1024 * 1024;
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("Audio path is empty".to_string());
+    }
+    let target = PathBuf::from(trimmed);
+    let ext = target
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    if !matches!(ext.as_str(), "mp3" | "wav" | "ogg" | "m4a" | "aac" | "flac") {
+        return Err(format!("Unsupported audio file extension: .{ext}"));
+    }
+    let meta = tokio::fs::metadata(&target)
+        .await
+        .map_err(|e| format!("Audio file not found ({trimmed}): {e}"))?;
+    if !meta.is_file() {
+        return Err(format!("Path is not a file: {trimmed}"));
+    }
+    if meta.len() > MAX_AUDIO_BYTES {
+        return Err("Audio file exceeds 80 MB audition limit".to_string());
+    }
+    let bytes = tokio::fs::read(&target)
+        .await
+        .map_err(|e| format!("Failed to read audio file: {e}"))?;
+    Ok(BASE64.encode(bytes))
+}
+
 #[tauri::command]
 fn open_local_folder(app: tauri::AppHandle, path: String) -> Result<(), String> {
     let trimmed = path.trim();
@@ -1357,6 +1437,10 @@ pub fn run() {
             test_mcp_server,
             install_mcp_client,
             uninstall_mcp_client,
+            list_mcp_history,
+            delete_mcp_history_entry,
+            clear_mcp_history,
+            read_local_audio_base64,
             open_local_folder,
             reveal_in_file_manager,
             restart_app,

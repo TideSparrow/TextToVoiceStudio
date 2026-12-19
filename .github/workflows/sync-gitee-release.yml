@@ -23,7 +23,7 @@ jobs:
   sync-release:
     if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -72,7 +72,12 @@ jobs:
           def gitee_get(path):
               url = f"https://gitee.com/api/v5{path}"
               sep = "&" if "?" in url else "?"
-              out = subprocess.check_output(["curl", "-sS", f"{url}{sep}access_token={token}"]).decode("utf-8")
+              out = subprocess.check_output([
+                  "curl", "-sS", "--http1.1",
+                  "--connect-timeout", "30", "--max-time", "60",
+                  "--retry", "3", "--retry-delay", "5", "--retry-all-errors",
+                  f"{url}{sep}access_token={token}",
+              ]).decode("utf-8")
               try:
                   return json.loads(out)
               except Exception:
@@ -114,6 +119,7 @@ jobs:
                       existing_names.add(item["name"])
 
           missing = [a for a in uploadable if a["name"] not in existing_names]
+          failed_assets = []
           if not missing:
               print(f"All {len(uploadable)} uploadable assets already synced on Gitee for {tag}.")
           else:
@@ -131,16 +137,25 @@ jobs:
                       "--clobber",
                   ])
                   print(f"Uploading {name} to Gitee...")
-                  up_txt = subprocess.check_output([
-                      "curl", "-sS", "--retry", "3", "--retry-delay", "5",
-                      "-X", "POST",
-                      "-F", f"access_token={token}",
-                      "-F", f"file=@{dest}",
-                      f"https://gitee.com/api/v5/repos/{owner}/{gitee_repo}/releases/{rel_id}/attach_files",
-                  ]).decode("utf-8")
-                  uresp = json.loads(up_txt)
-                  if not (uresp.get("id") or uresp.get("browser_download_url")):
-                      raise RuntimeError(f"Failed uploading {name}: {up_txt}")
-                  print(f"✓ Uploaded {name}")
-                  dest.unlink(missing_ok=True)
+                  try:
+                      up_txt = subprocess.check_output([
+                          "curl", "-sS", "--http1.1",
+                          "--connect-timeout", "30", "--max-time", "300",
+                          "--retry", "5", "--retry-delay", "8", "--retry-all-errors",
+                          "-X", "POST",
+                          "-F", f"access_token={token}",
+                          "-F", f"file=@{dest}",
+                          f"https://gitee.com/api/v5/repos/{owner}/{gitee_repo}/releases/{rel_id}/attach_files",
+                      ]).decode("utf-8")
+                      uresp = json.loads(up_txt)
+                      if not (uresp.get("id") or uresp.get("browser_download_url")):
+                          raise RuntimeError(f"Unexpected Gitee response for {name}: {up_txt}")
+                      print(f"✓ Uploaded {name}")
+                  except Exception as exc:
+                      print(f"✗ Failed uploading {name}: {exc}")
+                      failed_assets.append(name)
+                  finally:
+                      dest.unlink(missing_ok=True)
+          if failed_assets:
+              raise RuntimeError(f"Failed uploading {len(failed_assets)} asset(s) to Gitee: {', '.join(failed_assets)}")
           PY
