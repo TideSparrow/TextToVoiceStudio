@@ -191,4 +191,5 @@ cargo run -p tts-core --bin edge-tts-health-check
 ## TideSparrow 的其他项目
 
 - [Browser Game Hub](https://browsergamehub.net/?utm_source=edge_tts_studio&utm_medium=referral&utm_campaign=github_readme&utm_content=zh)：免费浏览器游戏合集，打开网页就能玩。
+- [BlockGames](https://freeblockgames.com/?utm_source=edge_tts_studio&utm_medium=referral&utm_campaign=github_readme&utm_content=zh)：免费在线方块游戏合集，涵盖消除、流沙、打砖块与 3D 体素玩法，打开网页就能玩。
 - [Shadowing English](https://github.com/TideSparrow/shadowing-english)：跨平台英语影子跟读与字幕精听练习软件。

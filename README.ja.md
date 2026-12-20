@@ -92,4 +92,5 @@ pnpm tauri:dev
 ## TideSparrow の他のプロジェクト
 
 - [Browser Game Hub](https://browsergamehub.net/?utm_source=edge_tts_studio&utm_medium=referral&utm_campaign=github_readme&utm_content=ja)：インストール不要ですぐ遊べる無料ブラウザゲーム集。
+- [BlockGames](https://freeblockgames.com/?utm_source=edge_tts_studio&utm_medium=referral&utm_campaign=github_readme&utm_content=ja)：ブロックパズル、ブロック崩し、3Dボクセルなどをブラウザでそのまま遊べる無料ゲーム集。
 - [Shadowing English](https://github.com/TideSparrow/shadowing-english)：クロスプラットフォーム対応の英語シャドーイング＆字幕学習アプリ。

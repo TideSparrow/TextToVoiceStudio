@@ -235,4 +235,5 @@ If Text to Voice Studio saves you time, consider [buying me a coffee](https://bu
 ## More Projects by TideSparrow
 
 - [Browser Game Hub](https://browsergamehub.net/?utm_source=edge_tts_studio&utm_medium=referral&utm_campaign=github_readme&utm_content=en): Play free browser games instantly with no downloads.
+- [BlockGames](https://freeblockgames.com/?utm_source=edge_tts_studio&utm_medium=referral&utm_campaign=github_readme&utm_content=en): Play free online block puzzles, falling sand, brick breakers, and 3D voxel games in your browser.
 - [Shadowing English](https://github.com/TideSparrow/shadowing-english): Cross-platform English shadowing and subtitle practice app.

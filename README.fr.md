@@ -92,4 +92,5 @@ Distribué sous [MIT License](LICENSE). Si Text to Voice Studio vous fait gagner
 ## Autres projets de TideSparrow
 
 - [Browser Game Hub](https://browsergamehub.net/?utm_source=edge_tts_studio&utm_medium=referral&utm_campaign=github_readme&utm_content=fr) : Jouez gratuitement dans votre navigateur sans téléchargement.
+- [BlockGames](https://freeblockgames.com/?utm_source=edge_tts_studio&utm_medium=referral&utm_campaign=github_readme&utm_content=fr) : Jouez gratuitement à des puzzles de blocs, casse-briques et mondes voxel 3D dans votre navigateur.
 - [Shadowing English](https://github.com/TideSparrow/shadowing-english) : Application multiplateforme de shadowing et d'entraînement à l'anglais avec sous-titres.
