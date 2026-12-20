@@ -101,4 +101,4 @@ jobs:
             git push --progress --force gitee HEAD:refs/heads/main
           fi
 
-          git push --progress gitee --tags
+          git push --progress --force gitee --tags

@@ -47,7 +47,7 @@ jobs:
           else
             gh release create "$TAG" \
               --title "Text to Voice Studio $TAG" \
-              --notes "Cross-platform release for macOS, Windows, Linux, and Android with built-in MCP sidecar and signed in-app auto-updater. See \`docs/ROADMAP_1.0.md\` for the 15-day roadmap to v1.0.0." \
+              --generate-notes \
               --draft=true \
               --prerelease=false
           fi

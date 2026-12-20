@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { check as checkUpdater } from "@tauri-apps/plugin-updater";
@@ -426,6 +427,47 @@ export async function readDroppedFilesBridge(
 ): Promise<DroppedTextFile[]> {
   if (!isTauriRuntime() || paths.length === 0) return [];
   return await invoke<DroppedTextFile[]>("read_dropped_text_files", { paths });
+}
+
+export async function pickMarkdownFilesBridge(): Promise<
+  Array<{ title: string; content: string }>
+> {
+  if (isTauriRuntime()) {
+    const selected = await openDialog({
+      multiple: true,
+      directory: false,
+      title: "Select Markdown or Text files",
+      filters: [
+        {
+          name: "Markdown & Text",
+          extensions: ["md", "markdown", "txt", "mdx", "rst"],
+        },
+      ],
+    });
+    if (!selected) return [];
+    const paths = Array.isArray(selected) ? selected : [selected];
+    if (paths.length === 0) return [];
+    const files = await readDroppedFilesBridge(paths);
+    return files.map((f) => ({ title: f.title, content: f.content }));
+  }
+
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.multiple = true;
+    input.accept = ".md,.markdown,.txt,.mdx,.rst";
+    input.onchange = async () => {
+      const fileList = Array.from(input.files ?? []);
+      const results: Array<{ title: string; content: string }> = [];
+      for (const file of fileList) {
+        const content = await file.text();
+        const title = file.name.replace(/\.[^.]+$/, "") || "Imported Script";
+        results.push({ title, content });
+      }
+      resolve(results);
+    };
+    input.click();
+  });
 }
 
 function simpleHash(input: string): string {
@@ -871,6 +913,174 @@ export async function synthesizeDocumentBridge(params: {
       vtt: buildVtt(cues),
       cuesJson: JSON.stringify(manifest, null, 2),
     },
+  };
+}
+
+export interface BatchDocProgressEvent {
+  docId: string;
+  completedBlocks: number;
+  totalBlocks: number;
+  cacheHits: number;
+}
+
+let simulatedBatchCancelled = false;
+
+export async function startBatchSynthesisBridge(): Promise<void> {
+  simulatedBatchCancelled = false;
+  if (isTauriRuntime()) {
+    await invoke("start_batch_synthesis");
+  }
+}
+
+export async function cancelBatchSynthesisBridge(): Promise<void> {
+  simulatedBatchCancelled = true;
+  if (isTauriRuntime()) {
+    await invoke("cancel_batch_synthesis");
+  }
+}
+
+export async function synthesizeBatchDocumentBridge(
+  params: {
+    docId: string;
+    title: string;
+    markdown: string;
+    defaultVoice: string;
+    defaultRate: string;
+    defaultPitch: string;
+  },
+  onProgress?: (progress: BatchDocProgressEvent) => void
+): Promise<SynthesisResponse> {
+  if (isTauriRuntime()) {
+    let unlisten: (() => void) | null = null;
+    if (onProgress) {
+      unlisten = await listen<BatchDocProgressEvent>("batch-doc-progress", (event) => {
+        if (event.payload?.docId === params.docId) {
+          onProgress(event.payload);
+        }
+      });
+    }
+    try {
+      const raw = await invoke<{
+        audioBase64: string;
+        summary: DocumentSynthesisSummary;
+      }>("synthesize_batch_document", { input: params });
+      return {
+        audioBase64: raw.audioBase64,
+        audioUrl: `data:audio/mpeg;base64,${raw.audioBase64}`,
+        summary: raw.summary,
+        isSimulated: false,
+      };
+    } finally {
+      if (unlisten) unlisten();
+    }
+  }
+
+  // Browser preview fallback: simulate per-block progress with cancellation support.
+  const blocks = parseMarkdownClient(
+    params.markdown,
+    params.defaultVoice,
+    params.defaultRate,
+    params.defaultPitch
+  );
+  const totalBlocks = blocks.length;
+  for (let i = 0; i < totalBlocks; i++) {
+    if (simulatedBatchCancelled) {
+      throw new Error("BATCH_CANCELLED");
+    }
+    onProgress?.({
+      docId: params.docId,
+      completedBlocks: i + 1,
+      totalBlocks,
+      cacheHits: 0,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  }
+  if (simulatedBatchCancelled) {
+    throw new Error("BATCH_CANCELLED");
+  }
+  return synthesizeDocumentBridge(params);
+}
+
+export type BatchExportFormat = "mp3" | "mp3-subtitles" | "bundle";
+
+export interface BatchExportDocumentItem {
+  title: string;
+  synthesis: SynthesisResponse;
+}
+
+export async function exportBatchDocumentsBridge(params: {
+  items: BatchExportDocumentItem[];
+  format: BatchExportFormat;
+  theme?: "light" | "dark";
+  defaultExportDir?: string;
+}): Promise<{ exportedDir?: string; files: string[]; exportedDocs: number } | null> {
+  if (params.items.length === 0) return null;
+
+  let targetDir = params.defaultExportDir?.trim() || "";
+  if (isTauriRuntime() && !targetDir) {
+    const selected = await openDialog({
+      directory: true,
+      multiple: false,
+      title: "Select folder for Batch Export",
+    });
+    if (!selected || Array.isArray(selected)) return null;
+    targetDir = selected;
+  }
+
+  const usedSlugs = new Map<string, number>();
+  const allFiles: string[] = [];
+
+  for (const item of params.items) {
+    const rawSlug = slugifyTitle(item.title);
+    const seen = usedSlugs.get(rawSlug) ?? 0;
+    usedSlugs.set(rawSlug, seen + 1);
+    const baseName = seen === 0 ? rawSlug : `${rawSlug}-${seen + 1}`;
+
+    if (params.format === "bundle") {
+      const res = await exportWebBundleBridge({
+        title: seen === 0 ? item.title : `${item.title} (${seen + 1})`,
+        audioBase64: item.synthesis.audioBase64,
+        srt: item.synthesis.summary.srt,
+        vtt: item.synthesis.summary.vtt,
+        cuesJson: item.synthesis.summary.cuesJson,
+        theme: params.theme,
+        defaultExportDir: targetDir || undefined,
+      });
+      if (res) {
+        allFiles.push(...res.files);
+      }
+    } else {
+      if (item.synthesis.audioBase64) {
+        const mp3Res = await exportSingleFileBridge({
+          fileName: `${baseName}.mp3`,
+          base64: item.synthesis.audioBase64,
+          defaultExportDir: targetDir || undefined,
+        });
+        if (mp3Res) allFiles.push(mp3Res.exportedPath ?? mp3Res.fileName);
+      }
+      if (params.format === "mp3-subtitles") {
+        const srtRes = await exportSingleFileBridge({
+          fileName: `${baseName}.srt`,
+          text: item.synthesis.summary.srt,
+          mime: "text/plain;charset=utf-8",
+          defaultExportDir: targetDir || undefined,
+        });
+        if (srtRes) allFiles.push(srtRes.exportedPath ?? srtRes.fileName);
+        const vttRes = await exportSingleFileBridge({
+          fileName: `${baseName}.vtt`,
+          text: item.synthesis.summary.vtt,
+          mime: "text/vtt;charset=utf-8",
+          defaultExportDir: targetDir || undefined,
+        });
+        if (vttRes) allFiles.push(vttRes.exportedPath ?? vttRes.fileName);
+      }
+    }
+  }
+
+  return {
+    exportedDir: targetDir || undefined,
+    files: allFiles,
+    exportedDocs: params.items.length,
   };
 }
 

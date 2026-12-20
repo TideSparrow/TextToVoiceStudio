@@ -7,13 +7,23 @@ pub mod mcp_history;
 pub mod parser;
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use aligner::{align_block_cues, Cue};
 use edge::{generate_mp3_silence, BoundaryEvent, EdgeTtsClient, SynthesizeRequest};
 use error::{Result, TtsError};
 use export::{to_cues_json, to_srt, to_vtt, CuesManifest};
+use futures_util::stream::{FuturesUnordered, StreamExt};
 use parser::{parse_markdown_blocks, DocumentBlock, ParseOptions};
 use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SynthesisProgress {
+    pub completed_blocks: usize,
+    pub total_blocks: usize,
+    pub cache_hits: usize,
+}
 
 #[derive(Debug, Clone)]
 pub struct CachedBlockAudio {
@@ -50,7 +60,31 @@ pub async fn synthesize_markdown_document(
     options: &ParseOptions,
     cache: &mut HashMap<String, CachedBlockAudio>,
 ) -> Result<DocumentSynthesisResult> {
+    synthesize_markdown_document_with_progress(client, title, markdown, options, cache, None, |_| {})
+        .await
+}
+
+/// Same as `synthesize_markdown_document`, but supports cooperative cancellation via an
+/// `AtomicBool` and reports real-time per-block progress as each block finishes.
+pub async fn synthesize_markdown_document_with_progress<F>(
+    client: &EdgeTtsClient,
+    title: &str,
+    markdown: &str,
+    options: &ParseOptions,
+    cache: &mut HashMap<String, CachedBlockAudio>,
+    cancel: Option<&AtomicBool>,
+    mut on_progress: F,
+) -> Result<DocumentSynthesisResult>
+where
+    F: FnMut(SynthesisProgress),
+{
+    let is_cancelled = || cancel.is_some_and(|flag| flag.load(Ordering::Relaxed));
+    if is_cancelled() {
+        return Err(TtsError::Cancelled);
+    }
+
     let blocks = parse_markdown_blocks(markdown, options);
+    let total_blocks = blocks.len();
     let mut combined_mp3: Vec<u8> = Vec::new();
     let mut all_cues: Vec<Cue> = Vec::new();
     let mut cursor_secs = 0.0_f64;
@@ -63,17 +97,30 @@ pub async fn synthesize_markdown_document(
     // to keep multi-paragraph Markdown documents fast while staying polite to Edge TTS.
     let mut missing_indices: Vec<usize> = Vec::new();
     let mut seen_missing_hashes = std::collections::HashSet::new();
+    let mut hash_block_counts: HashMap<String, usize> = HashMap::new();
+    let mut initial_cached_blocks = 0usize;
+
     for (idx, block) in blocks.iter().enumerate() {
-        if !cache.contains_key(&block.content_hash)
-            && seen_missing_hashes.insert(block.content_hash.clone())
-        {
-            missing_indices.push(idx);
+        if cache.contains_key(&block.content_hash) {
+            initial_cached_blocks += 1;
+        } else {
+            *hash_block_counts.entry(block.content_hash.clone()).or_insert(0) += 1;
+            if seen_missing_hashes.insert(block.content_hash.clone()) {
+                missing_indices.push(idx);
+            }
         }
     }
 
+    let mut completed_blocks = initial_cached_blocks;
+    on_progress(SynthesisProgress {
+        completed_blocks,
+        total_blocks,
+        cache_hits: initial_cached_blocks,
+    });
+
     if !missing_indices.is_empty() {
         let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(3));
-        let mut futs = Vec::with_capacity(missing_indices.len());
+        let mut futs = FuturesUnordered::new();
 
         for idx in missing_indices {
             let block = &blocks[idx];
@@ -89,14 +136,20 @@ pub async fn synthesize_markdown_document(
 
             futs.push(async move {
                 let _permit = permit_sem.acquire_owned().await.expect("semaphore closed");
+                if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+                    return (hash, Err(TtsError::Cancelled));
+                }
                 // `EdgeTtsClient::synthesize` handles automatic long-text chunking and per-chunk retries.
                 let res = client.synthesize(&req).await;
                 (hash, res)
             });
         }
 
-        let results = futures_util::future::join_all(futs).await;
-        for (hash, res) in results {
+        while let Some((hash, res)) = futs.next().await {
+            if is_cancelled() {
+                return Err(TtsError::Cancelled);
+            }
+            let block_count = hash_block_counts.get(&hash).copied().unwrap_or(1);
             match res {
                 Ok(output) => {
                     synthesized_count += 1;
@@ -114,7 +167,17 @@ pub async fn synthesize_markdown_document(
                 }
                 Err(err) => return Err(err),
             }
+            completed_blocks = (completed_blocks + block_count).min(total_blocks);
+            on_progress(SynthesisProgress {
+                completed_blocks,
+                total_blocks,
+                cache_hits: initial_cached_blocks,
+            });
         }
+    }
+
+    if is_cancelled() {
+        return Err(TtsError::Cancelled);
     }
 
     for block in &blocks {
@@ -175,4 +238,72 @@ pub async fn synthesize_markdown_document(
             cues_json,
         },
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn synthesis_respects_pre_set_cancellation_flag() {
+        let client = EdgeTtsClient::new();
+        let mut cache = HashMap::new();
+        let cancel = AtomicBool::new(true);
+        let options = ParseOptions::default();
+
+        let err = synthesize_markdown_document_with_progress(
+            &client,
+            "Test",
+            "# Hello\n\nWorld.",
+            &options,
+            &mut cache,
+            Some(&cancel),
+            |_| {},
+        )
+        .await
+        .expect_err("should cancel before synthesizing");
+
+        assert!(matches!(err, TtsError::Cancelled));
+    }
+
+    #[tokio::test]
+    async fn synthesis_reports_cached_progress_without_network() {
+        let client = EdgeTtsClient::new();
+        let options = ParseOptions::default();
+        let md = "First cached paragraph.\n\nSecond cached paragraph.";
+        let blocks = parse_markdown_blocks(md, &options);
+        assert_eq!(blocks.len(), 2);
+
+        let mut cache = HashMap::new();
+        for blk in &blocks {
+            cache.insert(
+                blk.content_hash.clone(),
+                CachedBlockAudio {
+                    audio_mp3: vec![0xFF, 0xFB, 0x90, 0x00],
+                    boundaries: Vec::new(),
+                    duration_secs: 1.5,
+                },
+            );
+        }
+
+        let mut updates = Vec::new();
+        let res = synthesize_markdown_document_with_progress(
+            &client,
+            "Cached Doc",
+            md,
+            &options,
+            &mut cache,
+            None,
+            |p| updates.push(p),
+        )
+        .await
+        .expect("cached doc should succeed offline");
+
+        assert_eq!(res.summary.cache_hits, 2);
+        assert_eq!(res.summary.synthesized_count, 0);
+        assert_eq!(updates.len(), 1);
+        assert_eq!(updates[0].completed_blocks, 2);
+        assert_eq!(updates[0].total_blocks, 2);
+        assert_eq!(updates[0].cache_hits, 2);
+    }
 }

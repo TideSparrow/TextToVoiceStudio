@@ -55,6 +55,7 @@ import {
 import { VoicePickerDropdown } from "./components/VoicePickerDropdown";
 import { BlockVoicePopover } from "./components/BlockVoicePopover";
 import { SettingsModal } from "./components/SettingsModal";
+import { BatchQueuePanel } from "./components/BatchQueuePanel";
 import { McpHistoryDrawer } from "./components/McpHistoryDrawer";
 import { HelpModal } from "./components/HelpModal";
 import { ThemePickerDropdown } from "./components/ThemePicker";
@@ -89,6 +90,7 @@ import {
   loadDocAudioCacheBridge,
   openExternalUrl,
   parseMarkdownClient,
+  pickMarkdownFilesBridge,
   previewVoiceBridge,
   readDroppedFilesBridge,
   revealInFileManagerBridge,
@@ -2657,79 +2659,62 @@ export default function App() {
           )}
 
           {activeTab === "batch" && (
-            <div className="h-full overflow-y-auto p-6">
-              <div className="mx-auto max-w-4xl space-y-4">
-                <div>
-                  <h2
-                    className={`text-base font-semibold ${
-                      isDark ? "text-slate-100" : "text-slate-900"
-                    }`}
-                  >
-                    {t.batchHeading}
-                  </h2>
-                  <p className="mt-1 text-xs text-slate-500">
-                    {t.batchDescription}
-                  </p>
-                </div>
-                <div
-                  className={`overflow-hidden rounded-xl border ${surfaceBorder} ${
-                    isDark ? "bg-[#0D1520]/90" : "bg-white"
-                  }`}
-                >
-                  <table className="w-full text-left text-xs">
-                    <thead
-                      className={`border-b ${surfaceBorder} ${
-                        isDark
-                          ? "bg-slate-900/70 text-slate-400"
-                          : "bg-slate-50 text-slate-500"
-                      }`}
-                    >
-                      <tr>
-                        <th className="px-4 py-2.5 font-medium">Block</th>
-                        <th className="px-4 py-2.5 font-medium">Voice</th>
-                        <th className="px-4 py-2.5 font-medium">SHA-256</th>
-                        <th className="px-4 py-2.5 font-medium">Preview</th>
-                      </tr>
-                    </thead>
-                    <tbody
-                      className={`divide-y ${
-                        isDark ? "divide-slate-800/70" : "divide-slate-100"
-                      }`}
-                    >
-                      {parsedBlocks.map((blk) => (
-                        <tr
-                          key={blk.id}
-                          className={
-                            isDark ? "hover:bg-slate-800/40" : "hover:bg-slate-50"
-                          }
-                        >
-                          <td className="px-4 py-2.5 font-mono text-[11px] text-slate-500">
-                            {blk.id}
-                          </td>
-                          <td
-                            className={`px-4 py-2.5 font-medium ${
-                              isDark ? "text-teal-400" : "text-teal-700"
-                            }`}
-                          >
-                            {blk.voice}
-                          </td>
-                          <td className="px-4 py-2.5 font-mono text-[11px] text-slate-500">
-                            {blk.contentHash.slice(0, 12)}
-                          </td>
-                          <td
-                            className={`max-w-md truncate px-4 py-2.5 ${
-                              isDark ? "text-slate-300" : "text-slate-700"
-                            }`}
-                          >
-                            {blk.plainText}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
+            <BatchQueuePanel
+              docs={docs}
+              activeDocId={activeDoc.id}
+              parsedBlocks={parsedBlocks}
+              defaultVoice={selectedVoice}
+              rate={rate}
+              pitch={pitch}
+              defaultExportDir={defaultExportDir}
+              isDark={isDark}
+              t={t}
+              getCachedSynthesis={(doc) => {
+                const fp = computeDocSynthesisFingerprint({
+                  markdown: doc.markdown,
+                  defaultVoice: selectedVoice,
+                  defaultRate: rate,
+                  defaultPitch: pitch,
+                });
+                return docSynthesisCacheRef.current.get(fp);
+              }}
+              onSynthesisComplete={(doc, res) => {
+                const fp = computeDocSynthesisFingerprint({
+                  markdown: doc.markdown,
+                  defaultVoice: selectedVoice,
+                  defaultRate: rate,
+                  defaultPitch: pitch,
+                });
+                docSynthesisCacheRef.current.set(fp, res);
+                if (
+                  activeDocIdRef.current === doc.id &&
+                  activeFingerprintRef.current === fp
+                ) {
+                  setSynthesis(res);
+                }
+              }}
+              onOpenDocument={(docId, autoPlay) => {
+                setActiveDocId(docId);
+                setActiveTab("docs");
+                if (autoPlay) {
+                  pendingAutoPlayRef.current = true;
+                }
+              }}
+              onImportMarkdownFiles={() => {
+                void pickMarkdownFilesBridge()
+                  .then((files) => {
+                    if (files.length > 0) {
+                      importDocuments(files);
+                    }
+                  })
+                  .catch((err) => {
+                    setErrorMsg(
+                      err instanceof Error ? err.message : String(err)
+                    );
+                  });
+              }}
+              onNotify={(msg) => triggerExportToast(msg)}
+            />
           )}
 
           {activeTab === "voices" && (

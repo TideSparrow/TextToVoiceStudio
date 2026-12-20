@@ -23,6 +23,9 @@ pub enum TtsError {
     #[error("Edge TTS returned no audio frames")]
     NoAudioReceived,
 
+    #[error("Synthesis cancelled")]
+    Cancelled,
+
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
 }

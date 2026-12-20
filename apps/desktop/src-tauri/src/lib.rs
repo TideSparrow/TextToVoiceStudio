@@ -5,13 +5,14 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 #[cfg(desktop)]
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 #[cfg(desktop)]
 use std::time::{Duration, Instant};
 
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{Emitter, State};
 use tauri_plugin_opener::OpenerExt;
 #[cfg(desktop)]
 use tokio::io::AsyncWriteExt;
@@ -27,13 +28,24 @@ use tts_core::{
         load_history as load_shared_mcp_history, McpHistoryEntry,
     },
     parser::{parse_markdown_blocks, DocumentBlock, ParseOptions},
-    synthesize_markdown_document, CachedBlockAudio, DocumentSynthesisSummary,
+    synthesize_markdown_document, synthesize_markdown_document_with_progress, CachedBlockAudio,
+    DocumentSynthesisSummary,
 };
 
 struct AppState {
     client: EdgeTtsClient,
     cache: Arc<Mutex<HashMap<String, CachedBlockAudio>>>,
     preview_cache: Arc<Mutex<HashMap<String, String>>>,
+    batch_cancel: Arc<AtomicBool>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BatchDocProgressPayload {
+    doc_id: String,
+    completed_blocks: usize,
+    total_blocks: usize,
+    cache_hits: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -236,6 +248,100 @@ async fn synthesize_document(
     )
     .await
     .map_err(|e| e.to_string())?;
+    drop(cache_guard);
+
+    audio_cache::save_by_hash(
+        &app,
+        input.doc_id.as_deref(),
+        &content_hash,
+        &result.audio_mp3,
+        &result.summary,
+    );
+
+    Ok(SynthesizeDocumentResponse {
+        audio_base64: BASE64.encode(&result.audio_mp3),
+        summary: result.summary,
+    })
+}
+
+#[tauri::command]
+fn start_batch_synthesis(state: State<'_, AppState>) {
+    state.batch_cancel.store(false, Ordering::SeqCst);
+}
+
+#[tauri::command]
+fn cancel_batch_synthesis(state: State<'_, AppState>) {
+    state.batch_cancel.store(true, Ordering::SeqCst);
+}
+
+#[tauri::command]
+async fn synthesize_batch_document(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    input: SynthesizeDocumentInput,
+) -> Result<SynthesizeDocumentResponse, String> {
+    if state.batch_cancel.load(Ordering::Relaxed) {
+        return Err("BATCH_CANCELLED".to_string());
+    }
+
+    let doc_id_for_event = input.doc_id.clone().unwrap_or_else(|| input.title.clone());
+    let content_hash = audio_cache::compute_content_hash(
+        &input.markdown,
+        &input.default_voice,
+        &input.default_rate,
+        &input.default_pitch,
+    );
+
+    if let Some(cached) = audio_cache::load_by_hash(&app, &content_hash) {
+        let total = cached.summary.blocks.len().max(1);
+        let _ = app.emit(
+            "batch-doc-progress",
+            BatchDocProgressPayload {
+                doc_id: doc_id_for_event,
+                completed_blocks: total,
+                total_blocks: total,
+                cache_hits: total,
+            },
+        );
+        return Ok(SynthesizeDocumentResponse {
+            audio_base64: BASE64.encode(&cached.audio_mp3),
+            summary: cached.summary,
+        });
+    }
+
+    let options = ParseOptions {
+        default_voice: input.default_voice,
+        default_rate: input.default_rate,
+        default_pitch: input.default_pitch,
+    };
+
+    let mut cache_guard = state.cache.lock().await;
+    let emit_app = app.clone();
+    let emit_doc_id = doc_id_for_event.clone();
+    let result = synthesize_markdown_document_with_progress(
+        &state.client,
+        &input.title,
+        &input.markdown,
+        &options,
+        &mut cache_guard,
+        Some(state.batch_cancel.as_ref()),
+        |progress| {
+            let _ = emit_app.emit(
+                "batch-doc-progress",
+                BatchDocProgressPayload {
+                    doc_id: emit_doc_id.clone(),
+                    completed_blocks: progress.completed_blocks,
+                    total_blocks: progress.total_blocks,
+                    cache_hits: progress.cache_hits,
+                },
+            );
+        },
+    )
+    .await
+    .map_err(|e| match e {
+        tts_core::error::TtsError::Cancelled => "BATCH_CANCELLED".to_string(),
+        other => other.to_string(),
+    })?;
     drop(cache_guard);
 
     audio_cache::save_by_hash(
@@ -1312,6 +1418,7 @@ pub fn run() {
         client: EdgeTtsClient::new(),
         cache: Arc::new(Mutex::new(HashMap::new())),
         preview_cache: Arc::new(Mutex::new(HashMap::new())),
+        batch_cancel: Arc::new(AtomicBool::new(false)),
     };
 
     let builder = tauri::Builder::default()
@@ -1426,6 +1533,9 @@ pub fn run() {
             read_dropped_text_files,
             parse_document,
             synthesize_document,
+            start_batch_synthesis,
+            cancel_batch_synthesis,
+            synthesize_batch_document,
             load_doc_audio_cache,
             delete_doc_audio_cache,
             get_audio_cache_stats,
