@@ -6,7 +6,7 @@
 
 1. **Check GitHub Issues & PRs**: Inspect new bug reports, feature requests, and community PRs (`gh issue list --repo TideSparrow/TextToVoiceStudio --state open`, `gh pr list --repo TideSparrow/TextToVoiceStudio --state open`). Prioritize reproducible bugs (P0/P1) before new features.
 2. **Check Edge TTS Health & Release CI**: Verify `.github/workflows/tts-health.yml` and the latest release workflow are green (catch upstream Microsoft Edge endpoint/DRM changes early).
-3. **Execute the Day's Milestone**: Build, test (`cargo test`, `pnpm typecheck`, `pnpm build`), update docs/i18n, commit, push, and tag the daily release.
+3. **Execute the Day's Milestone**: Build, test (`cargo test`, `pnpm typecheck`, `pnpm build`), update docs/i18n and `CHANGELOG.md` (with bilingual `### What's Changed` + `### 更新说明` under `## vX.Y.Z` so GitHub Release notes are populated automatically), commit, push, and tag the daily release.
 
 ## Completed Milestones (Days 1–8 · `v0.1.0` → `v0.5.1`)
 

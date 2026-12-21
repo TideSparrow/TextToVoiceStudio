@@ -23,6 +23,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Resolve release tag
         id: meta
@@ -41,9 +43,38 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.meta.outputs.tag }}
+          REPO: ${{ github.repository }}
         run: |
+          NOTES_FILE="/tmp/release-notes-${TAG}.md"
+          rm -f "$NOTES_FILE"
+
+          # 1. Extract matching "## vX.Y.Z" section from CHANGELOG.md if present
+          if [ -f "CHANGELOG.md" ]; then
+            awk -v tag="$TAG" '
+              BEGIN { found=0 }
+              $0 ~ "^##[[:space:]]+\\[?" tag "\\]?([[:space:]]|$)" { found=1; next }
+              found && /^##[[:space:]]+/ { exit }
+              found { print }
+            ' CHANGELOG.md | sed '/./,$!d' > "$NOTES_FILE"
+          fi
+
+          # 2. Append Full Changelog compare link when previous tag exists
+          PREV_TAG=$(git tag --sort=-v:refname | grep -E '^v[0-9]' | grep -vx "$TAG" | head -n 1 || true)
+          if [ -s "$NOTES_FILE" ] && [ -n "$PREV_TAG" ]; then
+            printf "\n**Full Changelog**: https://github.com/%s/compare/%s...%s\n" "$REPO" "$PREV_TAG" "$TAG" >> "$NOTES_FILE"
+          fi
+
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists."
+            if [ -s "$NOTES_FILE" ]; then
+              gh release edit "$TAG" --notes-file "$NOTES_FILE"
+            fi
+          elif [ -s "$NOTES_FILE" ]; then
+            gh release create "$TAG" \
+              --title "Text to Voice Studio $TAG" \
+              --notes-file "$NOTES_FILE" \
+              --draft=true \
+              --prerelease=false
           else
             gh release create "$TAG" \
               --title "Text to Voice Studio $TAG" \
@@ -84,6 +115,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install Linux system dependencies
         if: matrix.platform == 'ubuntu-22.04'
@@ -270,6 +303,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
