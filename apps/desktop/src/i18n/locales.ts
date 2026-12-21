@@ -271,6 +271,24 @@ export interface TranslationDict {
   settingsNavGeneral: string;
   settingsNavMcp: string;
   settingsNavAbout: string;
+  prevSentence: string;
+  nextSentence: string;
+  playPauseHint: string;
+  playbackSpeedHint: string;
+  synthesizeShortcutHint: string;
+  shortcutsTitle: string;
+  subtitleOptionsTitle: string;
+  subtitleWrapLabel: string;
+  subtitleWrapNone: string;
+  subtitleWrap32: string;
+  subtitleWrap42: string;
+  subtitleWrap60: string;
+  subtitleStripPunct: string;
+  subtitleBomLabel: string;
+  subtitleCopySrt: string;
+  subtitleCopyVtt: string;
+  subtitleCopied: string;
+  subtitlePreviewLabel: string;
 }
 
 export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
@@ -483,6 +501,24 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     settingsNavGeneral: "General & Paths",
     settingsNavMcp: "AI Agent (MCP)",
     settingsNavAbout: "About & Updates",
+    prevSentence: "Previous sentence (← / J)",
+    nextSentence: "Next sentence (→ / L)",
+    playPauseHint: "Play / Pause (Space)",
+    playbackSpeedHint: "Playback speed (- / + / 0)",
+    synthesizeShortcutHint: "Synthesize (⌘/Ctrl + Enter)",
+    shortcutsTitle: "Keyboard Shortcuts",
+    subtitleOptionsTitle: "Subtitle Export Options",
+    subtitleWrapLabel: "Line wrap",
+    subtitleWrapNone: "Single line",
+    subtitleWrap32: "Compact (32)",
+    subtitleWrap42: "Standard (42)",
+    subtitleWrap60: "Wide (60)",
+    subtitleStripPunct: "Strip trailing punctuation",
+    subtitleBomLabel: "UTF-8 BOM (Windows / Premiere)",
+    subtitleCopySrt: "Copy SRT",
+    subtitleCopyVtt: "Copy VTT",
+    subtitleCopied: "Copied!",
+    subtitlePreviewLabel: "Live Preview",
   },
   "zh-CN": {
     appTagline: "免费 Edge TTS 配音与朗读工坊",
@@ -693,6 +729,24 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     settingsNavGeneral: "常规与路径",
     settingsNavMcp: "AI Agent (MCP)",
     settingsNavAbout: "关于与更新",
+    prevSentence: "上一句 (← / J)",
+    nextSentence: "下一句 (→ / L)",
+    playPauseHint: "播放 / 暂停 (Space)",
+    playbackSpeedHint: "播放倍速 (- / + / 0)",
+    synthesizeShortcutHint: "开始合成 (⌘/Ctrl + Enter)",
+    shortcutsTitle: "快捷键一览",
+    subtitleOptionsTitle: "字幕导出设置（SRT / VTT）",
+    subtitleWrapLabel: "单行字宽",
+    subtitleWrapNone: "不换行",
+    subtitleWrap32: "紧凑 (32)",
+    subtitleWrap42: "标准 (42)",
+    subtitleWrap60: "宽屏 (60)",
+    subtitleStripPunct: "去除句尾标点",
+    subtitleBomLabel: "附加 UTF-8 BOM（兼容 Premiere / 剪映）",
+    subtitleCopySrt: "复制 SRT",
+    subtitleCopyVtt: "复制 VTT",
+    subtitleCopied: "已复制",
+    subtitlePreviewLabel: "实时预览",
   },
   ja: {
     appTagline: "無料 Edge TTS 音声・同期リーダー",
@@ -903,6 +957,24 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     settingsNavGeneral: "一般・パス",
     settingsNavMcp: "AI Agent (MCP)",
     settingsNavAbout: "バージョン・更新",
+    prevSentence: "前の文 (← / J)",
+    nextSentence: "次の文 (→ / L)",
+    playPauseHint: "再生 / 一時停止 (Space)",
+    playbackSpeedHint: "再生速度 (- / + / 0)",
+    synthesizeShortcutHint: "音声合成 (⌘/Ctrl + Enter)",
+    shortcutsTitle: "キーボードショートカット",
+    subtitleOptionsTitle: "字幕エクスポート設定",
+    subtitleWrapLabel: "行の折り返し",
+    subtitleWrapNone: "折り返しなし",
+    subtitleWrap32: "コンパクト (32)",
+    subtitleWrap42: "標準 (42)",
+    subtitleWrap60: "ワイド (60)",
+    subtitleStripPunct: "文末の句読点を除去",
+    subtitleBomLabel: "UTF-8 BOM を付与 (Windows / Premiere)",
+    subtitleCopySrt: "SRT をコピー",
+    subtitleCopyVtt: "VTT をコピー",
+    subtitleCopied: "コピーしました",
+    subtitlePreviewLabel: "ライブプレビュー",
   },
   ko: {
     appTagline: "무료 Edge TTS 음성 · 동기화 리더",
@@ -1113,6 +1185,24 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     settingsNavGeneral: "일반 및 경로",
     settingsNavMcp: "AI Agent (MCP)",
     settingsNavAbout: "정보 및 업데이트",
+    prevSentence: "이전 문장 (← / J)",
+    nextSentence: "다음 문장 (→ / L)",
+    playPauseHint: "재생 / 일시정지 (Space)",
+    playbackSpeedHint: "재생 속도 (- / + / 0)",
+    synthesizeShortcutHint: "음성 합성 (⌘/Ctrl + Enter)",
+    shortcutsTitle: "키보드 단축키",
+    subtitleOptionsTitle: "자막 내보내기 설정",
+    subtitleWrapLabel: "줄 바꿈",
+    subtitleWrapNone: "한 줄 (줄 바꿈 없음)",
+    subtitleWrap32: "컴팩트 (32)",
+    subtitleWrap42: "표준 (42)",
+    subtitleWrap60: "와이드 (60)",
+    subtitleStripPunct: "문장 끝 문장부호 제거",
+    subtitleBomLabel: "UTF-8 BOM 포함 (Windows / Premiere)",
+    subtitleCopySrt: "SRT 복사",
+    subtitleCopyVtt: "VTT 복사",
+    subtitleCopied: "복사됨!",
+    subtitlePreviewLabel: "실시간 미리보기",
   },
   es: {
     appTagline: "Edge TTS gratis y lectura sincronizada",
@@ -1323,6 +1413,24 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     settingsNavGeneral: "General y rutas",
     settingsNavMcp: "Agente IA (MCP)",
     settingsNavAbout: "Acerca de",
+    prevSentence: "Frase anterior (← / J)",
+    nextSentence: "Siguiente frase (→ / L)",
+    playPauseHint: "Reproducir / Pausar (Espacio)",
+    playbackSpeedHint: "Velocidad (- / + / 0)",
+    synthesizeShortcutHint: "Sintetizar (⌘/Ctrl + Enter)",
+    shortcutsTitle: "Atajos de teclado",
+    subtitleOptionsTitle: "Opciones de subtítulos",
+    subtitleWrapLabel: "Ajuste de línea",
+    subtitleWrapNone: "Una línea",
+    subtitleWrap32: "Compacto (32)",
+    subtitleWrap42: "Estándar (42)",
+    subtitleWrap60: "Ancho (60)",
+    subtitleStripPunct: "Quitar puntuación final",
+    subtitleBomLabel: "UTF-8 BOM (Windows / Premiere)",
+    subtitleCopySrt: "Copiar SRT",
+    subtitleCopyVtt: "Copiar VTT",
+    subtitleCopied: "¡Copiado!",
+    subtitlePreviewLabel: "Vista previa",
   },
   fr: {
     appTagline: "Edge TTS gratuit et lecture synchronisée",
@@ -1533,6 +1641,24 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     settingsNavGeneral: "Général et chemins",
     settingsNavMcp: "Agent IA (MCP)",
     settingsNavAbout: "À propos",
+    prevSentence: "Phrase précédente (← / J)",
+    nextSentence: "Phrase suivante (→ / L)",
+    playPauseHint: "Lecture / Pause (Espace)",
+    playbackSpeedHint: "Vitesse (- / + / 0)",
+    synthesizeShortcutHint: "Synthétiser (⌘/Ctrl + Entrée)",
+    shortcutsTitle: "Raccourcis clavier",
+    subtitleOptionsTitle: "Options d'export des sous-titres",
+    subtitleWrapLabel: "Retour à la ligne",
+    subtitleWrapNone: "Une ligne",
+    subtitleWrap32: "Compact (32)",
+    subtitleWrap42: "Standard (42)",
+    subtitleWrap60: "Large (60)",
+    subtitleStripPunct: "Supprimer la ponctuation finale",
+    subtitleBomLabel: "UTF-8 BOM (Windows / Premiere)",
+    subtitleCopySrt: "Copier SRT",
+    subtitleCopyVtt: "Copier VTT",
+    subtitleCopied: "Copié !",
+    subtitlePreviewLabel: "Aperçu en direct",
   },
 };
 

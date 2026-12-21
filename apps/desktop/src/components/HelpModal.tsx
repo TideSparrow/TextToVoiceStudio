@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Gauge,
   HelpCircle,
+  Keyboard,
   Layers,
   ShieldCheck,
   X,
@@ -69,6 +70,60 @@ export function HelpModal({ open, onClose, locale }: HelpModalProps) {
 
         {/* Body */}
         <div className="flex-1 space-y-4 overflow-y-auto p-5 text-xs leading-6">
+          {/* Section 0: Keyboard Shortcuts */}
+          <section
+            className="rounded-xl border p-4"
+            style={{
+              backgroundColor: "var(--bg-ctrl)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            <div className="mb-2.5 flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
+              <Keyboard className="h-4 w-4 text-[var(--accent-text)]" />
+              <span>
+                {isZh ? "快捷键（编辑器与播放器）" : "Keyboard Shortcuts (Editor & Player)"}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-2 text-[var(--text-secondary)]">
+              <div className="flex items-center justify-between gap-2">
+                <span>{isZh ? "开始合成当前文档" : "Synthesize document"}</span>
+                <kbd className="rounded border border-[var(--border-ctrl)] bg-[var(--bg-panel)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-primary)]">
+                  ⌘/Ctrl + Enter
+                </kbd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span>{isZh ? "播放 / 暂停" : "Play / Pause"}</span>
+                <kbd className="rounded border border-[var(--border-ctrl)] bg-[var(--bg-panel)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-primary)]">
+                  Space / K
+                </kbd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span>{isZh ? "上一句 / 下一句" : "Prev / Next sentence"}</span>
+                <kbd className="rounded border border-[var(--border-ctrl)] bg-[var(--bg-panel)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-primary)]">
+                  ← / → (J / L)
+                </kbd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span>{isZh ? "快退 / 快进 5 秒" : "Seek -5s / +5s"}</span>
+                <kbd className="rounded border border-[var(--border-ctrl)] bg-[var(--bg-panel)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-primary)]">
+                  Shift + ← / →
+                </kbd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span>{isZh ? "调节播放倍速 / 重置 1x" : "Playback speed / 1x"}</span>
+                <kbd className="rounded border border-[var(--border-ctrl)] bg-[var(--bg-panel)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-primary)]">
+                  - / + / 0
+                </kbd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span>{isZh ? "打开设置 / 快捷键帮助" : "Settings / Help"}</span>
+                <kbd className="rounded border border-[var(--border-ctrl)] bg-[var(--bg-panel)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-primary)]">
+                  ⌘, / ?
+                </kbd>
+              </div>
+            </div>
+          </section>
+
           {/* Section 1: Quota & Free Tier */}
           <section
             className="rounded-xl border p-4"
@@ -249,8 +304,8 @@ export function HelpModal({ open, onClose, locale }: HelpModalProps) {
         >
           <span>
             {isZh
-              ? "快捷键：⌘, 打开设置 · 拖拽 .md/.txt 直接导入"
-              : "Shortcuts: ⌘, Settings · Drag & drop .md/.txt to import"}
+              ? "快捷键：⌘+Enter 合成 · Space 播放 · ←/→ 切句 · -/+ 倍速 · ⌘, 设置"
+              : "Shortcuts: ⌘+Enter Synthesize · Space Play · ←/→ Sentence · -/+ Speed · ⌘, Settings"}
           </span>
           <button
             type="button"

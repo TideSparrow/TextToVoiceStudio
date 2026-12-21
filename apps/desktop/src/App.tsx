@@ -5,6 +5,7 @@ import {
   useState,
   type DragEvent,
   type MouseEvent,
+  type PointerEvent,
 } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
@@ -38,6 +39,8 @@ import {
   Plus,
   Settings,
   Share2,
+  SkipBack,
+  SkipForward,
   Sparkles,
   Square,
   Star,
@@ -70,6 +73,12 @@ import {
   saveVoiceAliases,
   type VoiceAliasMap,
 } from "./lib/voiceAliases";
+import {
+  formatSubtitles,
+  loadSubtitleOptions,
+  saveSubtitleOptions,
+  type SubtitleExportOptions,
+} from "./lib/subtitleFormat";
 import {
   applyBlockVoiceOverride,
   buildEmbedSnippet,
@@ -377,6 +386,22 @@ export default function App() {
   const [currentTime, setCurrentTime] = useState(0);
   const [playbackSpeedIdx, setPlaybackSpeedIdx] = useState(0);
   const simRafRef = useRef<number | null>(null);
+  const audioRafRef = useRef<number | null>(null);
+  const waveformRef = useRef<HTMLDivElement | null>(null);
+  const [scrubRatio, setScrubRatio] = useState<number | null>(null);
+  const [hoverRatio, setHoverRatio] = useState<number | null>(null);
+  const scrubWasPlayingRef = useRef<boolean>(false);
+
+  // Subtitle export polish state
+  const [subtitleOptions, setSubtitleOptions] = useState<SubtitleExportOptions>(
+    () => loadSubtitleOptions()
+  );
+  const [subtitlePreviewFormat, setSubtitlePreviewFormat] = useState<
+    "srt" | "vtt"
+  >("srt");
+  const [copiedSubtitleKind, setCopiedSubtitleKind] = useState<
+    "srt" | "vtt" | null
+  >(null);
 
   // Updater & Export state
   const [appVersion, setAppVersion] = useState("0.1.0");
@@ -442,15 +467,8 @@ export default function App() {
   }, [customMcpBinaryPath]);
 
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === ",") {
-        e.preventDefault();
-        setSettingsOpen((open) => !open);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+    saveSubtitleOptions(subtitleOptions);
+  }, [subtitleOptions]);
 
   useEffect(() => {
     if (!inTauri) return;
@@ -864,6 +882,31 @@ export default function App() {
     audio.playbackRate = SPEEDS[playbackSpeedIdx];
   }, [playbackSpeedIdx, synthesis]);
 
+  // 60fps smooth playhead sync for real MP3 playback (HTMLAudio onTimeUpdate only ticks ~4Hz)
+  useEffect(() => {
+    if (audioRafRef.current !== null) {
+      cancelAnimationFrame(audioRafRef.current);
+      audioRafRef.current = null;
+    }
+    if (!isPlaying || !synthesis || synthesis.isSimulated) return;
+    const tick = () => {
+      const audio = audioRef.current;
+      if (audio && !audio.paused && scrubRatio === null) {
+        setCurrentTime(audio.currentTime);
+      }
+      if (audio && !audio.paused) {
+        audioRafRef.current = requestAnimationFrame(tick);
+      }
+    };
+    audioRafRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (audioRafRef.current !== null) {
+        cancelAnimationFrame(audioRafRef.current);
+        audioRafRef.current = null;
+      }
+    };
+  }, [isPlaying, synthesis, scrubRatio]);
+
   useEffect(() => {
     if (!pendingAutoPlayRef.current || !synthesis) return;
     pendingAutoPlayRef.current = false;
@@ -893,13 +936,26 @@ export default function App() {
 
   const totalDuration = synthesis?.summary.durationSecs ?? 0;
 
-  const activeCueId = useMemo(() => {
-    if (!synthesis) return null;
-    const found = synthesis.summary.cues.find(
+  const activeCueIndex = useMemo(() => {
+    if (!synthesis) return -1;
+    return synthesis.summary.cues.findIndex(
       (c) => currentTime >= c.start && currentTime <= c.end + 0.08
     );
-    return found?.id ?? null;
   }, [synthesis, currentTime]);
+
+  const activeCueId =
+    activeCueIndex >= 0 ? synthesis?.summary.cues[activeCueIndex]?.id ?? null : null;
+
+  // Keep active sentence smoothly scrolled into view during playback & keyboard stepping
+  useEffect(() => {
+    if (!activeCueId || activeTab !== "docs") return;
+    const el = previewContainerRef.current?.querySelector<HTMLElement>(
+      `[data-cue-id="${activeCueId}"]`
+    );
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [activeCueId, activeTab]);
 
   function stopSimLoop() {
     if (simRafRef.current !== null) {
@@ -1024,6 +1080,136 @@ export default function App() {
   function handleCueClick(cue: Cue) {
     handleSeek(cue.start, true);
   }
+
+  function handleStepSentence(delta: -1 | 1) {
+    const cues = synthesis?.summary.cues;
+    if (!cues || cues.length === 0) return;
+    let idx = activeCueIndex;
+    if (idx === -1) {
+      idx = cues.reduce((best, c, i) => (c.start <= currentTime ? i : best), 0);
+    }
+    const targetIdx =
+      delta < 0 && currentTime - cues[idx].start > 1.2
+        ? idx
+        : Math.max(0, Math.min(cues.length - 1, idx + delta));
+    handleSeek(cues[targetIdx].start, isPlaying);
+  }
+
+  function handleAdjustSpeed(delta: -1 | 1) {
+    setPlaybackSpeedIdx((prev) =>
+      Math.max(0, Math.min(SPEEDS.length - 1, prev + delta))
+    );
+  }
+
+  function handleResetSpeed() {
+    setPlaybackSpeedIdx(0);
+  }
+
+  // Unified Editor & Player keyboard shortcuts (uses ref to stay fresh without re-binding)
+  const shortcutHandlersRef = useRef({
+    togglePlay: handleTogglePlay,
+    stepSentence: handleStepSentence,
+    seek: handleSeek,
+    synthesize: handleSynthesize,
+    adjustSpeed: handleAdjustSpeed,
+    resetSpeed: handleResetSpeed,
+    currentTime,
+    isPlaying,
+    isSynthesizing,
+    activeTab,
+    modalsOpen: false,
+  });
+  shortcutHandlersRef.current = {
+    togglePlay: handleTogglePlay,
+    stepSentence: handleStepSentence,
+    seek: handleSeek,
+    synthesize: handleSynthesize,
+    adjustSpeed: handleAdjustSpeed,
+    resetSpeed: handleResetSpeed,
+    currentTime,
+    isPlaying,
+    isSynthesizing,
+    activeTab,
+    modalsOpen: Boolean(
+      settingsOpen || helpOpen || mcpHistoryOpen || blockVoicePopover
+    ),
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const state = shortcutHandlersRef.current;
+      // Global modifier shortcuts (work even inside editor textarea)
+      if ((e.metaKey || e.ctrlKey) && e.key === ",") {
+        e.preventDefault();
+        setSettingsOpen((open) => !open);
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === "/") {
+        e.preventDefault();
+        setHelpOpen((open) => !open);
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        if (!state.modalsOpen && !state.isSynthesizing && state.activeTab === "docs") {
+          e.preventDefault();
+          void state.synthesize(false);
+        }
+        return;
+      }
+
+      if (state.modalsOpen || e.metaKey || e.ctrlKey || e.altKey) return;
+
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+
+      if (e.code === "Space" || e.key === "k" || e.key === "K") {
+        e.preventDefault();
+        state.togglePlay();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        if (e.shiftKey) {
+          state.seek(state.currentTime - 5, state.isPlaying);
+        } else {
+          state.stepSentence(-1);
+        }
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        if (e.shiftKey) {
+          state.seek(state.currentTime + 5, state.isPlaying);
+        } else {
+          state.stepSentence(1);
+        }
+      } else if (e.key === "j" || e.key === "J" || e.key === "[") {
+        e.preventDefault();
+        state.stepSentence(-1);
+      } else if (e.key === "l" || e.key === "L" || e.key === "]") {
+        e.preventDefault();
+        state.stepSentence(1);
+      } else if (e.key === "-" || e.key === "_" || e.key === ",") {
+        e.preventDefault();
+        state.adjustSpeed(-1);
+      } else if (e.key === "=" || e.key === "+" || e.key === ".") {
+        e.preventDefault();
+        state.adjustSpeed(1);
+      } else if (e.key === "0") {
+        e.preventDefault();
+        state.resetSpeed();
+      } else if (e.key === "?") {
+        e.preventDefault();
+        setHelpOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   function updateActiveDoc(patch: Partial<StudioDocument>) {
     setDocs((prev) =>
@@ -1347,6 +1533,29 @@ export default function App() {
     }
   }
 
+  const formattedSrt = useMemo(() => {
+    if (!synthesis) return "";
+    if (synthesis.summary.cues.length === 0) return synthesis.summary.srt;
+    return formatSubtitles(synthesis.summary.cues, "srt", subtitleOptions);
+  }, [synthesis, subtitleOptions]);
+
+  const formattedVtt = useMemo(() => {
+    if (!synthesis) return "";
+    if (synthesis.summary.cues.length === 0) return synthesis.summary.vtt;
+    return formatSubtitles(synthesis.summary.cues, "vtt", subtitleOptions);
+  }, [synthesis, subtitleOptions]);
+
+  async function handleCopySubtitle(kind: "srt" | "vtt") {
+    const content = kind === "srt" ? formattedSrt : formattedVtt;
+    if (!content) return;
+    await navigator.clipboard.writeText(content);
+    setCopiedSubtitleKind(kind);
+    triggerExportToast(kind.toUpperCase());
+    window.setTimeout(() => {
+      setCopiedSubtitleKind((cur) => (cur === kind ? null : cur));
+    }, 2000);
+  }
+
   async function handleExportFormat(
     kind: "mp3" | "srt" | "vtt" | "cues" | "standalone" | "playerjs"
   ) {
@@ -1375,13 +1584,13 @@ export default function App() {
         } else if (kind === "srt") {
           res = await exportSingleFileBridge({
             fileName: `${slug}.srt`,
-            text: synthesis.summary.srt,
+            text: formattedSrt,
             defaultExportDir: targetDir,
           });
         } else if (kind === "vtt") {
           res = await exportSingleFileBridge({
             fileName: `${slug}.vtt`,
-            text: synthesis.summary.vtt,
+            text: formattedVtt,
             mime: "text/vtt;charset=utf-8",
             defaultExportDir: targetDir,
           });
@@ -1425,8 +1634,8 @@ export default function App() {
       const res = await exportWebBundleBridge({
         title: activeDoc.title,
         audioBase64: synthesis.audioBase64,
-        srt: synthesis.summary.srt,
-        vtt: synthesis.summary.vtt,
+        srt: formattedSrt,
+        vtt: formattedVtt,
         cuesJson: synthesis.summary.cuesJson,
         theme: embedTheme,
         defaultExportDir: defaultExportDir || undefined,
@@ -1644,6 +1853,73 @@ export default function App() {
   ]);
 
   const progressRatio = totalDuration > 0 ? currentTime / totalDuration : 0;
+  const displayRatio = scrubRatio ?? progressRatio;
+  const displayTime =
+    scrubRatio !== null ? scrubRatio * totalDuration : currentTime;
+  const previewRatio = scrubRatio ?? hoverRatio;
+  const previewTime =
+    previewRatio !== null && totalDuration > 0
+      ? previewRatio * totalDuration
+      : null;
+  const previewCueText = useMemo(() => {
+    if (previewTime === null || !synthesis || synthesis.summary.cues.length === 0) {
+      return null;
+    }
+    const found =
+      synthesis.summary.cues.find(
+        (c) => previewTime >= c.start && previewTime <= c.end + 0.08
+      ) ??
+      synthesis.summary.cues.reduce<Cue | null>(
+        (best, c) => (c.start <= previewTime ? c : best),
+        null
+      );
+    return found?.text ?? null;
+  }, [previewTime, synthesis]);
+
+  function getWaveformRatio(clientX: number): number {
+    const el = waveformRef.current;
+    if (!el) return 0;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return 0;
+    return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  }
+
+  function handleWaveformPointerDown(e: PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0 || totalDuration <= 0) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    scrubWasPlayingRef.current = isPlaying;
+    const ratio = getWaveformRatio(e.clientX);
+    setScrubRatio(ratio);
+    setHoverRatio(ratio);
+  }
+
+  function handleWaveformPointerMove(e: PointerEvent<HTMLDivElement>) {
+    if (totalDuration <= 0) return;
+    const ratio = getWaveformRatio(e.clientX);
+    setHoverRatio(ratio);
+    if (scrubRatio !== null) {
+      setScrubRatio(ratio);
+    }
+  }
+
+  function handleWaveformPointerUp(e: PointerEvent<HTMLDivElement>) {
+    if (scrubRatio === null) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    const finalRatio = getWaveformRatio(e.clientX);
+    setScrubRatio(null);
+    handleSeek(finalRatio * totalDuration, scrubWasPlayingRef.current);
+  }
+
+  function handleWaveformPointerCancel(e: PointerEvent<HTMLDivElement>) {
+    if (scrubRatio === null) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    setScrubRatio(null);
+  }
 
   // Theme-aware semantic utility classes (driven by CSS variables in index.css)
   const surfaceBorder = "border-[var(--border-subtle)]";
@@ -2175,6 +2451,7 @@ export default function App() {
               type="button"
               onClick={() => void handleSynthesize()}
               disabled={isSynthesizing}
+              title={t.synthesizeShortcutHint}
               className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition hover:opacity-90 disabled:opacity-60"
               style={{
                 backgroundColor: "var(--cta-bg)",
@@ -2595,6 +2872,7 @@ export default function App() {
                                 return (
                                   <span
                                     key={cue.id}
+                                    data-cue-id={cue.id}
                                     onClick={() => handleCueClick(cue)}
                                     title={`${formatClock(cue.start)} – ${formatClock(cue.end)}`}
                                     className="cursor-pointer rounded-md px-1 py-0.5 transition hover:bg-[var(--bg-hover)]"
@@ -3320,6 +3598,158 @@ export default function App() {
                   })}
                 </div>
 
+                {/* Subtitle Export Options & Live Preview */}
+                <div
+                  className={`space-y-3 rounded-xl border p-4 ${surfaceBorder} ${
+                    isDark ? "bg-[#0D1520]/90" : "bg-white"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span
+                      className={`text-xs font-semibold ${
+                        isDark ? "text-slate-100" : "text-slate-800"
+                      }`}
+                    >
+                      {t.subtitleOptionsTitle}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setSubtitlePreviewFormat("srt")}
+                        className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                          subtitlePreviewFormat === "srt"
+                            ? isDark
+                              ? "bg-teal-500 text-slate-950"
+                              : "bg-teal-700 text-white"
+                            : isDark
+                              ? "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                        }`}
+                      >
+                        SRT
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSubtitlePreviewFormat("vtt")}
+                        className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                          subtitlePreviewFormat === "vtt"
+                            ? isDark
+                              ? "bg-teal-500 text-slate-950"
+                              : "bg-teal-700 text-white"
+                            : isDark
+                              ? "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                        }`}
+                      >
+                        VTT
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!synthesis}
+                        onClick={() =>
+                          void handleCopySubtitle(subtitlePreviewFormat)
+                        }
+                        className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium transition disabled:opacity-50 ${
+                          isDark
+                            ? "bg-slate-100 text-slate-950 hover:bg-white"
+                            : "bg-slate-900 text-white hover:bg-slate-800"
+                        }`}
+                      >
+                        {copiedSubtitleKind === subtitlePreviewFormat ? (
+                          <Check className="h-3.5 w-3.5 text-teal-600" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        <span>
+                          {copiedSubtitleKind === subtitlePreviewFormat
+                            ? t.subtitleCopied
+                            : subtitlePreviewFormat === "srt"
+                              ? t.subtitleCopySrt
+                              : t.subtitleCopyVtt}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+                    <label className="inline-flex items-center gap-2">
+                      <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                        {t.subtitleWrapLabel}
+                      </span>
+                      <select
+                        value={subtitleOptions.maxLineWidth}
+                        onChange={(e) =>
+                          setSubtitleOptions((prev) => ({
+                            ...prev,
+                            maxLineWidth: Number(e.target.value) as
+                              | 0
+                              | 32
+                              | 42
+                              | 60,
+                          }))
+                        }
+                        className={controlCls}
+                      >
+                        <option value={0}>{t.subtitleWrapNone}</option>
+                        <option value={32}>{t.subtitleWrap32}</option>
+                        <option value={42}>{t.subtitleWrap42}</option>
+                        <option value={60}>{t.subtitleWrap60}</option>
+                      </select>
+                    </label>
+
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+                      <input
+                        type="checkbox"
+                        checked={subtitleOptions.stripTrailingPunctuation}
+                        onChange={(e) =>
+                          setSubtitleOptions((prev) => ({
+                            ...prev,
+                            stripTrailingPunctuation: e.target.checked,
+                          }))
+                        }
+                        className="h-3.5 w-3.5 rounded accent-teal-500"
+                      />
+                      <span>{t.subtitleStripPunct}</span>
+                    </label>
+
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+                      <input
+                        type="checkbox"
+                        checked={subtitleOptions.includeBom}
+                        onChange={(e) =>
+                          setSubtitleOptions((prev) => ({
+                            ...prev,
+                            includeBom: e.target.checked,
+                          }))
+                        }
+                        className="h-3.5 w-3.5 rounded accent-teal-500"
+                      />
+                      <span>{t.subtitleBomLabel}</span>
+                    </label>
+                  </div>
+
+                  {synthesis && (
+                    <div>
+                      <div className="mb-1 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                        {t.subtitlePreviewLabel} ·{" "}
+                        {synthesis.summary.cues.length} cues
+                      </div>
+                      <pre className="max-h-36 overflow-auto rounded-lg border border-slate-800 bg-[#05090E] p-3 font-mono text-[11px] leading-5 text-slate-200">
+                        <code>
+                          {(subtitlePreviewFormat === "srt"
+                            ? formattedSrt
+                            : formattedVtt
+                          )
+                            .replace(/^\uFEFF/, "")
+                            .split("\n")
+                            .slice(0, 18)
+                            .join("\n")}
+                        </code>
+                      </pre>
+                    </div>
+                  )}
+                </div>
+
                 <div
                   className={`space-y-3 rounded-xl border p-4 ${surfaceBorder} ${
                     isDark ? "bg-[#0D1520]/90" : "bg-white"
@@ -3453,44 +3883,99 @@ export default function App() {
 
         {/* Bottom Waveform Player Bar */}
         <footer
-          className={`flex flex-wrap items-center gap-4 border-t ${surfaceBorder} ${panelBg} px-5 py-3`}
+          className={`flex flex-wrap items-center gap-3 border-t ${surfaceBorder} ${panelBg} px-5 py-3`}
         >
-          <button
-            type="button"
-            onClick={handleTogglePlay}
-            disabled={isSynthesizing}
-            aria-label={isPlaying ? "Pause" : "Play"}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:opacity-90 disabled:opacity-70"
-            style={{
-              backgroundColor: "var(--play-bg)",
-              color: "var(--play-text)",
-            }}
-          >
-            {isSynthesizing ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : isPlaying ? (
-              <Pause className="h-4 w-4" />
-            ) : (
-              <Play className="ml-0.5 h-4 w-4" />
-            )}
-          </button>
-
-          {/* Waveform Scrubber */}
-          <div className="flex min-w-[200px] flex-1 flex-col gap-1">
-            <div
-              className="flex h-7 cursor-pointer items-end gap-[3px]"
-              onClick={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                const ratio = Math.max(
-                  0,
-                  Math.min(1, (e.clientX - rect.left) / rect.width)
-                );
-                handleSeek(ratio * totalDuration, isPlaying);
+          {/* Transport Controls: Prev Sentence / Play-Pause / Next Sentence */}
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => handleStepSentence(-1)}
+              disabled={!synthesis || synthesis.summary.cues.length === 0}
+              title={t.prevSentence}
+              aria-label={t.prevSentence}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-ctrl)] bg-[var(--bg-ctrl)] text-[var(--text-secondary)] transition hover:border-[var(--border-focus)] hover:text-[var(--text-primary)] disabled:opacity-40"
+            >
+              <SkipBack className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleTogglePlay}
+              disabled={isSynthesizing}
+              title={t.playPauseHint}
+              aria-label={isPlaying ? "Pause" : "Play"}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:opacity-90 disabled:opacity-70"
+              style={{
+                backgroundColor: "var(--play-bg)",
+                color: "var(--play-text)",
               }}
             >
+              {isSynthesizing ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : isPlaying ? (
+                <Pause className="h-4 w-4" />
+              ) : (
+                <Play className="ml-0.5 h-4 w-4" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleStepSentence(1)}
+              disabled={!synthesis || synthesis.summary.cues.length === 0}
+              title={t.nextSentence}
+              aria-label={t.nextSentence}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-ctrl)] bg-[var(--bg-ctrl)] text-[var(--text-secondary)] transition hover:border-[var(--border-focus)] hover:text-[var(--text-primary)] disabled:opacity-40"
+            >
+              <SkipForward className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {/* Smooth Pointer-Capture Waveform Scrubber */}
+          <div className="relative flex min-w-[200px] flex-1 flex-col gap-1">
+            {previewTime !== null && previewRatio !== null && (
+              <div
+                className="pointer-events-none absolute -top-9 z-20 -translate-x-1/2 whitespace-nowrap rounded-md border px-2 py-1 text-[10px] shadow-lg backdrop-blur-md"
+                style={{
+                  left: `${Math.max(8, Math.min(92, previewRatio * 100))}%`,
+                  backgroundColor: "var(--bg-panel)",
+                  borderColor: "var(--border-ctrl)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                <span className="font-mono font-semibold">
+                  {formatClock(previewTime)}
+                </span>
+                {previewCueText && (
+                  <span className="ml-1.5 max-w-[220px] truncate align-bottom text-[var(--text-muted)]">
+                    {previewCueText.slice(0, 36)}
+                    {previewCueText.length > 36 ? "…" : ""}
+                  </span>
+                )}
+              </div>
+            )}
+            <div
+              ref={waveformRef}
+              role="slider"
+              tabIndex={0}
+              aria-label="Audio timeline"
+              aria-valuemin={0}
+              aria-valuemax={Math.round(totalDuration)}
+              aria-valuenow={Math.round(displayTime)}
+              onPointerDown={handleWaveformPointerDown}
+              onPointerMove={handleWaveformPointerMove}
+              onPointerUp={handleWaveformPointerUp}
+              onPointerCancel={handleWaveformPointerCancel}
+              onPointerLeave={() => {
+                if (scrubRatio === null) setHoverRatio(null);
+              }}
+              className="group relative flex h-7 touch-none select-none cursor-ew-resize items-end gap-[3px]"
+            >
               {WAVEFORM_BARS.map((height, idx) => {
-                const barRatio = idx / WAVEFORM_BARS.length;
-                const played = barRatio <= progressRatio;
+                const barRatio = (idx + 0.5) / WAVEFORM_BARS.length;
+                const played = barRatio <= displayRatio;
+                const hovered =
+                  hoverRatio !== null &&
+                  barRatio <= hoverRatio &&
+                  barRatio > displayRatio;
                 return (
                   <div
                     key={idx}
@@ -3498,15 +3983,37 @@ export default function App() {
                       height: `${Math.max(20, height)}%`,
                       backgroundColor: played
                         ? "var(--wave-played)"
-                        : "var(--wave-idle)",
+                        : hovered
+                          ? "var(--border-focus)"
+                          : "var(--wave-idle)",
                     }}
-                    className="flex-1 rounded-full transition-colors"
+                    className="flex-1 rounded-full transition-[background-color] duration-75"
                   />
                 );
               })}
+              {/* Crisp Playhead Line */}
+              {totalDuration > 0 && (
+                <div
+                  className="pointer-events-none absolute bottom-0 top-0 w-[2px] -translate-x-1/2 rounded-full"
+                  style={{
+                    left: `${Math.max(0, Math.min(100, displayRatio * 100))}%`,
+                    backgroundColor: "var(--accent-dot)",
+                    boxShadow:
+                      scrubRatio !== null
+                        ? "0 0 8px var(--accent-dot)"
+                        : undefined,
+                  }}
+                />
+              )}
             </div>
-            <div className="flex justify-between font-mono text-[10px] text-[var(--text-muted)]">
-              <span>{formatClock(currentTime)}</span>
+            <div className="flex items-center justify-between font-mono text-[10px] text-[var(--text-muted)]">
+              <span>{formatClock(displayTime)}</span>
+              {synthesis && synthesis.summary.cues.length > 0 && (
+                <span className="text-[10px] opacity-80">
+                  {activeCueIndex >= 0 ? activeCueIndex + 1 : 0} /{" "}
+                  {synthesis.summary.cues.length}
+                </span>
+              )}
               <span>{formatClock(totalDuration)}</span>
             </div>
           </div>
@@ -3515,6 +4022,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setPlaybackSpeedIdx((i) => (i + 1) % SPEEDS.length)}
+            title={t.playbackSpeedHint}
             className={`font-mono font-semibold ${controlCls}`}
           >
             {SPEEDS[playbackSpeedIdx]}x

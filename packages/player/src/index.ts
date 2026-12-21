@@ -524,12 +524,33 @@ export class EdgeTtsPlayerElement extends HTMLElement {
     }
   }
 
-  private cycleSpeed(): void {
-    this.speedIndex = (this.speedIndex + 1) % SPEEDS.length;
+  private cycleSpeed(delta = 1): void {
+    this.speedIndex =
+      (this.speedIndex + delta + SPEEDS.length) % SPEEDS.length;
     const rate = SPEEDS[this.speedIndex];
     this.audio.playbackRate = rate;
     const btn = this.shadow.querySelector<HTMLButtonElement>(".speed-btn");
     if (btn) btn.textContent = `${rate}x`;
+  }
+
+  private stepCue(delta: -1 | 1): void {
+    const cues = this.manifest?.cues;
+    if (!cues || cues.length === 0) return;
+    const curTime = this.hasPlayableAudio()
+      ? this.audio.currentTime
+      : this.demoTime;
+    let idx = cues.findIndex((c) => c.id === this.activeCueId);
+    if (idx === -1) {
+      idx = cues.reduce((best, c, i) => (c.start <= curTime ? i : best), 0);
+    }
+    const targetIdx =
+      delta < 0 && curTime - cues[idx].start > 1.2
+        ? idx
+        : Math.max(0, Math.min(cues.length - 1, idx + delta));
+    const wasPlaying = this.hasPlayableAudio()
+      ? !this.audio.paused
+      : this.demoPlaying;
+    this.seekTo(cues[targetIdx].start, wasPlaying);
   }
 
   private syncHighlight(currentTime: number): void {
@@ -565,7 +586,7 @@ export class EdgeTtsPlayerElement extends HTMLElement {
   private renderShell(): void {
     this.shadow.innerHTML = `
       <style>${STYLES}</style>
-      <div class="card">
+      <div class="card" tabindex="0" aria-label="Edge TTS Audio Player">
         <div class="header">
           <h3 class="title">Edge TTS Audio Reader</h3>
           <span class="badge">Sentence Sync</span>
@@ -606,6 +627,26 @@ export class EdgeTtsPlayerElement extends HTMLElement {
     this.shadow.querySelector<HTMLInputElement>(".scrubber")?.addEventListener("input", (e) => {
       const target = e.currentTarget as HTMLInputElement;
       this.seekTo(parseFloat(target.value), false);
+    });
+    this.shadow.querySelector<HTMLElement>(".card")?.addEventListener("keydown", (e) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (e.code === "Space" || e.key === "k" || e.key === "K") {
+        e.preventDefault();
+        this.togglePlay();
+      } else if (e.key === "ArrowLeft" || e.key === "[" || e.key === "j" || e.key === "J") {
+        e.preventDefault();
+        this.stepCue(-1);
+      } else if (e.key === "ArrowRight" || e.key === "]" || e.key === "l" || e.key === "L") {
+        e.preventDefault();
+        this.stepCue(1);
+      } else if (e.key === "-" || e.key === "_") {
+        e.preventDefault();
+        this.cycleSpeed(-1);
+      } else if (e.key === "=" || e.key === "+") {
+        e.preventDefault();
+        this.cycleSpeed(1);
+      }
     });
   }
 
