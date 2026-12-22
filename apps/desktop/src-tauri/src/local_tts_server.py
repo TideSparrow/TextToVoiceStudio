@@ -313,7 +313,10 @@ def main() -> None:
     args = parser.parse_args()
     MODEL_ID = args.model_id
 
-    server = ThreadingHTTPServer((args.host, args.port), LocalTtsHandler)
+    class ReusableThreadingHTTPServer(ThreadingHTTPServer):
+        allow_reuse_address = True
+
+    server = ReusableThreadingHTTPServer((args.host, args.port), LocalTtsHandler)
     sys.stderr.write(f"[local-tts] Listening on http://{args.host}:{args.port} (model={MODEL_ID})\n")
     sys.stderr.flush()
     try:

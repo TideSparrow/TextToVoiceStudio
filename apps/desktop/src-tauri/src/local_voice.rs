@@ -732,16 +732,22 @@ pub async fn ensure_managed_server_running(
         ));
     }
 
+    let log_path = base_dir.join("server.log");
     let log_file = std::fs::OpenOptions::new()
         .create(true)
-        .append(true)
-        .open(base_dir.join("server.log"))
+        .truncate(true)
+        .write(true)
+        .open(&log_path)
         .ok();
     let stderr_stdio = log_file
         .map(std::process::Stdio::from)
         .unwrap_or_else(std::process::Stdio::null);
 
-    let port = DEFAULT_MANAGED_PORT;
+    // Pick a guaranteed-free loopback port so stale processes or port conflicts never break startup.
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|l| l.local_addr())
+        .map(|addr| addr.port())
+        .unwrap_or(DEFAULT_MANAGED_PORT);
     let mut cmd = tokio::process::Command::new(&python);
     cmd.arg(&server_py)
         .arg("--host")
@@ -781,7 +787,7 @@ pub async fn ensure_managed_server_running(
 
     let endpoint = format!("http://127.0.0.1:{port}");
     let client = LocalTtsClient::new();
-    for _ in 0..30 {
+    for _ in 0..60 {
         if client.health_check(&endpoint).await.is_ok() {
             return Ok(endpoint);
         }
@@ -789,7 +795,24 @@ pub async fn ensure_managed_server_running(
     }
 
     stop_managed_server(state).await;
-    let msg = "Local TTS engine did not become healthy within 7.5 seconds.".to_string();
+    let tail_log = std::fs::read_to_string(&log_path)
+        .ok()
+        .map(|s| {
+            s.lines()
+                .rev()
+                .take(4)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect::<Vec<_>>()
+                .join(" | ")
+        })
+        .unwrap_or_default();
+    let msg = if tail_log.trim().is_empty() {
+        "Local TTS engine did not become healthy within 15 seconds.".to_string()
+    } else {
+        format!("Local TTS engine failed to start: {tail_log}")
+    };
     {
         let mut guard = state.inner.lock().await;
         guard.last_error = Some(msg.clone());

@@ -171,6 +171,7 @@ fn split_local_chunks(text: &str, max_chars: usize) -> Vec<String> {
 impl LocalTtsClient {
     pub fn new() -> Self {
         let http = Client::builder()
+            .no_proxy()
             .timeout(Duration::from_secs(300))
             .build()
             .expect("reqwest client should build");

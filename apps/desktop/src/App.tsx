@@ -757,6 +757,107 @@ export default function App() {
     [parsedBlocks]
   );
 
+  const longBlockWarnings = useMemo(
+    () =>
+      parsedBlocks.filter((blk) => Array.from(blk.plainText).length >= 600),
+    [parsedBlocks]
+  );
+
+  function handleSmartSplitLongBlocks() {
+    const raw = activeDoc.markdown;
+    const eol = raw.includes("\r\n") ? "\r\n" : "\n";
+    // Split into existing double-newline chunks first so headings/directives stay intact
+    const sections = raw.split(/\r?\n\s*\r?\n/);
+    const outSections: string[] = [];
+
+    for (const sec of sections) {
+      const trimmed = sec.trim();
+      if (!trimmed) continue;
+      // Leave short sections, code fences, or pure directives untouched
+      if (
+        Array.from(trimmed).length < 500 ||
+        trimmed.startsWith("```") ||
+        trimmed.startsWith("<!--")
+      ) {
+        outSections.push(sec);
+        continue;
+      }
+
+      // 1. Expand single newlines into separate paragraphs (keeping directive lines attached to the next line)
+      const lines = sec.split(/\r?\n/);
+      const groupedLines: string[] = [];
+      let pendingDirectives: string[] = [];
+      for (const line of lines) {
+        const lt = line.trim();
+        if (!lt) continue;
+        if (/^<!--\s*(voice|pause)\s*:/i.test(lt)) {
+          pendingDirectives.push(line);
+          continue;
+        }
+        const prefix =
+          pendingDirectives.length > 0
+            ? `${pendingDirectives.join(eol)}${eol}`
+            : "";
+        pendingDirectives = [];
+
+        // 2. If a single line is still very long (>= 360 chars), split on sentence punctuation every ~280 chars
+        if (Array.from(lt).length >= 360) {
+          const parts = lt.split(/([。！？!?]+)/);
+          let cur = "";
+          let isFirst = true;
+          for (let i = 0; i < parts.length; i += 2) {
+            const seg = (parts[i] ?? "") + (parts[i + 1] ?? "");
+            if (!seg.trim()) continue;
+            if (cur && Array.from(cur + seg).length > 280) {
+              groupedLines.push((isFirst ? prefix : "") + cur.trim());
+              isFirst = false;
+              cur = seg;
+            } else {
+              cur += seg;
+            }
+          }
+          if (cur.trim()) {
+            groupedLines.push((isFirst ? prefix : "") + cur.trim());
+          }
+        } else {
+          groupedLines.push(prefix + line);
+        }
+      }
+      if (pendingDirectives.length > 0) {
+        groupedLines.push(pendingDirectives.join(eol));
+      }
+
+      // Merge very short consecutive lines into ~220-char paragraphs so we don't over-fragment
+      let acc = "";
+      for (const piece of groupedLines) {
+        const startsWithDirectiveOrHeading =
+          /^<!--\s*(voice|pause)\s*:/i.test(piece.trim()) ||
+          /^#{1,6}\s/.test(piece.trim());
+        if (
+          acc &&
+          !startsWithDirectiveOrHeading &&
+          Array.from(acc).length + Array.from(piece).length <= 240
+        ) {
+          acc = `${acc}${eol}${piece}`;
+        } else {
+          if (acc) outSections.push(acc);
+          acc = piece;
+        }
+      }
+      if (acc) outSections.push(acc);
+    }
+
+    const nextMd = outSections.join(`${eol}${eol}`);
+    if (nextMd !== raw) {
+      updateActiveDoc({ markdown: nextMd });
+      triggerExportToast(
+        locale === "zh-CN"
+          ? `已完成智能分块，共拆分为 ${outSections.length} 个段落块`
+          : `Smart split complete (${outSections.length} blocks)`
+      );
+    }
+  }
+
   const localFallbackWarnings = useMemo(() => {
     const items: Array<{
       block: DocumentBlock;
@@ -3107,6 +3208,38 @@ export default function App() {
                     searchPlaceholder={t.voiceSearchPlaceholder}
                     resetToDefaultLabel={t.resetBlockVoice}
                   />
+                )}
+
+                {/* Smart Split Notice when a single block is very long (>= 600 chars) */}
+                {longBlockWarnings.length > 0 && (
+                  <div
+                    className={`flex flex-wrap items-center justify-between gap-2 border-b px-5 py-2 text-[11px] ${softBorder} ${
+                      isDark
+                        ? "bg-teal-500/10 text-teal-200"
+                        : "bg-teal-50 text-teal-900"
+                    }`}
+                  >
+                    <span>
+                      {locale === "zh-CN"
+                        ? `检测到 ${longBlockWarnings[0].id} 单段较长（${Array.from(longBlockWarnings[0].plainText).length.toLocaleString()} 字）${
+                            longBlockWarnings.length > 1
+                              ? ` 等 ${longBlockWarnings.length} 段`
+                              : ""
+                          }，建议智能分块以开启段落级缓存、加快合成与局部修改。`
+                        : `${longBlockWarnings[0].id} is long (${Array.from(longBlockWarnings[0].plainText).length.toLocaleString()} chars). Smart-splitting enables per-block SHA-256 caching and faster edits.`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleSmartSplitLongBlocks}
+                      className={`shrink-0 cursor-pointer rounded-md border px-2.5 py-0.5 text-[11px] font-medium transition ${
+                        isDark
+                          ? "border-teal-400/45 bg-teal-500/20 text-teal-200 hover:bg-teal-500/30"
+                          : "border-teal-300 bg-white text-teal-800 hover:bg-teal-100"
+                      }`}
+                    >
+                      {locale === "zh-CN" ? "一键智能分块" : "Smart Split"}
+                    </button>
+                  </div>
                 )}
 
                 {/* Auto-fallback Notice when local ZH/EN voice meets Japanese/Korean blocks */}

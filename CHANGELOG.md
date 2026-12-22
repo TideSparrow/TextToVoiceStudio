@@ -3,6 +3,16 @@
 All notable changes to **Text to Voice Studio** are documented here.
 The GitHub Release workflow automatically reads the matching `## vX.Y.Z` section from this file when publishing a release.
 
+## v0.6.2
+
+### What's Changed
+- **Smart Block Splitting & Long-Block Notice**: Automatically detects overly long single Markdown blocks (≥ 600 characters, such as pasted articles with single newlines) and shows an inline banner with a one-click **Smart Split** button to break them into clean ~220–280 char paragraphs — unlocking per-block SHA-256 incremental caching, faster edits, and per-paragraph voice mixing.
+- **Bulletproof Local Engine Startup**: Dynamically binds a guaranteed-free loopback port (eliminating `Address already in use` / stale port `18923` startup failures), enables `.no_proxy()` on local HTTP requests so system proxies/VPNs never intercept `127.0.0.1`, extends cold-start health checks to 15s, and surfaces real `server.log` diagnostics if startup ever fails.
+
+### 更新说明
+- **超长单段自动提醒 + 一键智能分块**：当文档中存在单段超过 600 字的段落块（如直接粘贴的无空行长文）时，编辑器顶部自动弹出提醒并提供 **「一键智能分块」** 按钮，自动保留标题/音色指令并按句末标点拆分为约 220–280 字的规范段落，立刻开启段落级 SHA-256 增量缓存与更快的局部修改。
+- **本地引擎启动防冲突加固**：改用系统动态分配空闲回环端口（彻底消除端口 `18923` 被残留进程占用导致 `did not become healthy` 的问题），本地请求强制跳过系统代理（避免 Clash/Surge/VPN 拦截 `127.0.0.1`），健康检查等待延长至 15 秒并在失败时直接展示 `server.log` 真实原因。
+
 ## v0.6.1
 
 ### What's Changed
