@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -37,6 +38,7 @@ import {
   Pencil,
   Play,
   Plus,
+  RefreshCw,
   Settings,
   Share2,
   SkipBack,
@@ -57,7 +59,13 @@ import {
 } from "./i18n/locales";
 import { VoicePickerDropdown } from "./components/VoicePickerDropdown";
 import { BlockVoicePopover } from "./components/BlockVoicePopover";
-import { SettingsModal } from "./components/SettingsModal";
+import { SettingsModal, type SettingsSection } from "./components/SettingsModal";
+import { RecordMyVoiceModal } from "./components/RecordMyVoiceModal";
+import {
+  listLocalVoicesBridge,
+  localVoiceToVoiceInfo,
+} from "./lib/localVoiceBridge";
+import type { LocalVoiceProfile } from "./lib/types";
 import { BatchQueuePanel } from "./components/BatchQueuePanel";
 import { McpHistoryDrawer } from "./components/McpHistoryDrawer";
 import { HelpModal } from "./components/HelpModal";
@@ -336,6 +344,26 @@ export default function App() {
   });
 
   const [voices, setVoices] = useState<VoiceInfo[]>(FALLBACK_VOICES);
+  const [localVoices, setLocalVoices] = useState<LocalVoiceProfile[]>([]);
+  const [recordMyVoiceOpen, setRecordMyVoiceOpen] = useState(false);
+  const [settingsInitialSection, setSettingsInitialSection] =
+    useState<SettingsSection>("general");
+  const myVoiceInfos = useMemo(
+    () => localVoices.map(localVoiceToVoiceInfo),
+    [localVoices]
+  );
+  const allVoices = useMemo(
+    () => [...myVoiceInfos, ...voices],
+    [myVoiceInfos, voices]
+  );
+  const refreshLocalVoices = useCallback(async () => {
+    try {
+      const list = await listLocalVoicesBridge();
+      setLocalVoices(list);
+    } catch {
+      // ignore on non-tauri
+    }
+  }, []);
   const [voiceAliases, setVoiceAliases] = useState<VoiceAliasMap>(() =>
     loadVoiceAliases()
   );
@@ -553,18 +581,18 @@ export default function App() {
   );
 
   const favoriteVoices = useMemo(() => {
-    const byId = new Map(voices.map((v) => [v.shortName, v]));
+    const byId = new Map(allVoices.map((v) => [v.shortName, v]));
     return favoriteVoiceIds
       .map((id) => byId.get(id))
       .filter((v): v is VoiceInfo => Boolean(v));
-  }, [voices, favoriteVoiceIds]);
+  }, [allVoices, favoriteVoiceIds]);
 
   const recentVoices = useMemo(() => {
-    const byId = new Map(voices.map((v) => [v.shortName, v]));
+    const byId = new Map(allVoices.map((v) => [v.shortName, v]));
     return recentVoiceIds
       .map((id) => byId.get(id))
       .filter((v): v is VoiceInfo => Boolean(v));
-  }, [voices, recentVoiceIds]);
+  }, [allVoices, recentVoiceIds]);
 
   const activeDoc = useMemo(
     () => docs.find((d) => d.id === activeDocId) ?? docs[0],
@@ -729,9 +757,45 @@ export default function App() {
     [parsedBlocks]
   );
 
+  const localFallbackWarnings = useMemo(() => {
+    const items: Array<{
+      block: DocumentBlock;
+      langNameZh: string;
+      langNameEn: string;
+      fallbackVoice: string;
+      fallbackLabelZh: string;
+      fallbackLabelEn: string;
+    }> = [];
+    for (const blk of parsedBlocks) {
+      if (!blk.voice.startsWith("local:")) continue;
+      const jpCount = (blk.plainText.match(/[\u3040-\u30FF]/g) ?? []).length;
+      const koCount = (blk.plainText.match(/[\uAC00-\uD7AF]/g) ?? []).length;
+      if (jpCount >= 2) {
+        items.push({
+          block: blk,
+          langNameZh: "日语",
+          langNameEn: "Japanese",
+          fallbackVoice: "ja-JP-NanamiNeural",
+          fallbackLabelZh: "七海 Nanami (Edge)",
+          fallbackLabelEn: "Nanami (Edge)",
+        });
+      } else if (koCount >= 2) {
+        items.push({
+          block: blk,
+          langNameZh: "韩语",
+          langNameEn: "Korean",
+          fallbackVoice: "ko-KR-SunHiNeural",
+          fallbackLabelZh: "SunHi (Edge)",
+          fallbackLabelEn: "SunHi (Edge)",
+        });
+      }
+    }
+    return items;
+  }, [parsedBlocks]);
+
   const voiceById = useMemo(
-    () => new Map(voices.map((v) => [v.shortName, v])),
-    [voices]
+    () => new Map(allVoices.map((v) => [v.shortName, v])),
+    [allVoices]
   );
 
   const editorTextareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -741,6 +805,11 @@ export default function App() {
     "compact" | "expanded" | "hidden"
   >("compact");
   const [focusedBlockId, setFocusedBlockId] = useState<string | null>(null);
+  const [batchBlockSelectMode, setBatchBlockSelectMode] = useState(false);
+  const [selectedBlockIds, setSelectedBlockIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [batchTargetVoice, setBatchTargetVoice] = useState<string>("");
   const [blockVoicePopover, setBlockVoicePopover] = useState<{
     blockId: string;
     anchorRect: DOMRect;
@@ -863,6 +932,7 @@ export default function App() {
 
   useEffect(() => {
     void fetchVoices().then(setVoices);
+    void refreshLocalVoices();
     void getAppVersion().then(setAppVersion);
     void checkForAppUpdate().then((info) => {
       if (info) setUpdateInfo(info);
@@ -937,10 +1007,17 @@ export default function App() {
   const totalDuration = synthesis?.summary.durationSecs ?? 0;
 
   const activeCueIndex = useMemo(() => {
-    if (!synthesis) return -1;
-    return synthesis.summary.cues.findIndex(
+    if (!synthesis || synthesis.summary.cues.length === 0) return -1;
+    const cues = synthesis.summary.cues;
+    const exact = cues.findIndex(
       (c) => currentTime >= c.start && currentTime <= c.end + 0.08
     );
+    if (exact >= 0) return exact;
+    // Fallback to the latest cue whose start <= currentTime when audio plays slightly past cue.end
+    for (let i = cues.length - 1; i >= 0; i--) {
+      if (currentTime >= cues[i].start) return i;
+    }
+    return currentTime > 0 ? 0 : -1;
   }, [synthesis, currentTime]);
 
   const activeCueId =
@@ -985,13 +1062,17 @@ export default function App() {
     simRafRef.current = requestAnimationFrame(tick);
   }
 
-  async function handleSynthesize(autoPlay = false) {
+  async function handleSynthesize(autoPlay = false, forceRefresh = false) {
     const targetDocId = activeDoc.id;
     const targetTitle = activeDoc.title;
     const targetMarkdown = activeDoc.markdown;
     const targetFingerprint = activeDocFingerprint;
 
     if (!targetMarkdown.trim()) return;
+
+    if (forceRefresh) {
+      docSynthesisCacheRef.current.delete(targetFingerprint);
+    }
 
     setIsSynthesizing(true);
     setErrorMsg(null);
@@ -1011,6 +1092,7 @@ export default function App() {
         defaultVoice: selectedVoice,
         defaultRate: rate,
         defaultPitch: pitch,
+        forceRefresh,
       });
       docSynthesisCacheRef.current.set(targetFingerprint, res);
       // Only apply to active UI if user hasn't switched away or edited the doc mid-synthesis
@@ -1484,6 +1566,31 @@ export default function App() {
     }
   }
 
+  function handleBatchApplyBlockVoices(
+    targetIds: Set<string>,
+    nextVoice: string | null
+  ) {
+    const targets = parsedBlocks
+      .filter((b) => targetIds.has(b.id))
+      .sort((a, b) => (b.startLine ?? 0) - (a.startLine ?? 0));
+    if (targets.length === 0) return;
+
+    let md = activeDoc.markdown;
+    for (const blk of targets) {
+      md = applyBlockVoiceOverride(md, blk, nextVoice, selectedVoice);
+    }
+    if (md !== activeDoc.markdown) {
+      updateActiveDoc({ markdown: md });
+    }
+    if (nextVoice) {
+      setRecentVoiceIds((prev) =>
+        [nextVoice, ...prev.filter((id) => id !== nextVoice)].slice(0, 6)
+      );
+    }
+    setBatchBlockSelectMode(false);
+    setSelectedBlockIds(new Set());
+  }
+
   function handleInsertVoiceDirective(voiceShortName: string) {
     const textarea = editorTextareaRef.current;
     const md = activeDoc.markdown;
@@ -1816,8 +1923,10 @@ export default function App() {
 
   const filteredVoices = useMemo(() => {
     const q = voiceSearch.trim().toLowerCase();
-    const matched = voices.filter((v) => {
-      if (voiceLocaleFilter === "favorites") {
+    const matched = allVoices.filter((v) => {
+      if (voiceLocaleFilter === "local") {
+        if (v.status !== "Local") return false;
+      } else if (voiceLocaleFilter === "favorites") {
         if (!favoriteVoiceSet.has(v.shortName)) return false;
       } else if (voiceLocaleFilter === "aliased") {
         if (!voiceAliases[v.shortName]) return false;
@@ -1835,6 +1944,9 @@ export default function App() {
       favoriteVoiceIds.map((id, idx) => [id, idx] as const)
     );
     return [...matched].sort((a, b) => {
+      const aLocal = a.status === "Local" ? 0 : 1;
+      const bLocal = b.status === "Local" ? 0 : 1;
+      if (aLocal !== bLocal) return aLocal - bLocal;
       const aIdx = favOrder.get(a.shortName);
       const bIdx = favOrder.get(b.shortName);
       if (aIdx !== undefined && bIdx !== undefined) return aIdx - bIdx;
@@ -1843,7 +1955,7 @@ export default function App() {
       return 0;
     });
   }, [
-    voices,
+    allVoices,
     voiceSearch,
     voiceLocaleFilter,
     voiceAliases,
@@ -1952,7 +2064,6 @@ export default function App() {
         >
           {/* Integrated macOS Overlay Traffic-Light Drag Region */}
           <div
-            data-tauri-drag-region
             onMouseDown={handleWindowDragMouseDown}
             className={`flex select-none items-center justify-between gap-2 border-b ${softBorder} px-4 pb-4 ${
               inTauri ? "pt-10" : "pt-4"
@@ -2278,16 +2389,12 @@ export default function App() {
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Integrated Immersive Top Bar */}
         <header
-          data-tauri-drag-region
           onMouseDown={handleWindowDragMouseDown}
           className={`flex select-none flex-wrap items-center justify-between gap-2.5 border-b ${surfaceBorder} ${panelBg} py-3 pr-5 ${
             inTauri && immersive ? "pl-24" : "pl-5"
           }`}
         >
-          <div
-            data-tauri-drag-region
-            className="flex min-w-[180px] flex-1 items-center gap-2"
-          >
+          <div className="flex min-w-[180px] flex-1 items-center gap-2">
             {immersive && (
               <>
                 <button
@@ -2323,7 +2430,11 @@ export default function App() {
           <div className="flex flex-wrap items-center gap-2">
             {/* Custom Voice Picker with Favorites, Recent History + Inline Audition */}
             <VoicePickerDropdown
-              voices={voices}
+              voices={allVoices}
+              myVoices={myVoiceInfos}
+              onOpenRecordMyVoice={
+                inTauri ? () => setRecordMyVoiceOpen(true) : undefined
+              }
               favoriteVoices={favoriteVoices}
               favoriteVoiceIds={favoriteVoiceSet}
               recentVoices={recentVoices}
@@ -2446,13 +2557,32 @@ export default function App() {
               t={t}
             />
 
-            {/* Synthesize CTA */}
+            {/* Synthesize & Regenerate CTA */}
+            {synthesis && !isSynthesizing && (
+              <button
+                type="button"
+                onClick={() => void handleSynthesize(false, true)}
+                title={
+                  locale === "zh-CN"
+                    ? "跳过缓存，强制重新合成当前文档（适合本地克隆音色重新抽卡）"
+                    : "Bypass cache and regenerate this document fresh"
+                }
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                  isDark
+                    ? "border-[var(--border-ctrl)] bg-[var(--bg-ctrl)] text-[var(--text-secondary)] hover:border-teal-500/50 hover:text-[var(--text-primary)]"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-teal-600 hover:text-slate-900"
+                }`}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>{locale === "zh-CN" ? "重新生成" : "Regenerate"}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void handleSynthesize()}
               disabled={isSynthesizing}
               title={t.synthesizeShortcutHint}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition hover:opacity-90 disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition hover:opacity-90 disabled:opacity-60"
               style={{
                 backgroundColor: "var(--cta-bg)",
                 color: "var(--cta-text)",
@@ -2618,6 +2748,42 @@ export default function App() {
                     </button>
                     <button
                       type="button"
+                      onClick={() => {
+                        if (batchBlockSelectMode) {
+                          setBatchBlockSelectMode(false);
+                          setSelectedBlockIds(new Set());
+                        } else {
+                          setBlockVoicePopover(null);
+                          setBlocksBarMode("expanded");
+                          setSelectedBlockIds(
+                            new Set(parsedBlocks.map((b) => b.id))
+                          );
+                          setBatchTargetVoice(
+                            myVoiceInfos[0]?.shortName ?? selectedVoice
+                          );
+                          setBatchBlockSelectMode(true);
+                        }
+                      }}
+                      className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition ${
+                        batchBlockSelectMode
+                          ? "border-teal-500/60 bg-teal-500/15 text-teal-400"
+                          : isDark
+                            ? "border-slate-700/80 bg-slate-900/80 text-slate-300 hover:border-teal-400/60 hover:text-teal-300"
+                            : "border-slate-200 bg-slate-50 text-slate-600 hover:border-teal-600 hover:text-teal-700"
+                      }`}
+                    >
+                      <span>
+                        {batchBlockSelectMode
+                          ? locale === "zh-CN"
+                            ? "退出批量"
+                            : "Done"
+                          : locale === "zh-CN"
+                            ? "批量改音色"
+                            : "Batch Voices"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => handleInsertVoiceDirective(selectedVoice)}
                       className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition ${
                         isDark
@@ -2638,6 +2804,113 @@ export default function App() {
                       isDark ? "bg-slate-950/40" : "bg-slate-50/70"
                     }`}
                   >
+                    {batchBlockSelectMode && (
+                      <div
+                        className={`flex flex-wrap items-center justify-between gap-2 border-b px-5 py-2 text-[11px] ${softBorder}`}
+                      >
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-medium text-teal-400">
+                            {locale === "zh-CN"
+                              ? `已选 ${selectedBlockIds.size}/${parsedBlocks.length} 段`
+                              : `${selectedBlockIds.size}/${parsedBlocks.length} selected`}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedBlockIds(
+                                new Set(parsedBlocks.map((b) => b.id))
+                              )
+                            }
+                            className="cursor-pointer rounded border border-[var(--border-ctrl)] px-1.5 py-0.5 text-[10px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                          >
+                            {locale === "zh-CN" ? "全选" : "All"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedBlockIds((prev) => {
+                                const next = new Set<string>();
+                                for (const b of parsedBlocks) {
+                                  if (!prev.has(b.id)) next.add(b.id);
+                                }
+                                return next;
+                              })
+                            }
+                            className="cursor-pointer rounded border border-[var(--border-ctrl)] px-1.5 py-0.5 text-[10px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                          >
+                            {locale === "zh-CN" ? "反选" : "Invert"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedBlockIds(new Set())}
+                            className="cursor-pointer rounded border border-[var(--border-ctrl)] px-1.5 py-0.5 text-[10px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                          >
+                            {locale === "zh-CN" ? "清空" : "None"}
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <select
+                            value={batchTargetVoice || selectedVoice}
+                            onChange={(e) => setBatchTargetVoice(e.target.value)}
+                            className="max-w-[180px] rounded-md border border-[var(--border-ctrl)] bg-[var(--bg-ctrl)] px-2 py-1 text-[11px] text-[var(--text-primary)] outline-none"
+                          >
+                            {myVoiceInfos.length > 0 && (
+                              <optgroup
+                                label={
+                                  locale === "zh-CN" ? "我的声音 (本地)" : "My Voices (Local)"
+                                }
+                              >
+                                {myVoiceInfos.map((v) => (
+                                  <option key={v.shortName} value={v.shortName}>
+                                    {getVoiceDisplayMeta(v, voiceAliases, locale).displayName}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )}
+                            <optgroup
+                              label={locale === "zh-CN" ? "常用 / 推荐音色" : "Recommended"}
+                            >
+                              {[...favoriteVoices, ...recommendedVoices]
+                                .filter(
+                                  (v, idx, arr) =>
+                                    v.status !== "Local" &&
+                                    arr.findIndex((x) => x.shortName === v.shortName) === idx
+                                )
+                                .map((v) => (
+                                  <option key={v.shortName} value={v.shortName}>
+                                    {getVoiceDisplayMeta(v, voiceAliases, locale).compactLabel}
+                                  </option>
+                                ))}
+                            </optgroup>
+                          </select>
+                          <button
+                            type="button"
+                            disabled={selectedBlockIds.size === 0}
+                            onClick={() =>
+                              handleBatchApplyBlockVoices(
+                                selectedBlockIds,
+                                batchTargetVoice || selectedVoice
+                              )
+                            }
+                            className="cursor-pointer rounded-md bg-teal-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-teal-500 disabled:opacity-40"
+                          >
+                            {locale === "zh-CN" ? "批量应用" : "Apply"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={selectedBlockIds.size === 0}
+                            onClick={() =>
+                              handleBatchApplyBlockVoices(selectedBlockIds, null)
+                            }
+                            className="cursor-pointer rounded-md border border-[var(--border-ctrl)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
+                          >
+                            {locale === "zh-CN" ? "重置为默认" : "Reset Default"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     <div
                       className={`flex flex-wrap gap-1.5 overflow-y-auto px-5 py-2 transition-[max-height] ${
                         blocksBarMode === "expanded"
@@ -2655,6 +2928,45 @@ export default function App() {
                         const isPopoverOpen =
                           blockVoicePopover?.blockId === blk.id;
                         const hasOverride = Boolean(blk.hasVoiceOverride);
+                        const isBatchChecked = selectedBlockIds.has(blk.id);
+
+                        if (batchBlockSelectMode) {
+                          return (
+                            <button
+                              key={blk.id}
+                              type="button"
+                              onClick={() =>
+                                setSelectedBlockIds((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(blk.id)) next.delete(blk.id);
+                                  else next.add(blk.id);
+                                  return next;
+                                })
+                              }
+                              className={`inline-flex cursor-pointer select-none items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition ${
+                                isBatchChecked
+                                  ? "border-teal-400/70 bg-teal-500/20 text-teal-300"
+                                  : "border-[var(--border-ctrl)] bg-[var(--bg-ctrl)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                              }`}
+                            >
+                              <span
+                                className={`flex h-3.5 w-3.5 items-center justify-center rounded border text-[9px] ${
+                                  isBatchChecked
+                                    ? "border-teal-400 bg-teal-500 text-slate-950 font-bold"
+                                    : "border-[var(--border-ctrl)]"
+                                }`}
+                              >
+                                {isBatchChecked ? "✓" : ""}
+                              </span>
+                              <span className="font-mono text-[10px] opacity-80">
+                                {blk.id}
+                              </span>
+                              <span className="max-w-[90px] truncate font-medium">
+                                {voiceLabel}
+                              </span>
+                            </button>
+                          );
+                        }
 
                         return (
                           <div
@@ -2768,7 +3080,8 @@ export default function App() {
                     block={activePopoverBlock}
                     anchorRect={blockVoicePopover.anchorRect}
                     defaultVoice={selectedVoice}
-                    voices={voices}
+                    voices={allVoices}
+                    myVoices={myVoiceInfos}
                     favoriteVoices={favoriteVoices}
                     favoriteVoiceIds={favoriteVoiceSet}
                     recentVoices={recentVoices}
@@ -2794,6 +3107,57 @@ export default function App() {
                     searchPlaceholder={t.voiceSearchPlaceholder}
                     resetToDefaultLabel={t.resetBlockVoice}
                   />
+                )}
+
+                {/* Auto-fallback Notice when local ZH/EN voice meets Japanese/Korean blocks */}
+                {localFallbackWarnings.length > 0 && (
+                  <div
+                    className={`flex flex-wrap items-center justify-between gap-2 border-b px-5 py-2 text-[11px] ${softBorder} ${
+                      isDark
+                        ? "bg-amber-500/10 text-amber-200"
+                        : "bg-amber-50 text-amber-900"
+                    }`}
+                  >
+                    <span>
+                      {locale === "zh-CN"
+                        ? `检测到 ${localFallbackWarnings
+                            .map((w) => `${w.block.id} (${w.langNameZh})`)
+                            .join("、")} 超出本地模型中英范围，合成时将自动切为 ${localFallbackWarnings[0].fallbackLabelZh} 朗读。`
+                        : `Detected ${localFallbackWarnings
+                            .map((w) => `${w.block.id} (${w.langNameEn})`)
+                            .join(", ")} outside local ZH/EN support — will auto-switch to ${localFallbackWarnings[0].fallbackLabelEn} on synthesis.`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const sorted = [...localFallbackWarnings].sort(
+                          (a, b) =>
+                            (b.block.startLine ?? 0) - (a.block.startLine ?? 0)
+                        );
+                        let md = activeDoc.markdown;
+                        for (const item of sorted) {
+                          md = applyBlockVoiceOverride(
+                            md,
+                            item.block,
+                            item.fallbackVoice,
+                            selectedVoice
+                          );
+                        }
+                        if (md !== activeDoc.markdown) {
+                          updateActiveDoc({ markdown: md });
+                        }
+                      }}
+                      className={`shrink-0 cursor-pointer rounded-md border px-2 py-0.5 text-[10px] font-medium transition ${
+                        isDark
+                          ? "border-amber-400/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+                          : "border-amber-300 bg-white text-amber-800 hover:bg-amber-100"
+                      }`}
+                    >
+                      {locale === "zh-CN"
+                        ? "直接写入段落音色"
+                        : "Apply to Markdown"}
+                    </button>
+                  </div>
                 )}
 
                 <textarea
@@ -3011,13 +3375,29 @@ export default function App() {
                       {t.voicesDescription}
                     </p>
                   </div>
-                  <input
-                    type="search"
-                    value={voiceSearch}
-                    onChange={(e) => setVoiceSearch(e.target.value)}
-                    placeholder={t.voiceSearchPlaceholder}
-                    className={`w-72 ${controlCls}`}
-                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    {inTauri && (
+                      <button
+                        type="button"
+                        onClick={() => setRecordMyVoiceOpen(true)}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                          isDark
+                            ? "border border-teal-500/35 bg-teal-500/15 text-teal-300 hover:bg-teal-500/25"
+                            : "bg-teal-600 text-white hover:bg-teal-500"
+                        }`}
+                      >
+                        <Mic className="h-3.5 w-3.5" />
+                        {locale === "zh-CN" ? "录制我的音色" : "Record My Voice"}
+                      </button>
+                    )}
+                    <input
+                      type="search"
+                      value={voiceSearch}
+                      onChange={(e) => setVoiceSearch(e.target.value)}
+                      placeholder={t.voiceSearchPlaceholder}
+                      className={`w-64 ${controlCls}`}
+                    />
+                  </div>
                 </div>
 
                 {/* Locale Filter Pills + Custom Audition Line */}
@@ -3025,7 +3405,18 @@ export default function App() {
                   <div className="flex flex-wrap items-center gap-1.5">
                     {(
                       [
-                        { id: "all", label: `All (${voices.length})` },
+                        { id: "all", label: `All (${allVoices.length})` },
+                        ...(inTauri
+                          ? [
+                              {
+                                id: "local",
+                                label:
+                                  locale === "zh-CN"
+                                    ? `🎙 我的声音 (${myVoiceInfos.length})`
+                                    : `🎙 My Voices (${myVoiceInfos.length})`,
+                              } as const,
+                            ]
+                          : []),
                         {
                           id: "favorites",
                           label: `★ ${t.favoriteVoicesFilter} (${favoriteVoices.length})`,
@@ -3072,6 +3463,125 @@ export default function App() {
                     className={`min-w-[260px] flex-1 max-w-md ${controlCls}`}
                   />
                 </div>
+
+                {/* My Personal Cloned Voices Studio Bar */}
+                {inTauri && (
+                  <div
+                    className="rounded-xl border p-3.5"
+                    style={{
+                      backgroundColor: "var(--bg-article)",
+                      borderColor: "var(--border-subtle)",
+                    }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-teal-400">
+                        <Mic className="h-3.5 w-3.5" />
+                        <span>
+                          {locale === "zh-CN"
+                            ? `我的个人音色 · 本地克隆 (${localVoices.length})`
+                            : `My Personal Voices · Local Clone (${localVoices.length})`}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSettingsInitialSection("localvoice");
+                            setSettingsOpen(true);
+                          }}
+                          className="rounded-lg border px-2.5 py-1 text-[11px] font-medium transition hover:border-teal-500/50"
+                          style={{
+                            borderColor: "var(--border-ctrl)",
+                            color: "var(--text-secondary)",
+                          }}
+                        >
+                          {locale === "zh-CN" ? "本地模型设置" : "Local Engine"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRecordMyVoiceOpen(true)}
+                          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                            isDark
+                              ? "border border-teal-500/35 bg-teal-500/15 text-teal-300 hover:bg-teal-500/25"
+                              : "bg-teal-600 text-white hover:bg-teal-500"
+                          }`}
+                        >
+                          <Plus className="h-3 w-3" />
+                          {locale === "zh-CN" ? "录制新音色" : "Record New"}
+                        </button>
+                      </div>
+                    </div>
+
+                    {localVoices.length === 0 ? (
+                      <p
+                        className="mt-2 text-xs"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        {locale === "zh-CN"
+                          ? "还没有录制个人音色。只需 10 秒干声或导入本地 WAV/MP3，即可离线复刻专属音色，并与微软 Edge 音色混排使用。"
+                          : "No personal voices yet. Record 10s of clean speech or import a WAV/MP3 to clone your voice offline and mix it with Microsoft Edge voices."}
+                      </p>
+                    ) : (
+                      <div className="mt-2.5 flex flex-wrap gap-2">
+                        {localVoices.map((lv) => {
+                          const shortName = `local:${lv.id}`;
+                          const isSelected = selectedVoice === shortName;
+                          const voiceObj = myVoiceInfos.find(
+                            (v) => v.shortName === shortName
+                          );
+                          const isPlaying = playingPreviewVoice === shortName;
+                          return (
+                            <div
+                              key={lv.id}
+                              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition ${
+                                isSelected
+                                  ? isDark
+                                    ? "border-teal-400/50 bg-teal-500/15 text-teal-200"
+                                    : "border-teal-600 bg-teal-50 text-teal-900"
+                                  : isDark
+                                    ? "border-indigo-500/30 bg-indigo-500/10 text-slate-200"
+                                    : "border-indigo-200 bg-indigo-50/70 text-slate-800"
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleSelectVoice(shortName)}
+                                className="inline-flex items-center gap-1.5 font-medium hover:underline"
+                              >
+                                <span>{lv.name}</span>
+                                <span className="rounded px-1 py-0.5 text-[9px] font-semibold bg-indigo-500/20 text-indigo-400">
+                                  {lv.durationSecs > 0
+                                    ? `${lv.durationSecs}s`
+                                    : locale === "zh-CN"
+                                      ? "本地"
+                                      : "Local"}
+                                </span>
+                              </button>
+                              {voiceObj && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handlePreviewVoice(voiceObj)}
+                                  title={t.previewVoice}
+                                  className={`rounded p-0.5 transition ${
+                                    isPlaying
+                                      ? "text-teal-300"
+                                      : "text-slate-400 hover:text-teal-300"
+                                  }`}
+                                >
+                                  {isPlaying ? (
+                                    <Square className="h-2.5 w-2.5 fill-current" />
+                                  ) : (
+                                    <Volume2 className="h-3 w-3" />
+                                  )}
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Favorite / Pinned Voices Quick Bar */}
                 {favoriteVoices.length > 0 && (
@@ -4060,7 +4570,12 @@ export default function App() {
       {/* Settings Modal with Side Navigation */}
       <SettingsModal
         open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
+        initialSection={settingsInitialSection}
+        onClose={() => {
+          setSettingsOpen(false);
+          setSettingsInitialSection("general");
+        }}
+        onOpenRecordMyVoice={() => setRecordMyVoiceOpen(true)}
         isDark={isDark}
         t={t}
         locale={locale}
@@ -4102,6 +4617,20 @@ export default function App() {
         }
         onAudioCacheCleared={() => {
           docSynthesisCacheRef.current.clear();
+        }}
+      />
+
+      {/* Record My Voice Modal */}
+      <RecordMyVoiceModal
+        open={recordMyVoiceOpen}
+        onClose={() => setRecordMyVoiceOpen(false)}
+        locale={locale}
+        localVoices={localVoices}
+        onVoicesChanged={refreshLocalVoices}
+        onSelectVoice={(voiceId) => handleSelectVoice(voiceId)}
+        onOpenLocalSettings={() => {
+          setSettingsInitialSection("localvoice");
+          setSettingsOpen(true);
         }}
       />
 

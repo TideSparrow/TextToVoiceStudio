@@ -16,6 +16,7 @@ import {
   Keyboard,
   Loader2,
   MessageSquareQuote,
+  Mic,
   Palette,
   Play,
   Plug,
@@ -41,6 +42,11 @@ import {
   THEME_VISUALS,
 } from "./ThemePicker";
 import { VoicePickerDropdown } from "./VoicePickerDropdown";
+import { LocalVoiceSettingsPanel } from "./LocalVoiceSettingsPanel";
+import {
+  clearLocalModelCacheBridge,
+  getLocalModelStorageStatsBridge,
+} from "../lib/localVoiceBridge";
 import type { VoiceAliasMap } from "../lib/voiceAliases";
 import {
   BUY_ME_A_COFFEE_URL,
@@ -73,6 +79,7 @@ import {
 } from "../lib/quickReadBridge";
 import type {
   AudioCacheStats,
+  LocalModelStorageStats,
   QuickReadPermissionStatus,
   QuickReadSettings,
   VoiceInfo,
@@ -83,6 +90,7 @@ export type SettingsSection =
   | "quickread"
   | "appearance"
   | "mcp"
+  | "localvoice"
   | "about";
 
 interface SettingsModalProps {
@@ -123,6 +131,7 @@ interface SettingsModalProps {
   onRefreshQuickReadPermissions: () => Promise<QuickReadPermissionStatus | void>;
   onRequestQuickReadPermission: () => Promise<QuickReadPermissionStatus | void>;
   onAudioCacheCleared?: () => void;
+  onOpenRecordMyVoice?: () => void;
 }
 
 type ConfigTab = "json" | "cli";
@@ -165,6 +174,7 @@ export function SettingsModal({
   onRefreshQuickReadPermissions,
   onRequestQuickReadPermission,
   onAudioCacheCleared,
+  onOpenRecordMyVoice,
 }: SettingsModalProps) {
   const [section, setSection] = useState<SettingsSection>(initialSection);
   const [mcpInfo, setMcpInfo] = useState<McpServerInfo | null>(null);
@@ -182,6 +192,9 @@ export function SettingsModal({
   const [permCheckNote, setPermCheckNote] = useState<string | null>(null);
   const [recordingShortcut, setRecordingShortcut] = useState(false);
   const [cacheStats, setCacheStats] = useState<AudioCacheStats | null>(null);
+  const [localModelStats, setLocalModelStats] =
+    useState<LocalModelStorageStats | null>(null);
+  const [clearLocalModelsToo, setClearLocalModelsToo] = useState(false);
   const [clearingCache, setClearingCache] = useState(false);
 
   const zhVoices = useMemo(
@@ -289,6 +302,9 @@ export function SettingsModal({
     if (inTauri) {
       void getAudioCacheStatsBridge()
         .then(setCacheStats)
+        .catch(() => {});
+      void getLocalModelStorageStatsBridge()
+        .then(setLocalModelStats)
         .catch(() => {});
     }
   }, [open, initialSection, inTauri]);
@@ -468,6 +484,11 @@ export function SettingsModal({
     try {
       const updated = await clearAudioCacheBridge();
       setCacheStats(updated);
+      if (clearLocalModelsToo) {
+        const nextLocal = await clearLocalModelCacheBridge(true);
+        setLocalModelStats(nextLocal);
+        setClearLocalModelsToo(false);
+      }
       onAudioCacheCleared?.();
     } finally {
       setClearingCache(false);
@@ -496,6 +517,11 @@ export function SettingsModal({
     },
     { id: "appearance", label: t.appearanceLabel, icon: Palette },
     { id: "mcp", label: t.settingsNavMcp, icon: Plug },
+    {
+      id: "localvoice",
+      label: isZh ? "本地语音与克隆" : "Local Voice & Clone",
+      icon: Mic,
+    },
     { id: "about", label: t.settingsNavAbout, icon: Info },
   ];
 
@@ -510,7 +536,11 @@ export function SettingsModal({
           ? t.appearanceLabel
           : section === "mcp"
             ? t.mcpSectionTitle
-            : t.aboutSectionTitle;
+            : section === "localvoice"
+              ? isZh
+                ? "本地语音与克隆"
+                : "Local Voice & Clone"
+              : t.aboutSectionTitle;
 
   return (
     <div
@@ -627,6 +657,22 @@ export function SettingsModal({
 
           {/* Scrollable Body */}
           <div className="flex-1 overflow-y-auto px-6 py-5">
+            {section === "localvoice" && (
+              <LocalVoiceSettingsPanel
+                inTauri={inTauri}
+                locale={locale}
+                isDark={isDark}
+                onOpenRecordModal={
+                  onOpenRecordMyVoice
+                    ? () => {
+                        onClose();
+                        onOpenRecordMyVoice();
+                      }
+                    : undefined
+                }
+              />
+            )}
+
             {/* TAB 1: GENERAL & PATHS */}
             {section === "general" && (
               <div className="space-y-6">
@@ -850,7 +896,12 @@ export function SettingsModal({
                           <button
                             type="button"
                             disabled={
-                              clearingCache || (cacheStats?.entryCount ?? 0) === 0
+                              clearingCache ||
+                              ((cacheStats?.entryCount ?? 0) === 0 &&
+                                !(
+                                  clearLocalModelsToo &&
+                                  (localModelStats?.totalBytes ?? 0) > 0
+                                ))
                             }
                             onClick={() => void handleClearAudioCache()}
                             className={`inline-flex items-center gap-1 font-medium disabled:opacity-45 ${controlCls}`}
@@ -864,6 +915,53 @@ export function SettingsModal({
                           </button>
                         </div>
                       </div>
+
+                      {localModelStats && (
+                        <div
+                          className={`mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t pt-2.5 text-[11px] ${dividerCls}`}
+                        >
+                          <label className="inline-flex cursor-pointer items-center gap-2 text-[var(--text-secondary)]">
+                            <input
+                              type="checkbox"
+                              checked={clearLocalModelsToo}
+                              disabled={localModelStats.totalBytes === 0}
+                              onChange={(e) =>
+                                setClearLocalModelsToo(e.target.checked)
+                              }
+                              className="h-3.5 w-3.5 accent-teal-500"
+                            />
+                            <span>
+                              {isZh
+                                ? `同时清空本地语音模型缓存 (${
+                                    localModelStats.totalBytes > 0
+                                      ? `${(localModelStats.totalBytes / (1024 * 1024)).toFixed(1)} MB`
+                                      : "0 MB"
+                                  })`
+                                : `Also clear local voice models (${
+                                    localModelStats.totalBytes > 0
+                                      ? `${(localModelStats.totalBytes / (1024 * 1024)).toFixed(1)} MB`
+                                      : "0 MB"
+                                  })`}
+                            </span>
+                          </label>
+                          {localModelStats.modelsDir && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void openLocalPathBridge(
+                                  localModelStats.modelsDir
+                                )
+                              }
+                              className="inline-flex cursor-pointer items-center gap-1 text-teal-400 hover:underline"
+                            >
+                              <FolderOpen className="h-3 w-3" />
+                              <span>
+                                {isZh ? "打开模型目录" : "Open Models Folder"}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}

@@ -1,4 +1,5 @@
 mod audio_cache;
+mod local_voice;
 mod quick_read;
 
 use std::collections::HashMap;
@@ -21,6 +22,7 @@ use tokio::process::Command;
 use tokio::sync::Mutex;
 use tts_core::{
     edge::{EdgeTtsClient, SynthesizeRequest, VoiceInfo},
+    engine::{is_local_voice, LocalTtsClient, LocalVoiceProfile},
     mcp_history::{
         clear_history as clear_shared_mcp_history,
         default_history_path as default_shared_mcp_history_path,
@@ -28,7 +30,7 @@ use tts_core::{
         load_history as load_shared_mcp_history, McpHistoryEntry,
     },
     parser::{parse_markdown_blocks, DocumentBlock, ParseOptions},
-    synthesize_markdown_document, synthesize_markdown_document_with_progress, CachedBlockAudio,
+    synthesize_markdown_document, synthesize_markdown_document_with_router, CachedBlockAudio,
     DocumentSynthesisSummary,
 };
 
@@ -37,6 +39,7 @@ struct AppState {
     cache: Arc<Mutex<HashMap<String, CachedBlockAudio>>>,
     preview_cache: Arc<Mutex<HashMap<String, String>>>,
     batch_cancel: Arc<AtomicBool>,
+    local_voice: local_voice::LocalVoiceState,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -65,6 +68,8 @@ struct SynthesizeDocumentInput {
     default_voice: String,
     default_rate: String,
     default_pitch: String,
+    #[serde(default)]
+    force_refresh: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -161,6 +166,7 @@ async fn list_voices(state: State<'_, AppState>) -> Result<Vec<VoiceInfo>, Strin
 
 #[tauri::command]
 async fn preview_voice(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     voice: String,
     sample_text: String,
@@ -175,16 +181,24 @@ async fn preview_voice(
 
     let req = SynthesizeRequest {
         text: sample_text,
-        voice,
+        voice: voice.clone(),
         rate: "+0%".to_string(),
         pitch: "+0Hz".to_string(),
         volume: "+0%".to_string(),
     };
-    let output = state
-        .client
-        .synthesize(&req)
-        .await
-        .map_err(|e| e.to_string())?;
+    let output = if is_local_voice(&voice) {
+        let ctx = local_voice::build_local_synthesis_context(&app, &state.local_voice).await?;
+        LocalTtsClient::new()
+            .synthesize(&ctx, &req)
+            .await
+            .map_err(|e| e.to_string())?
+    } else {
+        state
+            .client
+            .synthesize(&req)
+            .await
+            .map_err(|e| e.to_string())?
+    };
     let b64 = BASE64.encode(&output.audio_mp3);
 
     {
@@ -225,11 +239,13 @@ async fn synthesize_document(
         &input.default_pitch,
     );
 
-    if let Some(cached) = audio_cache::load_by_hash(&app, &content_hash) {
-        return Ok(SynthesizeDocumentResponse {
-            audio_base64: BASE64.encode(&cached.audio_mp3),
-            summary: cached.summary,
-        });
+    if !input.force_refresh {
+        if let Some(cached) = audio_cache::load_by_hash(&app, &content_hash) {
+            return Ok(SynthesizeDocumentResponse {
+                audio_base64: BASE64.encode(&cached.audio_mp3),
+                summary: cached.summary,
+            });
+        }
     }
 
     let options = ParseOptions {
@@ -238,13 +254,29 @@ async fn synthesize_document(
         default_pitch: input.default_pitch,
     };
 
+    let parsed_blocks = parse_markdown_blocks(&input.markdown, &options);
+    let uses_local = parsed_blocks.iter().any(|b| is_local_voice(&b.voice));
+    let local_ctx = if uses_local {
+        Some(local_voice::build_local_synthesis_context(&app, &state.local_voice).await?)
+    } else {
+        None
+    };
+
     let mut cache_guard = state.cache.lock().await;
-    let result = synthesize_markdown_document(
+    if input.force_refresh {
+        for blk in &parsed_blocks {
+            cache_guard.remove(&blk.content_hash);
+        }
+    }
+    let result = synthesize_markdown_document_with_router(
         &state.client,
+        local_ctx.as_ref(),
         &input.title,
         &input.markdown,
         &options,
         &mut cache_guard,
+        None,
+        |_| {},
     )
     .await
     .map_err(|e| e.to_string())?;
@@ -315,11 +347,20 @@ async fn synthesize_batch_document(
         default_pitch: input.default_pitch,
     };
 
+    let parsed_blocks = parse_markdown_blocks(&input.markdown, &options);
+    let uses_local = parsed_blocks.iter().any(|b| is_local_voice(&b.voice));
+    let local_ctx = if uses_local {
+        Some(local_voice::build_local_synthesis_context(&app, &state.local_voice).await?)
+    } else {
+        None
+    };
+
     let mut cache_guard = state.cache.lock().await;
     let emit_app = app.clone();
     let emit_doc_id = doc_id_for_event.clone();
-    let result = synthesize_markdown_document_with_progress(
+    let result = synthesize_markdown_document_with_router(
         &state.client,
+        local_ctx.as_ref(),
         &input.title,
         &input.markdown,
         &options,
@@ -1412,13 +1453,134 @@ async fn quick_read_synthesize(
     })
 }
 
+#[tauri::command]
+fn detect_local_hardware(app: tauri::AppHandle) -> local_voice::LocalHardwareInfo {
+    local_voice::detect_hardware_info(&app)
+}
+
+#[tauri::command]
+fn get_local_voice_config(app: tauri::AppHandle) -> local_voice::LocalVoiceConfig {
+    local_voice::load_config(&app)
+}
+
+#[tauri::command]
+fn update_local_voice_config(
+    app: tauri::AppHandle,
+    config: local_voice::LocalVoiceConfig,
+) -> Result<local_voice::LocalVoiceConfig, String> {
+    local_voice::save_config(&app, &config)?;
+    Ok(config)
+}
+
+#[tauri::command]
+fn list_local_models(app: tauri::AppHandle) -> Vec<local_voice::LocalModelInfo> {
+    let cfg = local_voice::load_config(&app);
+    local_voice::build_model_catalog(&app, &cfg)
+}
+
+#[tauri::command]
+async fn get_local_tts_status(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<local_voice::LocalEngineStatus, String> {
+    Ok(local_voice::get_engine_status(&app, &state.local_voice).await)
+}
+
+#[tauri::command]
+async fn install_local_model(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    model_id: String,
+) -> Result<(), String> {
+    local_voice::install_managed_model(&app, &state.local_voice, &model_id).await
+}
+
+#[tauri::command]
+fn get_local_model_storage_stats(app: tauri::AppHandle) -> local_voice::LocalModelStorageStats {
+    local_voice::get_local_model_storage_stats(&app)
+}
+
+#[tauri::command]
+async fn clear_local_model_cache(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    include_envs: bool,
+) -> Result<local_voice::LocalModelStorageStats, String> {
+    local_voice::clear_local_model_cache(&app, &state.local_voice, include_envs).await
+}
+
+#[tauri::command]
+async fn uninstall_local_model(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    model_id: String,
+) -> Result<(), String> {
+    local_voice::uninstall_managed_model(&app, &state.local_voice, &model_id).await
+}
+
+#[tauri::command]
+async fn stop_local_tts_server(state: State<'_, AppState>) -> Result<(), String> {
+    local_voice::stop_managed_server(&state.local_voice).await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn test_local_tts_endpoint(endpoint_url: String) -> Result<String, String> {
+    LocalTtsClient::new()
+        .health_check(&endpoint_url)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn list_local_voices(app: tauri::AppHandle) -> Result<Vec<LocalVoiceProfile>, String> {
+    local_voice::list_voice_profiles(&app)
+}
+
+#[tauri::command]
+fn save_local_voice(
+    app: tauri::AppHandle,
+    input: local_voice::SaveLocalVoiceInput,
+) -> Result<LocalVoiceProfile, String> {
+    local_voice::save_voice_profile(&app, input)
+}
+
+#[tauri::command]
+fn delete_local_voice(app: tauri::AppHandle, voice_id: String) -> Result<(), String> {
+    local_voice::delete_voice_profile(&app, &voice_id)
+}
+
+#[tauri::command]
+fn read_local_voice_ref_audio(app: tauri::AppHandle, voice_id: String) -> Result<String, String> {
+    local_voice::read_voice_profile_audio_base64(&app, &voice_id)
+}
+
+#[tauri::command]
+fn open_microphone_settings() -> Result<(), String> {
+    local_voice::open_microphone_settings()
+}
+
+#[tauri::command]
+async fn start_mic_recording(state: State<'_, AppState>) -> Result<(), String> {
+    local_voice::start_mic_recording(&state.local_voice).await
+}
+
+#[tauri::command]
+async fn stop_mic_recording(
+    state: State<'_, AppState>,
+) -> Result<local_voice::MicRecordingResult, String> {
+    local_voice::stop_mic_recording(&state.local_voice).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let local_voice_state = local_voice::LocalVoiceState::default();
     let state = AppState {
         client: EdgeTtsClient::new(),
         cache: Arc::new(Mutex::new(HashMap::new())),
         preview_cache: Arc::new(Mutex::new(HashMap::new())),
         batch_cancel: Arc::new(AtomicBool::new(false)),
+        local_voice: local_voice_state.clone(),
     };
 
     let builder = tauri::Builder::default()
@@ -1433,7 +1595,7 @@ pub fn run() {
 
     builder
         .manage(state)
-        .setup(|app| {
+        .setup(move |app| {
             use tauri::Manager;
 
             let persisted = quick_read::load_persisted_settings(app.handle());
@@ -1442,6 +1604,7 @@ pub fn run() {
 
             #[cfg(desktop)]
             {
+                local_voice::spawn_idle_reaper(app.handle().clone(), local_voice_state.clone());
                 quick_read::terminate_other_bundle_instances();
                 let _ = quick_read::ensure_quick_read_window(app.handle());
                 quick_read::sync_global_shortcut(app.handle(), &qr_state);
@@ -1566,7 +1729,25 @@ pub fn run() {
             quick_read_hide_window,
             quick_read_set_playing_state,
             quick_read_send_to_main,
-            quick_read_synthesize
+            quick_read_synthesize,
+            detect_local_hardware,
+            get_local_voice_config,
+            update_local_voice_config,
+            list_local_models,
+            get_local_tts_status,
+            install_local_model,
+            uninstall_local_model,
+            get_local_model_storage_stats,
+            clear_local_model_cache,
+            stop_local_tts_server,
+            test_local_tts_endpoint,
+            list_local_voices,
+            save_local_voice,
+            delete_local_voice,
+            read_local_voice_ref_audio,
+            open_microphone_settings,
+            start_mic_recording,
+            stop_mic_recording
         ])
         .build(tauri::generate_context!())
         .expect("error while building Edge TTS Studio")

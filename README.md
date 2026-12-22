@@ -4,8 +4,8 @@
 
 # Text to Voice Studio
 
-**Free text-to-voice desktop app and synced audio reader powered by Microsoft Edge Neural TTS.**  
-Turn Markdown and scripts into MP3 audio, SRT/VTT subtitles, and click-to-jump web players with no API key.
+**Free text-to-voice desktop app, offline local voice cloning studio, and synced audio reader powered by Microsoft Edge Neural TTS & local MLX/PyTorch models.**  
+Turn Markdown and scripts into MP3 audio, SRT/VTT subtitles, and click-to-jump web players — with 310+ zero-setup neural voices or your own cloned personal voice.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-18181B.svg?style=flat-square)](LICENSE)
 [![Edge TTS](https://img.shields.io/badge/Edge%20TTS-310%2B%20Neural%20Voices-0F766E.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
@@ -61,6 +61,7 @@ https://github.com/user-attachments/assets/49270434-dd3e-4945-ab35-c2d1e9cf87c7
 
 | Capability | What it does |
 | :--- | :--- |
+| **Offline Local Voice Cloning (New)** | Record a 10-second voice sample (or import WAV/MP3) to clone your own personal voice offline via on-demand **F5-TTS MLX** (8-bit, ~514 MB on Apple Silicon), **F5-TTS PyTorch**, or your own local HTTP server (CosyVoice / Fish-Speech / GPT-SoVITS) — without bloating the 5.3 MB installer. Mix your cloned voice seamlessly with 310+ Microsoft Edge voices in the same script. |
 | **Pure Rust Engine (Zero Setup)** | Native Tauri 2.0 app (~5.3 MB DMG) with a built-in Rust Edge Neural TTS client (Sec-MS-GEC v2). 310+ voices, no Python, no Node, no API key. |
 | **Global Quick-Read Floating Orb** | Select text in any desktop app or press a global shortcut (`Alt+S` / custom combo) to summon a draggable floating orb. Click once to synthesize & play in a mini capsule with remembered voice & speed (`1x–2x`), quick MP3/Markdown export, and a separated **Quick Reads** library. |
 | **Sentence-Level Highlight Sync** | Captures exact `SentenceBoundary` timestamps (`cues.json`) during synthesis. Click any sentence in the preview or web player to jump playback immediately. |
@@ -70,6 +71,17 @@ https://github.com/user-attachments/assets/49270434-dd3e-4945-ab35-c2d1e9cf87c7
 | **Inline Voice Audition & History** | Audition any of the 310+ voices directly inside the header dropdown or Voice Packs gallery (cached for instant replay), with recent voice history and saved documents. |
 | **4 Studio Themes & 6 Languages** | Switch between **Obsidian**, **Pro Blue**, **Studio Amber**, and **Paper Light** with live visual previews, plus full UI localization (`en`, `zh-CN`, `ja`, `ko`, `es`, `fr`). |
 | **Auto-Updater & MCP Ready** | Built-in GitHub Releases updater (`latest.json`) and Settings (`⌘,`) panel for default export folder and MCP server integration. |
+
+---
+
+## Offline Local Voice Cloning (Record Your Own Voice)
+
+Clone your own personal voice locally and use it side-by-side with 310+ Microsoft Edge Neural voices — keeping the base desktop installer ultra-lightweight (~5.3 MB):
+
+- **On-Demand Model Manager (`Settings → Local Voice & Clone`)**: Automatically detects your hardware (Apple Silicon MLX, NVIDIA CUDA, or CPU), installs an isolated runtime + 8-bit quantized weights (`F5-TTS MLX` ~514 MB on Apple Silicon) in one click, supports **HuggingFace (Official)** or **HF-Mirror**, automatically unloads memory when idle, and lets you open or clear model storage anytime.
+- **3-Step Record My Voice Studio**: Record 10 seconds of clean speech directly in the app (with native macOS microphone capture & quick OS permission shortcut) or import a local WAV/MP3 file. Automatically trims silence and normalizes loudness into a model-independent voice profile.
+- **Mix Personal & Edge Voices + Smart Language Fallback**: Assign your cloned voice (`local:<id>`) to any paragraph or batch-edit multiple blocks at once. When a local ZH/EN voice encounters Japanese or Korean blocks, Text to Voice Studio warns you and automatically switches those blocks to native Microsoft Edge voices (`ja-JP-NanamiNeural` / `ko-KR-SunHiNeural`) during synthesis.
+- **Custom Local HTTP Endpoint**: Power users can point to any self-hosted CosyVoice 2, Fish-Speech, or GPT-SoVITS HTTP endpoint and test connectivity right from Settings.
 
 ---
 

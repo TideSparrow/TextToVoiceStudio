@@ -831,6 +831,7 @@ export async function synthesizeDocumentBridge(params: {
   defaultVoice: string;
   defaultRate: string;
   defaultPitch: string;
+  forceRefresh?: boolean;
 }): Promise<SynthesisResponse> {
   if (isTauriRuntime()) {
     const raw = await invoke<{

@@ -3,6 +3,20 @@
 All notable changes to **Text to Voice Studio** are documented here.
 The GitHub Release workflow automatically reads the matching `## vX.Y.Z` section from this file when publishing a release.
 
+## v0.6.0
+
+### What's Changed
+- **Local Voice Cloning & On-Demand Model Manager (Offline Personal Voices)**: Added a new **Settings → Local Voice & Clone** panel with automatic hardware detection (Apple Silicon MLX / CUDA / CPU), one-click isolated runtime + 8-bit quantized model weight installation (`F5-TTS MLX` ~514 MB on Apple Silicon, `F5-TTS PyTorch` cross-platform), optional **Custom Local HTTP Endpoint** support (CosyVoice / Fish-Speech / GPT-SoVITS), global HuggingFace default with optional HF-Mirror switching, idle auto-unload memory protection, one-click **Open Models Folder**, and an optional **Clear Local Voice Models** checkbox inside Audio Cache management — keeping the core installer lightweight.
+- **Record My Voice 3-Step Studio & My Voices Library**: Record a 10-second voice sample directly inside the app (with native macOS AVFoundation microphone capture + one-click OS Microphone Permissions shortcut) or import a local WAV/MP3 file, automatically trim silence and normalize loudness to 24kHz mono WAV, and manage personal voices across the top **Voice Picker**, **Voice Packs** gallery, and **Block Voice** popovers.
+- **Multi-Engine Mixing, Smart Language Fallback & Regenerate**: Mix `local:<id>` personal voices with 310+ Microsoft Edge voices in the same Markdown script using `tts-core`'s new multi-engine router; added **Batch Block Voice Editing**, language-aware block voice recommendations + quick language/gender filter pills, automatic fallback to Edge voices (`ja-JP-NanamiNeural` / `ko-KR-SunHiNeural`) with an in-editor banner when a local ZH/EN voice encounters Japanese/Korean blocks, raw CBR MP3 frame output for accurate sentence-level highlight sync, and a one-click **Regenerate** button to bypass cache for fresh takes.
+- **macOS Click Responsiveness & Popover Performance**: Eliminated synchronous main-thread calls inside the macOS `CGEventTap` mouse-up callback, enabled `acceptFirstMouse` on the main window, removed header `data-tauri-drag-region` click interception, and optimized `BlockVoicePopover` rendering so every button responds cleanly on the first click.
+
+### 更新说明
+- **本地声音克隆与按需模型管理（离线复刻专属音色）**：在 **设置 → 本地语音与克隆** 新增硬件自动检测（Apple 芯片 MLX / CUDA / CPU）、一键隔离下载运行环境与 8-bit 量化权重（Apple Silicon 推荐 `F5-TTS MLX` 约 514 MB，跨平台支持 `F5-TTS PyTorch`）、高阶 **自定义本地 HTTP 服务**（支持对接 CosyVoice / Fish-Speech / GPT-SoVITS）、默认官方 HuggingFace 源并可选 HF-Mirror 镜像加速、空闲自动卸载释放内存、**打开模型目录** 快捷入口，以及在「常规与路径 → 音频缓存」新增 **同时清空本地语音模型缓存** 选项——主安装包依然保持轻量。
+- **「录制我的音色」3 步向导与个人音色库**：内置 10 秒干声直录（支持 macOS 原生 AVFoundation 麦克风采集与一键跳转系统麦克风权限设置）或导入本地 WAV/MP3，自动静音裁剪与 24kHz 响度归一化，音色档案与模型解耦；个人音色全面接入顶部音色下拉、**语音包**页面与单段落音色切换弹窗。
+- **多引擎混排、语种智能兜底与一键重新生成**：`tts-core` 支持同一篇 Markdown 中将 `local:<id>` 个人音色与 310+ 微软 Edge 音色无缝混排；新增段落 **批量改音色**、按段落语种智能推荐音色与语种/性别快捷筛选胶囊、本地中英模型遇到日/韩语段落时自动切回微软 Edge 对应语种音色并顶部提醒、纯裸 MPEG 帧对齐确保逐句高亮精准跟随，以及右上角 **重新生成** 按钮（跳过缓存重新抽卡）。
+- **macOS 全局点击流畅度修复**：彻底解除 `CGEventTap` 鼠标抬起回调对主线程的同步阻塞，主窗口开启 `acceptFirstMouse`，移除顶栏按钮区拖拽拦截并优化音色弹窗渲染，解决此前部分按钮需要点击两次的卡顿问题。
+
 ## v0.5.1
 
 ### What's Changed

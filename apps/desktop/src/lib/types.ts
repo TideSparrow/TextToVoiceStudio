@@ -163,3 +163,90 @@ export interface McpHistoryListResponse {
   historyPath: string;
   entries: McpHistoryEntry[];
 }
+
+export interface LocalVoiceProfile {
+  id: string;
+  name: string;
+  locale: string;
+  refAudioPath: string;
+  refText: string;
+  durationSecs: number;
+  createdAtMs: number;
+  contentHash: string;
+}
+
+export interface LocalVoiceConfig {
+  enabled: boolean;
+  mode: "managed" | "custom" | string;
+  activeModelId: string;
+  mirror: "hf-mirror" | "huggingface" | string;
+  idleUnloadMinutes: number;
+  customEndpointUrl: string;
+}
+
+export interface LocalHardwareInfo {
+  os: string;
+  arch: string;
+  cpuBrand: string;
+  totalMemoryGb: number;
+  isAppleSilicon: boolean;
+  recommendedModelId: string;
+  acceleratorLabel: string;
+  hasUv: boolean;
+  hasPython: boolean;
+  hasFfmpeg: boolean;
+  dataDir: string;
+}
+
+export interface LocalModelInfo {
+  id: string;
+  name: string;
+  descriptionZh: string;
+  descriptionEn: string;
+  sizeLabel: string;
+  tagsZh: string[];
+  tagsEn: string[];
+  recommended: boolean;
+  managedInstallable: boolean;
+  installed: boolean;
+  installedBytes: number;
+  active: boolean;
+  platformNoteZh: string;
+  platformNoteEn: string;
+}
+
+export interface LocalEngineStatus {
+  state: "running" | "idle" | "installing" | "error" | "disabled" | string;
+  endpointUrl: string;
+  activeModelId: string;
+  pid?: number | null;
+  lastError?: string | null;
+  installingModelId?: string | null;
+  installProgress?: number | null;
+  installMessage?: string | null;
+}
+
+export interface LocalInstallProgressPayload {
+  modelId: string;
+  percent: number;
+  stage: string;
+  message: string;
+  done: boolean;
+  error?: string | null;
+}
+
+export interface LocalModelStorageStats {
+  modelsDir: string;
+  totalBytes: number;
+  weightsBytes: number;
+  envsBytes: number;
+}
+
+export interface SaveLocalVoiceInput {
+  name: string;
+  locale: string;
+  refText: string;
+  audioBase64: string;
+  audioExt?: string;
+  durationSecs?: number;
+}

@@ -4,6 +4,8 @@ import {
   ChevronDown,
   Clock,
   Loader2,
+  Mic,
+  Plus,
   Search,
   Square,
   Star,
@@ -18,6 +20,8 @@ import {
 
 interface VoicePickerDropdownProps {
   voices: VoiceInfo[];
+  myVoices?: VoiceInfo[];
+  onOpenRecordMyVoice?: () => void;
   favoriteVoices?: VoiceInfo[];
   favoriteVoiceIds?: Set<string>;
   recentVoices: VoiceInfo[];
@@ -49,10 +53,12 @@ interface VoicePickerDropdownProps {
   fullWidth?: boolean;
 }
 
-type VoicePickerTab = "favorites" | "recent" | "recommended" | "all";
+type VoicePickerTab = "myvoices" | "favorites" | "recent" | "recommended" | "all";
 
 export function VoicePickerDropdown({
   voices,
+  myVoices = [],
+  onOpenRecordMyVoice,
   favoriteVoices = [],
   favoriteVoiceIds,
   recentVoices,
@@ -174,6 +180,13 @@ export function VoicePickerDropdown({
 
   const visibleTabs = useMemo(() => {
     const tabs: { id: VoicePickerTab; label: string; count?: number }[] = [];
+    if (onOpenRecordMyVoice || myVoices.length > 0) {
+      tabs.push({
+        id: "myvoices",
+        label: locale === "zh-CN" ? "我的声音" : "My Voices",
+        count: myVoices.length,
+      });
+    }
     if (onToggleFavorite || favoriteVoices.length > 0) {
       tabs.push({
         id: "favorites",
@@ -200,6 +213,9 @@ export function VoicePickerDropdown({
     });
     return tabs;
   }, [
+    onOpenRecordMyVoice,
+    myVoices.length,
+    locale,
     onToggleFavorite,
     favoriteVoices.length,
     recentVoices.length,
@@ -215,11 +231,12 @@ export function VoicePickerDropdown({
   ]);
 
   const currentTabVoices = useMemo(() => {
+    if (activeTab === "myvoices") return myVoices;
     if (activeTab === "favorites") return favoriteVoices;
     if (activeTab === "recent") return recentVoices;
     if (activeTab === "recommended") return recommendedVoices;
     return allTabVoices;
-  }, [activeTab, favoriteVoices, recentVoices, recommendedVoices, allTabVoices]);
+  }, [activeTab, myVoices, favoriteVoices, recentVoices, recommendedVoices, allTabVoices]);
 
   function renderVoiceRow(v: VoiceInfo, isRecommended: boolean) {
     const isSelected = v.shortName === selectedVoice;
@@ -257,6 +274,11 @@ export function VoicePickerDropdown({
               <span className="truncate text-xs font-medium">
                 {meta.displayName}
               </span>
+              {v.status === "Local" && (
+                <span className="shrink-0 rounded px-1 py-0.5 text-[9px] font-semibold bg-indigo-500/15 text-indigo-500">
+                  {locale === "zh-CN" ? "本地" : "Local"}
+                </span>
+              )}
               {meta.personaTag && (
                 <span className="shrink-0 rounded px-1 py-0.5 text-[9px] font-medium text-[var(--text-secondary)] bg-[var(--bg-ctrl)]">
                   {meta.personaTag}
@@ -388,8 +410,9 @@ export function VoicePickerDropdown({
                   <button
                     key={tab.id}
                     type="button"
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => setActiveTab(tab.id)}
-                    className="flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition"
+                    className="flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition"
                     style={{
                       backgroundColor: active
                         ? "var(--nav-active-bg)"
@@ -399,6 +422,9 @@ export function VoicePickerDropdown({
                         : "var(--text-muted)",
                     }}
                   >
+                    {tab.id === "myvoices" && (
+                      <Mic className="h-3 w-3 shrink-0 text-teal-500" />
+                    )}
                     {tab.id === "favorites" && (
                       <Star
                         className={`h-3 w-3 shrink-0 ${
@@ -442,13 +468,52 @@ export function VoicePickerDropdown({
                 )}
               </div>
             ) : (
-              <div className="py-6 text-center text-xs text-[var(--text-muted)]">
-                {activeTab === "favorites"
-                  ? emptyFavoritesHint
-                  : "No matching voices"}
+              <div className="py-6 text-center text-xs text-[var(--text-muted)] space-y-2">
+                <div>
+                  {activeTab === "myvoices"
+                    ? locale === "zh-CN"
+                      ? "还没有录制个人音色"
+                      : "No personal voices recorded yet"
+                    : activeTab === "favorites"
+                      ? emptyFavoritesHint
+                      : "No matching voices"}
+                </div>
+                {activeTab === "myvoices" && onOpenRecordMyVoice && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false);
+                      onOpenRecordMyVoice();
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-teal-500"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {locale === "zh-CN" ? "录制我的音色" : "Record My Voice"}
+                  </button>
+                )}
               </div>
             )}
           </div>
+
+          {onOpenRecordMyVoice && (activeTab !== "myvoices" || myVoices.length > 0) && (
+            <div
+              className="border-t px-2.5 py-2"
+              style={{ borderColor: "var(--border-subtle)" }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onOpenRecordMyVoice();
+                }}
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed px-2.5 py-1.5 text-[11px] font-medium text-teal-600 dark:text-teal-400 hover:bg-teal-500/10 transition"
+                style={{ borderColor: "var(--border-ctrl)" }}
+              >
+                <Mic className="h-3 w-3" />
+                {locale === "zh-CN" ? "+ 录制 / 管理我的音色" : "+ Record / Manage My Voices"}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

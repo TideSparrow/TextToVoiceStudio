@@ -4,8 +4,8 @@
 
 # Text to Voice Studio（文字转语音工坊）
 
-**免费、轻量的跨平台文字转语音与同步朗读桌面软件（内置微软 Edge Neural TTS）。**  
-把 Markdown 和文稿转成 MP3 音频、SRT/VTT 字幕，以及逐句高亮、点哪句跳哪句的自托管网页播放器，免 API Key 开箱即用。
+**免费、轻量的跨平台文字转语音、离线个人音色克隆与同步朗读桌面软件（内置微软 Edge Neural TTS + 本地 MLX/PyTorch 克隆引擎）。**  
+把 Markdown 和文稿转成 MP3 音频、SRT/VTT 字幕，以及逐句高亮、点哪句跳哪句的自托管网页播放器——免 API Key 畅用 310+ 神经语音，还能 10 秒离线复刻自己的专属音色。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-18181B.svg?style=flat-square)](LICENSE)
 [![Edge TTS](https://img.shields.io/badge/Edge%20TTS-310%2B%20%E7%A5%9E%E7%BB%8F%E8%AF%AD%E9%9F%B3-0F766E.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
@@ -61,6 +61,7 @@ https://github.com/user-attachments/assets/d487f977-71c1-4636-9a5e-4788ebc7af54
 
 | 能力 | 具体体验 |
 | :--- | :--- |
+| **本地离线声音克隆（重磅新特性）** | 只需录制 10 秒干声（或导入 WAV/MP3），即可在设置中按需一键下载 **F5-TTS MLX**（Apple 芯片 8-bit 仅约 514 MB）、**F5-TTS PyTorch** 或对接自定义本地 HTTP 服务（CosyVoice / Fish-Speech / GPT-SoVITS），完全离线复刻个人音色，不膨胀 5.3 MB 主安装包；支持与 310+ 微软 Edge 音色同文档无缝混排。 |
 | **纯 Rust 引擎、免配置即用** | Tauri 2.0 原生桌面应用（macOS DMG 仅约 5.3 MB），内置纯 Rust Edge Neural TTS 客户端（Sec-MS-GEC v2）。无需 Python、Node 或 API Key，内置 310+ 神经语音。 |
 | **全局划词朗读悬浮球** | 在浏览器、PDF、编辑器等任意桌面软件中划选文字或按全局快捷键（支持 `Alt+S` 或自定义组合键），光标旁即刻浮现可拖动悬浮球，一键合成播放、记忆音色与倍速，并独立归档至「划词摘录」。 |
 | **逐句高亮 & 点击跳播** | 合成时自动捕获精确的 `SentenceBoundary` 时间戳（`cues.json`），预览区和网页播放器里读到哪句亮哪句，点任意句子立刻跳播。 |
@@ -70,6 +71,17 @@ https://github.com/user-attachments/assets/d487f977-71c1-4636-9a5e-4788ebc7af54
 | **音色即时试听 & 历史记录** | 顶部下拉音色框和语音包页均支持逐个试听（二次点击命中缓存秒播），自动记住最近使用的音色与全部历史文档。 |
 | **4 套专业主题 & 6 国语言** | 内置 **极简炭黑**、**专业钴蓝**、**录音棚橙**、**纸感浅色** 4 套主题（带可视化缩略图预览），支持 6 语言界面实时切换。 |
 | **自动更新 & MCP 集成** | 内置 GitHub Releases 自动更新检查，设置弹窗（`⌘,`）支持默认导出目录配置与 MCP 服务对接。 |
+
+---
+
+## 本地离线声音克隆（10 秒复刻你的专属音色）
+
+在不增加主安装包体积（约 5.3 MB）的前提下，内置按需下载的本地声音克隆工作台，让你用自己的声音朗读长文与播客：
+
+- **设置页一键按需下载（`设置 → 本地语音与克隆`）**：自动检测本机芯片与内存（Apple Silicon 自动推荐 8-bit 量化版 `F5-TTS MLX`，约 514 MB），通过独立环境一键安装运行依赖与完整权重；支持官方 HuggingFace 源与 HF-Mirror 镜像切换、空闲自动释放内存、快捷打开模型目录，以及在「音频缓存」里按需一键清空模型缓存。
+- **「录制我的音色」3 步向导**：内置简单易读的中英文参考朗读词、原生麦克风录音与系统麦克风权限快捷入口，也支持直接导入本地 WAV/MP3；自动完成静音裁剪与 24kHz 响度归一化，音色档案与具体模型解耦，未来换更强模型无需重录。
+- **多引擎混排、批量改音色与智能语种兜底**：同一篇 Markdown 中可将「我的声音」与 310+ 微软 Edge 音色自由混排，支持段落 **批量改音色** 与右上角 **一键重新生成**；当本地中英克隆音色遇到日/韩语段落时，自动给出顶部提醒并在合成时智能切换为微软 Edge 对应语种音色（如 `七海 Nanami`），确保整篇外语混排都能自然朗读并精准逐句高亮。
+- **高阶自定义本地服务**：支持接入你自己部署的 CosyVoice 2 / Fish-Speech / GPT-SoVITS 本地 HTTP 服务并一键测试连接。
 
 ---
 

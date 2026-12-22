@@ -4,6 +4,7 @@ import {
   Check,
   Clock,
   Loader2,
+  Mic,
   RotateCcw,
   Search,
   Square,
@@ -23,6 +24,7 @@ interface BlockVoicePopoverProps {
   anchorRect: DOMRect;
   defaultVoice: string;
   voices: VoiceInfo[];
+  myVoices?: VoiceInfo[];
   favoriteVoices: VoiceInfo[];
   favoriteVoiceIds: Set<string>;
   recentVoices: VoiceInfo[];
@@ -47,16 +49,30 @@ interface BlockVoicePopoverProps {
   resetToDefaultLabel: string;
 }
 
-type VoiceTab = "favorites" | "recent" | "recommended" | "all";
+type VoiceTab = "myvoices" | "favorites" | "recent" | "recommended" | "all";
+type QuickFilter = "all" | "zh" | "en" | "ja" | "ko" | "female" | "male";
 
-const POPOVER_WIDTH = 320;
-const POPOVER_ESTIMATED_HEIGHT = 380;
+function detectBlockLanguage(text: string): "ja" | "ko" | "zh" | "en" | null {
+  const jp = (text.match(/[\u3040-\u30FF]/g) ?? []).length;
+  if (jp >= 2) return "ja";
+  const ko = (text.match(/[\uAC00-\uD7AF]/g) ?? []).length;
+  if (ko >= 2) return "ko";
+  const zh = (text.match(/[\u4E00-\u9FFF]/g) ?? []).length;
+  if (zh >= 2) return "zh";
+  const latin = (text.match(/[A-Za-z]/g) ?? []).length;
+  if (latin >= 6) return "en";
+  return null;
+}
+
+const POPOVER_WIDTH = 352;
+const POPOVER_ESTIMATED_HEIGHT = 420;
 
 export function BlockVoicePopover({
   block,
   anchorRect,
   defaultVoice,
   voices,
+  myVoices = [],
   favoriteVoices,
   favoriteVoiceIds,
   recentVoices,
@@ -80,19 +96,24 @@ export function BlockVoicePopover({
   searchPlaceholder,
   resetToDefaultLabel,
 }: BlockVoicePopoverProps) {
-  const [query, setQuery] = useState("");
-  const [activeTab, setActiveTab] = useState<VoiceTab>(() =>
-    favoriteVoices.length > 0 ? "favorites" : "recommended"
+  const detectedLang = useMemo(
+    () => detectBlockLanguage(block.plainText),
+    [block.plainText]
   );
+
+  const [query, setQuery] = useState("");
+  const [quickFilter, setQuickFilter] = useState<QuickFilter>("all");
+  const [activeTab, setActiveTab] = useState<VoiceTab>(() => {
+    // If block is Japanese/Korean, default to language-matched Recommended voices
+    if (detectedLang === "ja" || detectedLang === "ko") return "recommended";
+    if (myVoices.length > 0) return "myvoices";
+    if (favoriteVoices.length > 0) return "favorites";
+    return "recommended";
+  });
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      searchInputRef.current?.focus({ preventScroll: true });
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, []);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     const handlePointerDown = (e: MouseEvent) => {
@@ -102,15 +123,15 @@ export function BlockVoicePopover({
       // Let block voice trigger buttons handle their own toggle/switch on click
       // without a mousedown-close + click-reopen race.
       if (target.closest("[data-block-voice-trigger]")) return;
-      onClose();
+      onCloseRef.current();
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
       }
     };
-    const handleResize = () => onClose();
+    const handleResize = () => onCloseRef.current();
 
     document.addEventListener("mousedown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
@@ -120,7 +141,7 @@ export function BlockVoicePopover({
       document.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("resize", handleResize);
     };
-  }, [onClose]);
+  }, []);
 
   const position = useMemo(() => {
     const margin = 10;
@@ -143,9 +164,51 @@ export function BlockVoicePopover({
     return { left, top };
   }, [anchorRect]);
 
+  const blockRecommendedVoices = useMemo(() => {
+    if (!detectedLang) return recommendedVoices;
+    const allEdge = [...recommendedVoices, ...otherVoices].filter(
+      (v, idx, arr) =>
+        v.status !== "Local" &&
+        arr.findIndex((x) => x.shortName === v.shortName) === idx
+    );
+    const langMatched = allEdge.filter((v) =>
+      v.locale.toLowerCase().startsWith(detectedLang)
+    );
+    if (langMatched.length === 0) return recommendedVoices;
+    // Prefer voices that have curated profiles (or Multilingual/Neural popular voices)
+    return [...langMatched]
+      .sort((a, b) => {
+        const aRec = recommendedVoices.some((r) => r.shortName === a.shortName) ? 0 : 1;
+        const bRec = recommendedVoices.some((r) => r.shortName === b.shortName) ? 0 : 1;
+        if (aRec !== bRec) return aRec - bRec;
+        const aMulti = a.shortName.includes("Multilingual") ? 0 : 1;
+        const bMulti = b.shortName.includes("Multilingual") ? 0 : 1;
+        return aMulti - bMulti;
+      })
+      .slice(0, 16);
+  }, [detectedLang, recommendedVoices, otherVoices]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const match = (v: VoiceInfo) => {
+      if (quickFilter === "zh" && !v.locale.toLowerCase().startsWith("zh")) {
+        return false;
+      }
+      if (quickFilter === "en" && !v.locale.toLowerCase().startsWith("en")) {
+        return false;
+      }
+      if (quickFilter === "ja" && !v.locale.toLowerCase().startsWith("ja")) {
+        return false;
+      }
+      if (quickFilter === "ko" && !v.locale.toLowerCase().startsWith("ko")) {
+        return false;
+      }
+      if (quickFilter === "female" && v.gender.toLowerCase() !== "female") {
+        return false;
+      }
+      if (quickFilter === "male" && v.gender.toLowerCase() !== "male") {
+        return false;
+      }
       if (!q) return true;
       const meta = getVoiceDisplayMeta(v, voiceAliases, locale);
       return (
@@ -158,17 +221,21 @@ export function BlockVoicePopover({
       );
     };
     return {
+      myvoices: myVoices.filter(match),
       favorites: favoriteVoices.filter(match),
       recent: recentVoices.filter(match),
-      recommended: recommendedVoices.filter(match),
-      all: [...recommendedVoices, ...otherVoices].filter(match),
+      recommended: blockRecommendedVoices.filter(match),
+      all: [...myVoices, ...recommendedVoices, ...otherVoices].filter(match),
     };
   }, [
+    myVoices,
     favoriteVoices,
     recentVoices,
+    blockRecommendedVoices,
     recommendedVoices,
     otherVoices,
     query,
+    quickFilter,
     voiceAliases,
     locale,
   ]);
@@ -178,6 +245,7 @@ export function BlockVoicePopover({
       const seen = new Set<string>();
       const out: VoiceInfo[] = [];
       for (const v of [
+        ...filtered.myvoices,
         ...filtered.favorites,
         ...filtered.recent,
         ...filtered.recommended,
@@ -191,6 +259,8 @@ export function BlockVoicePopover({
       return out;
     }
     switch (activeTab) {
+      case "myvoices":
+        return filtered.myvoices;
       case "favorites":
         return filtered.favorites;
       case "recent":
@@ -198,14 +268,45 @@ export function BlockVoicePopover({
       case "recommended":
         return filtered.recommended;
       case "all":
-        return filtered.all;
+        return filtered.all.slice(0, 60);
     }
   }, [query, activeTab, filtered]);
 
+  const langTagLabel =
+    detectedLang === "ja"
+      ? locale === "zh-CN"
+        ? "日语"
+        : "JA"
+      : detectedLang === "ko"
+        ? locale === "zh-CN"
+          ? "韩语"
+          : "KO"
+        : detectedLang === "en"
+          ? "EN"
+          : detectedLang === "zh"
+            ? locale === "zh-CN"
+              ? "中文"
+              : "ZH"
+            : null;
+
   const tabs: Array<{ id: VoiceTab; label: string; count?: number }> = [
+    ...(myVoices.length > 0
+      ? [
+          {
+            id: "myvoices" as const,
+            label: locale === "zh-CN" ? "我的" : "Mine",
+            count: myVoices.length,
+          },
+        ]
+      : []),
     { id: "favorites", label: favoritesTabLabel, count: favoriteVoices.length },
     { id: "recent", label: recentTabLabel, count: recentVoices.length },
-    { id: "recommended", label: recommendedTabLabel },
+    {
+      id: "recommended",
+      label: langTagLabel
+        ? `${recommendedTabLabel}·${langTagLabel}`
+        : recommendedTabLabel,
+    },
     { id: "all", label: allTabLabel, count: voices.length },
   ];
 
@@ -314,7 +415,7 @@ export function BlockVoicePopover({
       {/* Category tabs */}
       {!query.trim() && (
         <div
-          className="grid grid-cols-4 gap-1 border-b px-2 py-1.5"
+          className="flex items-center gap-1 border-b px-2 py-1.5"
           style={{ borderColor: "var(--border-subtle)" }}
         >
           {tabs.map((tab) => {
@@ -323,8 +424,12 @@ export function BlockVoicePopover({
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className="flex items-center justify-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium transition"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setActiveTab(tab.id);
+                }}
+                className="flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-md px-2 py-1.5 text-[11px] font-medium transition"
                 style={{
                   backgroundColor: isActive
                     ? "var(--nav-active-bg)"
@@ -334,6 +439,9 @@ export function BlockVoicePopover({
                     : "var(--text-muted)",
                 }}
               >
+                {tab.id === "myvoices" && (
+                  <Mic className="h-2.5 w-2.5 shrink-0 text-teal-400" />
+                )}
                 {tab.id === "favorites" && (
                   <Star
                     className={`h-2.5 w-2.5 shrink-0 ${
@@ -350,6 +458,47 @@ export function BlockVoicePopover({
           })}
         </div>
       )}
+
+      {/* Quick Language & Voice Type Filter Pills */}
+      <div
+        className="flex flex-wrap items-center gap-1.5 border-b px-2.5 py-2"
+        style={{ borderColor: "var(--border-subtle)" }}
+      >
+        {(
+          [
+            { id: "all", label: locale === "zh-CN" ? "全部" : "All" },
+            { id: "zh", label: "中文" },
+            { id: "en", label: "EN" },
+            { id: "ja", label: "日本語" },
+            { id: "ko", label: "한국어" },
+            { id: "female", label: locale === "zh-CN" ? "女声" : "Female" },
+            { id: "male", label: locale === "zh-CN" ? "男声" : "Male" },
+          ] as const
+        ).map((pill) => {
+          const active = quickFilter === pill.id;
+          return (
+            <button
+              key={pill.id}
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setQuickFilter(pill.id);
+                if (pill.id !== "all" && activeTab !== "all" && !query.trim()) {
+                  setActiveTab("all");
+                }
+              }}
+              className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                active
+                  ? "bg-teal-500/20 text-teal-400 ring-1 ring-teal-500/40"
+                  : "text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              {pill.label}
+            </button>
+          );
+        })}
+      </div>
 
       {/* Voice list */}
       <div className="max-h-60 overflow-y-auto p-1.5">
@@ -379,11 +528,13 @@ export function BlockVoicePopover({
               >
                 <button
                   type="button"
-                  onClick={() => {
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
                     onSelectVoice(v.shortName);
                     onClose();
                   }}
-                  className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1 text-left"
                 >
                   <span className="flex h-4 w-4 shrink-0 items-center justify-center">
                     {isSelected && (

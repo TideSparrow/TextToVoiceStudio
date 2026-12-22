@@ -1386,17 +1386,13 @@ pub fn capture_selected_text() -> Option<String> {
         if event_type == K_CG_EVENT_KEY_DOWN {
             let keycode =
                 unsafe { CGEventGetIntegerValueField(event, K_CG_KEYBOARD_EVENT_KEYCODE) };
-            if keycode == K_VK_ESCAPE {
-                let visible = ctx.state.orb_visible.load(Ordering::Relaxed)
-                    || ctx
-                        .app
-                        .get_webview_window(QUICK_READ_WINDOW_LABEL)
-                        .and_then(|w| w.is_visible().ok())
-                        .unwrap_or(false);
-                if visible {
-                    let _ = ctx.app.emit_to(QUICK_READ_WINDOW_LABEL, "quick-read:dismiss", ());
-                    hide_orb_without_activating_main(&ctx.app, &ctx.state);
-                }
+            if keycode == K_VK_ESCAPE && ctx.state.orb_visible.load(Ordering::Relaxed) {
+                let app_h = ctx.app.clone();
+                let st = ctx.state.clone();
+                std::thread::spawn(move || {
+                    let _ = app_h.emit_to(QUICK_READ_WINDOW_LABEL, "quick-read:dismiss", ());
+                    hide_orb_without_activating_main(&app_h, &st);
+                });
             }
             return event;
         }
@@ -1411,25 +1407,9 @@ pub fn capture_selected_text() -> Option<String> {
         }
 
         if event_type == K_CG_EVENT_LEFT_MOUSE_UP {
-            // Ignore clicks inside our own floating orb or focused main window
-            if let Some(orb_win) = ctx.app.get_webview_window(QUICK_READ_WINDOW_LABEL) {
-                if point_inside_window(&orb_win, pt.x, pt.y) {
-                    return event;
-                }
-            }
-
-            let settings = ctx.state.get_settings();
-            if !settings.enabled {
-                return event;
-            }
-            if let Some(main_win) = ctx.app.get_webview_window("main") {
-                if main_win.is_focused().unwrap_or(false)
-                    && point_inside_window(&main_win, pt.x, pt.y)
-                {
-                    return event;
-                }
-            }
-
+            // IMPORTANT: Never call Tauri window geometry/focus getters (which dispatch_sync
+            // to the macOS main thread) inside an active CGEventTap callback — doing so stalls
+            // every mouse-up event system-wide and causes missed/double clicks.
             let click_count =
                 unsafe { CGEventGetIntegerValueField(event, K_CG_MOUSE_EVENT_CLICK_STATE) };
             let down_info = ctx
@@ -1451,6 +1431,23 @@ pub fn capture_selected_text() -> Option<String> {
                 let x = pt.x;
                 let y = pt.y;
                 std::thread::spawn(move || {
+                    if !st.get_settings().enabled {
+                        return;
+                    }
+                    // Ignore selections/double-clicks inside our own floating orb or focused main window
+                    if let Some(orb_win) = app_h.get_webview_window(QUICK_READ_WINDOW_LABEL) {
+                        if point_inside_window(&orb_win, x, y) {
+                            return;
+                        }
+                    }
+                    if let Some(main_win) = app_h.get_webview_window("main") {
+                        if main_win.is_focused().unwrap_or(false)
+                            && point_inside_window(&main_win, x, y)
+                        {
+                            return;
+                        }
+                    }
+
                     // Let target app finalize selection range
                     std::thread::sleep(Duration::from_millis(80));
                     if !st.get_settings().enabled {

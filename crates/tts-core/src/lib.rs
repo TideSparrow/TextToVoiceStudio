@@ -1,6 +1,7 @@
 pub mod aligner;
 pub mod drm;
 pub mod edge;
+pub mod engine;
 pub mod error;
 pub mod export;
 pub mod mcp_history;
@@ -11,6 +12,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use aligner::{align_block_cues, Cue};
 use edge::{generate_mp3_silence, BoundaryEvent, EdgeTtsClient, SynthesizeRequest};
+use engine::{
+    detect_local_unsupported_language, is_local_voice, LocalSynthesisContext, LocalTtsClient,
+};
 use error::{Result, TtsError};
 use export::{to_cues_json, to_srt, to_vtt, CuesManifest};
 use futures_util::stream::{FuturesUnordered, StreamExt};
@@ -73,6 +77,34 @@ pub async fn synthesize_markdown_document_with_progress<F>(
     options: &ParseOptions,
     cache: &mut HashMap<String, CachedBlockAudio>,
     cancel: Option<&AtomicBool>,
+    on_progress: F,
+) -> Result<DocumentSynthesisResult>
+where
+    F: FnMut(SynthesisProgress),
+{
+    synthesize_markdown_document_with_router(
+        client,
+        None,
+        title,
+        markdown,
+        options,
+        cache,
+        cancel,
+        on_progress,
+    )
+    .await
+}
+
+/// Multi-engine Markdown synthesis: routes `local:<id>` blocks to the local voice cloning engine
+/// (when `local_ctx` is provided) and all other blocks to Microsoft Edge Neural TTS.
+pub async fn synthesize_markdown_document_with_router<F>(
+    client: &EdgeTtsClient,
+    local_ctx: Option<&LocalSynthesisContext>,
+    title: &str,
+    markdown: &str,
+    options: &ParseOptions,
+    cache: &mut HashMap<String, CachedBlockAudio>,
+    cancel: Option<&AtomicBool>,
     mut on_progress: F,
 ) -> Result<DocumentSynthesisResult>
 where
@@ -119,7 +151,9 @@ where
     });
 
     if !missing_indices.is_empty() {
+        let local_client = LocalTtsClient::new();
         let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(3));
+        let local_sem = std::sync::Arc::new(tokio::sync::Semaphore::new(1));
         let mut futs = FuturesUnordered::new();
 
         for idx in missing_indices {
@@ -132,15 +166,38 @@ where
                 volume: "+0%".to_string(),
             };
             let hash = block.content_hash.clone();
-            let permit_sem = sem.clone();
+            let permit_sem = if is_local_voice(&req.voice) {
+                local_sem.clone()
+            } else {
+                sem.clone()
+            };
+            let local_client_ref = local_client.clone();
 
             futs.push(async move {
                 let _permit = permit_sem.acquire_owned().await.expect("semaphore closed");
                 if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
                     return (hash, Err(TtsError::Cancelled));
                 }
-                // `EdgeTtsClient::synthesize` handles automatic long-text chunking and per-chunk retries.
-                let res = client.synthesize(&req).await;
+                let res = if is_local_voice(&req.voice) {
+                    if let Some((_lang, fallback_voice)) =
+                        detect_local_unsupported_language(&req.text)
+                    {
+                        let mut fallback_req = req.clone();
+                        fallback_req.voice = fallback_voice.to_string();
+                        client.synthesize(&fallback_req).await
+                    } else {
+                        match local_ctx {
+                            Some(ctx) => local_client_ref.synthesize(ctx, &req).await,
+                            None => Err(TtsError::InvalidRequest(format!(
+                                "Voice '{}' requires the Local Voice engine. Please enable and start it in Settings -> Local Voice & Clone.",
+                                req.voice
+                            ))),
+                        }
+                    }
+                } else {
+                    // `EdgeTtsClient::synthesize` handles automatic long-text chunking and per-chunk retries.
+                    client.synthesize(&req).await
+                };
                 (hash, res)
             });
         }
