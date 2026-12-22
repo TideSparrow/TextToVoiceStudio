@@ -30,6 +30,7 @@ import {
   shortVoiceLabel,
   updateQuickReadSettingsBridge,
 } from "../lib/quickReadBridge";
+import { listLocalVoicesBridge } from "../lib/localVoiceBridge";
 import type {
   QuickReadSelectionPayload,
   QuickReadSettings,
@@ -84,6 +85,7 @@ export function QuickReadOrbApp() {
   const [selectedText, setSelectedText] = useState<string>("");
   const [detectedLang, setDetectedLang] = useState<"zh" | "ja" | "ko" | "en">("zh");
   const [activeVoice, setActiveVoice] = useState<string>("zh-CN-XiaoxiaoNeural");
+  const [localVoiceNames, setLocalVoiceNames] = useState<Record<string, string>>({});
   const [errorMsg, setErrorMsg] = useState<string>("");
   const [noticeMsg, setNoticeMsg] = useState<string>("");
   const noticeTimerRef = useRef<number | null>(null);
@@ -302,8 +304,22 @@ export function QuickReadOrbApp() {
     stopAudioRef.current = stopAudio;
   }, [applySelectionPayload, handleClose, stopAudio]);
 
-  // Load initial settings, hydrate latest selection & subscribe to Tauri events (mount-only)
+  // Load initial settings, local voice display names, hydrate latest selection & subscribe to Tauri events (mount-only)
   useEffect(() => {
+    const refreshLocalNames = () => {
+      listLocalVoicesBridge()
+        .then((profiles) => {
+          const map: Record<string, string> = {};
+          for (const p of profiles) {
+            map[p.id] = p.name;
+            map[`local:${p.id}`] = p.name;
+          }
+          setLocalVoiceNames(map);
+        })
+        .catch(() => {});
+    };
+    refreshLocalNames();
+
     getQuickReadSettingsBridge()
       .then((s) => {
         setSettings(s);
@@ -349,6 +365,12 @@ export function QuickReadOrbApp() {
 
     listen<QuickReadSettings>("quick-read:settings-updated", (event) => {
       setSettings(event.payload);
+      if (
+        event.payload.zhVoice?.startsWith("local:") ||
+        event.payload.enVoice?.startsWith("local:")
+      ) {
+        refreshLocalNames();
+      }
     }).then((fn) => {
       unlistenSettings = fn;
     });
@@ -389,23 +411,18 @@ export function QuickReadOrbApp() {
     // Always fetch the latest selection from backend first so we never read stale React state
     // if the WebView event arrived slightly late or while backgrounded.
     let text = selectedText.trim();
-    let voice = activeVoice;
-    let lang = detectedLang;
-
     const latest = await getQuickReadLatestSelectionBridge().catch(() => null);
     if (latest?.text?.trim()) {
-      const freshText = latest.text.trim();
-      if (freshText !== text) {
-        const resolved = resolveVoiceForText(freshText, settingsRef.current);
-        text = freshText;
-        voice = resolved.voice;
-        lang = resolved.lang;
-        setSelectedText(freshText);
-        setActiveVoice(voice);
-        setDetectedLang(lang);
-      }
+      text = latest.text.trim();
     }
     if (!text) return;
+
+    const resolved = resolveVoiceForText(text, settingsRef.current);
+    const voice = resolved.voice;
+    const lang = resolved.lang;
+    setSelectedText(text);
+    setActiveVoice(voice);
+    setDetectedLang(lang);
 
     if (settingsRef.current.clickMode === "menu") {
       setViewState("menu");
@@ -547,8 +564,24 @@ export function QuickReadOrbApp() {
   };
 
   const handleStartDrag = (e: React.MouseEvent) => {
+    if (e.button !== 0) return;
     if ((e.target as HTMLElement).closest("button")) return;
-    getCurrentWindow().startDragging().catch(() => {});
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const cleanup = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", cleanup);
+      window.removeEventListener("blur", cleanup);
+    };
+    const onMove = (ev: MouseEvent) => {
+      if (Math.hypot(ev.clientX - startX, ev.clientY - startY) >= 4) {
+        cleanup();
+        getCurrentWindow().startDragging().catch(() => {});
+      }
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", cleanup, { once: true });
+    window.addEventListener("blur", cleanup, { once: true });
   };
 
   const handleForceDrag = (e: React.MouseEvent) => {
@@ -586,7 +619,7 @@ export function QuickReadOrbApp() {
             onClick={() => void handleOrbPrimaryClick()}
             title={
               settings.clickMode === "direct"
-                ? `点击立即朗读 (${shortVoiceLabel(activeVoice)})`
+                ? `点击立即朗读 (${shortVoiceLabel(activeVoice, localVoiceNames)})`
                 : "展开快捷选项"
             }
             className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition hover:scale-105 active:scale-95"
@@ -649,7 +682,7 @@ export function QuickReadOrbApp() {
               立即朗读
             </span>
             <span className="text-[11px] text-[var(--text-muted)]">
-              {shortVoiceLabel(activeVoice)}
+              {shortVoiceLabel(activeVoice, localVoiceNames)}
             </span>
           </button>
           <button
@@ -723,7 +756,7 @@ export function QuickReadOrbApp() {
             合成中…
           </span>
           <span className="max-w-[78px] truncate text-[11px] text-[var(--text-muted)]">
-            {shortVoiceLabel(activeVoice)}
+            {shortVoiceLabel(activeVoice, localVoiceNames)}
           </span>
           <button
             type="button"

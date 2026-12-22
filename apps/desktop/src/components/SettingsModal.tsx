@@ -121,6 +121,7 @@ interface SettingsModalProps {
   controlCls: string;
   inTauri: boolean;
   voices: VoiceInfo[];
+  myVoices?: VoiceInfo[];
   favoriteVoices?: VoiceInfo[];
   favoriteVoiceIds?: Set<string>;
   onToggleFavoriteVoice?: (shortName: string) => void;
@@ -164,6 +165,7 @@ export function SettingsModal({
   controlCls,
   inTauri,
   voices,
+  myVoices = [],
   favoriteVoices = [],
   favoriteVoiceIds,
   onToggleFavoriteVoice,
@@ -201,11 +203,21 @@ export function SettingsModal({
   const [clearingCache, setClearingCache] = useState(false);
 
   const zhVoices = useMemo(
-    () => voices.filter((v) => v.locale.toLowerCase().startsWith("zh")),
+    () =>
+      voices.filter(
+        (v) =>
+          v.shortName.startsWith("local:") ||
+          v.locale.toLowerCase().startsWith("zh")
+      ),
     [voices]
   );
   const enVoices = useMemo(
-    () => voices.filter((v) => v.locale.toLowerCase().startsWith("en")),
+    () =>
+      voices.filter(
+        (v) =>
+          v.shortName.startsWith("local:") ||
+          v.locale.toLowerCase().startsWith("en")
+      ),
     [voices]
   );
   const zhRecommendedVoices = useMemo(
@@ -2168,14 +2180,19 @@ export function SettingsModal({
                       </span>
                       <VoicePickerDropdown
                         voices={zhVoices.length > 0 ? zhVoices : voices}
-                        favoriteVoices={favoriteVoices.filter((v) =>
-                          v.locale.toLowerCase().startsWith("zh")
+                        myVoices={myVoices}
+                        onOpenRecordMyVoice={onOpenRecordMyVoice}
+                        favoriteVoices={favoriteVoices.filter(
+                          (v) =>
+                            v.shortName.startsWith("local:") ||
+                            v.locale.toLowerCase().startsWith("zh")
                         )}
                         favoriteVoiceIds={favoriteVoiceIds}
                         recentVoices={[]}
                         recommendedVoices={zhRecommendedVoices}
                         otherVoices={zhVoices.filter(
                           (v) =>
+                            !v.shortName.startsWith("local:") &&
                             !zhRecommendedVoices.some(
                               (r) => r.shortName === v.shortName
                             )
@@ -2225,14 +2242,19 @@ export function SettingsModal({
                       </span>
                       <VoicePickerDropdown
                         voices={enVoices.length > 0 ? enVoices : voices}
-                        favoriteVoices={favoriteVoices.filter((v) =>
-                          v.locale.toLowerCase().startsWith("en")
+                        myVoices={myVoices}
+                        onOpenRecordMyVoice={onOpenRecordMyVoice}
+                        favoriteVoices={favoriteVoices.filter(
+                          (v) =>
+                            v.shortName.startsWith("local:") ||
+                            v.locale.toLowerCase().startsWith("en")
                         )}
                         favoriteVoiceIds={favoriteVoiceIds}
                         recentVoices={[]}
                         recommendedVoices={enRecommendedVoices}
                         otherVoices={enVoices.filter(
                           (v) =>
+                            !v.shortName.startsWith("local:") &&
                             !enRecommendedVoices.some(
                               (r) => r.shortName === v.shortName
                             )

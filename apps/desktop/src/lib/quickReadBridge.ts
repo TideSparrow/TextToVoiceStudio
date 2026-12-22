@@ -57,7 +57,14 @@ export function resolveVoiceForText(
   return { voice, lang, label: shortVoiceLabel(voice) };
 }
 
-export function shortVoiceLabel(voiceShortName: string): string {
+export function shortVoiceLabel(
+  voiceShortName: string,
+  localVoiceNames?: Record<string, string>
+): string {
+  if (voiceShortName.startsWith("local:")) {
+    const id = voiceShortName.slice("local:".length);
+    return localVoiceNames?.[voiceShortName] || localVoiceNames?.[id] || "我的声音";
+  }
   const parts = voiceShortName.split("-");
   const raw = parts[parts.length - 1] || voiceShortName;
   return raw.replace(/MultilingualNeural$/i, "").replace(/Neural$/i, "");

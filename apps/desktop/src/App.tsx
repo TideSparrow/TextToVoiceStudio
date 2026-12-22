@@ -469,16 +469,33 @@ export default function App() {
     const target = e.target as HTMLElement | null;
     if (
       target?.closest(
-        "button, input, select, option, textarea, a, [data-no-drag]"
+        "button, input, select, option, textarea, a, label, [role='button'], [role='tab'], [role='switch'], [role='menuitem'], [role='option'], [data-no-drag]"
       )
     ) {
       return;
     }
     if (e.detail === 2) {
       void getCurrentWindow().toggleMaximize();
-    } else {
-      void getCurrentWindow().startDragging();
+      return;
     }
+    // Only enter native window drag after a 4px pointer movement so accidental
+    // clicks near header/sidebar button edges are never swallowed by macOS drag loops.
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const cleanup = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", cleanup);
+      window.removeEventListener("blur", cleanup);
+    };
+    const onMove = (ev: globalThis.MouseEvent) => {
+      if (Math.hypot(ev.clientX - startX, ev.clientY - startY) >= 4) {
+        cleanup();
+        void getCurrentWindow().startDragging();
+      }
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", cleanup, { once: true });
+    window.addEventListener("blur", cleanup, { once: true });
   }
 
   useEffect(() => {
@@ -519,11 +536,14 @@ export default function App() {
   }, [inTauri]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem("ets-docs-v1", JSON.stringify(docs));
-    } catch {
-      // Ignore storage quota issues
-    }
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem("ets-docs-v1", JSON.stringify(docs));
+      } catch {
+        // Ignore storage quota issues
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
   }, [docs]);
 
   useEffect(() => {
@@ -570,9 +590,42 @@ export default function App() {
     );
   }
 
+  function syncHeaderVoiceToQuickRead(shortName: string) {
+    if (!inTauri || !quickReadSettingsLoaded) return;
+    const cur = quickReadSettingsRef.current;
+    let next: QuickReadSettings | null = null;
+
+    if (shortName.startsWith("local:")) {
+      if (cur.zhVoice !== shortName || cur.enVoice !== shortName) {
+        next = { ...cur, zhVoice: shortName, enVoice: shortName };
+      }
+    } else {
+      const voiceInfo = allVoices.find((v) => v.shortName === shortName);
+      const loc = (voiceInfo?.locale || shortName).toLowerCase();
+      if (loc.startsWith("zh") && cur.zhVoice !== shortName) {
+        next = { ...cur, zhVoice: shortName };
+      } else if (loc.startsWith("en") && cur.enVoice !== shortName) {
+        next = { ...cur, enVoice: shortName };
+      } else if (loc.startsWith("ja") && cur.jaVoice !== shortName) {
+        next = { ...cur, jaVoice: shortName };
+      } else if (loc.startsWith("ko") && cur.koVoice !== shortName) {
+        next = { ...cur, koVoice: shortName };
+      }
+    }
+
+    if (next) {
+      quickReadSettingsRef.current = next;
+      setQuickReadSettings(next);
+      updateQuickReadSettingsBridge(next)
+        .then((p) => setQuickReadPermissions(p))
+        .catch(() => {});
+    }
+  }
+
   function handleSelectVoice(shortName: string) {
     setSelectedVoice(shortName);
     recordRecentVoice(shortName);
+    syncHeaderVoiceToQuickRead(shortName);
   }
 
   const favoriteVoiceSet = useMemo(
@@ -661,6 +714,29 @@ export default function App() {
       .then((p) => setQuickReadPermissions(p))
       .catch(() => {});
   }, [inTauri, theme, quickReadSettingsLoaded]);
+
+  // If the user already had a local personal voice selected in Header on startup and
+  // Quick Read is still on factory default Edge voices, align Quick Read automatically.
+  useEffect(() => {
+    if (!inTauri || !quickReadSettingsLoaded) return;
+    if (!selectedVoice.startsWith("local:")) return;
+    const latest = quickReadSettingsRef.current;
+    if (
+      latest.zhVoice === DEFAULT_QUICK_READ_SETTINGS.zhVoice &&
+      latest.enVoice === DEFAULT_QUICK_READ_SETTINGS.enVoice
+    ) {
+      const next: QuickReadSettings = {
+        ...latest,
+        zhVoice: selectedVoice,
+        enVoice: selectedVoice,
+      };
+      quickReadSettingsRef.current = next;
+      setQuickReadSettings(next);
+      updateQuickReadSettingsBridge(next)
+        .then((p) => setQuickReadPermissions(p))
+        .catch(() => {});
+    }
+  }, [inTauri, quickReadSettingsLoaded, selectedVoice]);
 
   // Listen for Quick Read clippings sent from the floating orb
   useEffect(() => {
@@ -1053,16 +1129,19 @@ export default function App() {
     audio.playbackRate = SPEEDS[playbackSpeedIdx];
   }, [playbackSpeedIdx, synthesis]);
 
-  // 60fps smooth playhead sync for real MP3 playback (HTMLAudio onTimeUpdate only ticks ~4Hz)
+  // Throttled ~15fps playhead sync for real MP3 playback (avoids 60fps full-App re-renders
+  // while keeping waveform scrubbing & sentence highlighting smooth and clicks instant)
   useEffect(() => {
     if (audioRafRef.current !== null) {
       cancelAnimationFrame(audioRafRef.current);
       audioRafRef.current = null;
     }
     if (!isPlaying || !synthesis || synthesis.isSimulated) return;
-    const tick = () => {
+    let lastCommit = 0;
+    const tick = (now: number) => {
       const audio = audioRef.current;
-      if (audio && !audio.paused && scrubRatio === null) {
+      if (audio && !audio.paused && scrubRatio === null && now - lastCommit >= 66) {
+        lastCommit = now;
         setCurrentTime(audio.currentTime);
       }
       if (audio && !audio.paused) {
@@ -2153,7 +2232,7 @@ export default function App() {
         <audio
           ref={audioRef}
           src={synthesis.audioUrl}
-          onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+          onSeeked={(e) => setCurrentTime(e.currentTarget.currentTime)}
           onEnded={() => setIsPlaying(false)}
         />
       )}
@@ -2528,7 +2607,7 @@ export default function App() {
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div data-no-drag className="flex flex-wrap items-center gap-2">
             {/* Custom Voice Picker with Favorites, Recent History + Inline Audition */}
             <VoicePickerDropdown
               voices={allVoices}
@@ -4729,7 +4808,8 @@ export default function App() {
         onInstallUpdate={() => void handleInstallUpdate()}
         controlCls={controlCls}
         inTauri={inTauri}
-        voices={voices}
+        voices={allVoices}
+        myVoices={myVoiceInfos}
         favoriteVoices={favoriteVoices}
         favoriteVoiceIds={favoriteVoiceSet}
         onToggleFavoriteVoice={toggleFavoriteVoice}

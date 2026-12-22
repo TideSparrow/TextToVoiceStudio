@@ -122,7 +122,10 @@ export function VoicePickerDropdown({
       }
       return prev;
     });
-    window.setTimeout(() => searchInputRef.current?.focus(), 20);
+    const focusTimer = window.setTimeout(
+      () => searchInputRef.current?.focus(),
+      20
+    );
 
     function handleOutsideClick(e: globalThis.MouseEvent) {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
@@ -136,10 +139,12 @@ export function VoicePickerDropdown({
     document.addEventListener("mousedown", handleOutsideClick);
     document.addEventListener("keydown", handleKeyDown);
     return () => {
+      window.clearTimeout(focusTimer);
       document.removeEventListener("mousedown", handleOutsideClick);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [open, favoriteVoices.length, recentVoices.length]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const hasSearch = query.trim().length > 0;
 
@@ -256,11 +261,12 @@ export function VoicePickerDropdown({
       >
         <button
           type="button"
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
             onSelect(v.shortName);
             setOpen(false);
           }}
-          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
         >
           <span className="flex h-4 w-4 shrink-0 items-center justify-center">
             {isSelected ? (
@@ -297,6 +303,7 @@ export function VoicePickerDropdown({
           {onToggleFavorite && (
             <button
               type="button"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => {
                 e.stopPropagation();
                 onToggleFavorite(v.shortName);
@@ -316,6 +323,7 @@ export function VoicePickerDropdown({
           )}
           <button
             type="button"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={(e) => {
               e.stopPropagation();
               onPreview(v);

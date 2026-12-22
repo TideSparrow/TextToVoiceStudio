@@ -3,6 +3,22 @@
 All notable changes to **VoxFoundry** (formerly *Text to Voice Studio*) are documented here.
 The GitHub Release workflow automatically reads the matching `## vX.Y.Z` section from this file when publishing a release.
 
+## v0.6.4
+
+### What's Changed
+- **Quick Read Local Voice Cloning Support & Header Voice Sync**: Upgraded `quick_read_synthesize` to the full multi-engine pipeline (`synthesize_markdown_document_full`) with local voice routing (`local:<id>`), `ActiveLocalRequestGuard` idle protection, and custom pronunciation rules; selecting a voice in the main Header now automatically syncs the matching language's Quick Read voice (syncing both ZH & EN when selecting a local cloned voice, while keeping Japanese/Korean Edge fallbacks), added **My Voices** to `Settings → Quick Read`, and display friendly local voice names in the floating orb.
+- **App-Wide Click Responsiveness & Main-Thread Offloading (macOS / Desktop)**:
+  - Offloaded 18 heavy disk/subprocess Tauri commands (`load_doc_audio_cache`, `get_audio_cache_stats`, `detect_local_hardware`, `list_local_models`, `get_local_model_storage_stats`, `get_mcp_server_info`, `list_mcp_history`, local voice profile I/O, etc.) off the UI main thread via `async fn` + `spawn_blocking`.
+  - Added a 4px pointer-movement threshold before invoking native `startDragging()` on the Header, Sidebar, and Floating Orb plus `data-no-drag` on the Header controls bar so clicks near button edges are never swallowed by macOS drag loops.
+  - Throttled audio playback `setCurrentTime` updates to ~15fps (cutting root `<App />` re-renders by 75% during playback), debounced document `localStorage` persistence, fixed `VoicePickerDropdown` star-click search reset & focus-blur click drops, and added a lock-free `main_focused` atomic guard in `quick_read.rs` to eliminate synchronous main-thread geometry queries on double-click/drag inside the studio.
+
+### 更新说明
+- **划词配音全面支持「我的声音」并与顶栏音色联动**：后端 `quick_read_synthesize` 升级为完整多引擎管线，正式支持 `local:<id>` 本地克隆音色、空闲回收保护锁与自定义发音词典；在主窗口 Header 切换音色时自动同步更新对应语种的划词音色（选中本地个人音色时同步中/英文，保留日/韩语微软兜底），「设置 → 划词配音」现可直接选择「我的声音」，悬浮球正确显示个人音色名称。
+- **全软件点击流畅度与防吞点击深度优化**：
+  - 将 18 个涉及磁盘遍历、音频缓存读写与子进程探测的同步 Tauri 命令全部异步化并移至后台线程池（`spawn_blocking`），彻底消除切换文档、打开设置和窗口获焦时的主线程卡顿。
+  - 顶栏、侧栏与悬浮球的窗口拖拽改为 **移动 ≥ 4px 阈值后触发**，并为顶栏右侧控件区增加 `data-no-drag`，避免点击按钮边缘或语言切换器时误触发系统拖拽吞掉点击。
+  - 播放期间进度同步节流至 ~15fps（大幅降低主界面重渲染开销），文档持久化增加 300ms 防抖；修复音色下拉框点击收藏清空搜索词及失焦丢点击问题；划词监听器新增无锁前台焦点判断，消除在主窗口内连点/微拖时的主线程几何查询开销。
+
 ## v0.6.3
 
 ### What's Changed

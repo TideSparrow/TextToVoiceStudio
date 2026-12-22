@@ -33,7 +33,7 @@ use tts_core::{
     pronunciation::{
         apply_pronunciation_rules, compute_rules_fingerprint, PronunciationRule,
     },
-    synthesize_markdown_document, synthesize_markdown_document_full, CachedBlockAudio,
+    synthesize_markdown_document_full, CachedBlockAudio,
     DocumentSynthesisSummary,
 };
 
@@ -188,8 +188,10 @@ fn load_pronunciation_rules(app: &tauri::AppHandle) -> Vec<PronunciationRule> {
 }
 
 #[tauri::command]
-fn get_pronunciation_rules(app: tauri::AppHandle) -> Vec<PronunciationRule> {
-    load_pronunciation_rules(&app)
+async fn get_pronunciation_rules(app: tauri::AppHandle) -> Vec<PronunciationRule> {
+    tauri::async_runtime::spawn_blocking(move || load_pronunciation_rules(&app))
+        .await
+        .unwrap_or_default()
 }
 
 #[tauri::command]
@@ -467,47 +469,72 @@ async fn synthesize_batch_document(
 }
 
 #[tauri::command]
-fn load_doc_audio_cache(
+async fn load_doc_audio_cache(
     app: tauri::AppHandle,
     input: LoadDocAudioCacheInput,
 ) -> Option<SynthesizeDocumentResponse> {
-    let content_hash = audio_cache::compute_content_hash(
-        &input.markdown,
-        &input.default_voice,
-        &input.default_rate,
-        &input.default_pitch,
-    );
-    let cached = audio_cache::load_by_hash(&app, &content_hash)?;
-    Some(SynthesizeDocumentResponse {
-        audio_base64: BASE64.encode(&cached.audio_mp3),
-        summary: cached.summary,
+    tauri::async_runtime::spawn_blocking(move || {
+        let rules = load_pronunciation_rules(&app);
+        let rules_fp = compute_rules_fingerprint(&rules);
+        let pitch_with_rules = if rules_fp.is_empty() {
+            input.default_pitch.clone()
+        } else {
+            format!("{}#r:{rules_fp}", input.default_pitch)
+        };
+        let content_hash = audio_cache::compute_content_hash(
+            &input.markdown,
+            &input.default_voice,
+            &input.default_rate,
+            &pitch_with_rules,
+        );
+        let cached = audio_cache::load_by_hash(&app, &content_hash)?;
+        Some(SynthesizeDocumentResponse {
+            audio_base64: BASE64.encode(&cached.audio_mp3),
+            summary: cached.summary,
+        })
     })
+    .await
+    .ok()
+    .flatten()
 }
 
 #[tauri::command]
-fn delete_doc_audio_cache(app: tauri::AppHandle, doc_id: String) {
-    audio_cache::delete_by_doc_id(&app, &doc_id);
+async fn delete_doc_audio_cache(app: tauri::AppHandle, doc_id: String) {
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        audio_cache::delete_by_doc_id(&app, &doc_id);
+    })
+    .await;
 }
 
 #[tauri::command]
-fn get_audio_cache_stats(app: tauri::AppHandle) -> audio_cache::AudioCacheStats {
-    audio_cache::get_stats(&app)
+async fn get_audio_cache_stats(app: tauri::AppHandle) -> Result<audio_cache::AudioCacheStats, String> {
+    tauri::async_runtime::spawn_blocking(move || audio_cache::get_stats(&app))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))
 }
 
 #[tauri::command]
-fn update_audio_cache_settings(
+async fn update_audio_cache_settings(
     app: tauri::AppHandle,
     settings: audio_cache::AudioCacheSettings,
-) -> audio_cache::AudioCacheStats {
-    audio_cache::save_settings(&app, &settings);
-    audio_cache::enforce_size_limit(&app, &settings);
-    audio_cache::get_stats(&app)
+) -> Result<audio_cache::AudioCacheStats, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        audio_cache::save_settings(&app, &settings);
+        audio_cache::enforce_size_limit(&app, &settings);
+        audio_cache::get_stats(&app)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))
 }
 
 #[tauri::command]
-fn clear_audio_cache(app: tauri::AppHandle) -> audio_cache::AudioCacheStats {
-    audio_cache::clear_cache(&app);
-    audio_cache::get_stats(&app)
+async fn clear_audio_cache(app: tauri::AppHandle) -> Result<audio_cache::AudioCacheStats, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        audio_cache::clear_cache(&app);
+        audio_cache::get_stats(&app)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))
 }
 
 #[derive(Debug, Deserialize)]
@@ -846,37 +873,41 @@ fn inspect_client_status(target: &ClientTarget) -> McpClientStatus {
 }
 
 #[tauri::command]
-fn get_mcp_server_info() -> McpServerInfo {
-    let (binary_path, binary_exists) = locate_mcp_binary();
-    let clients = known_mcp_clients()
-        .iter()
-        .map(inspect_client_status)
-        .collect();
+async fn get_mcp_server_info() -> Result<McpServerInfo, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let (binary_path, binary_exists) = locate_mcp_binary();
+        let clients = known_mcp_clients()
+            .iter()
+            .map(inspect_client_status)
+            .collect();
 
-    McpServerInfo {
-        binary_path: binary_path.display().to_string(),
-        binary_exists,
-        version: env!("CARGO_PKG_VERSION").to_string(),
-        tools: vec![
-            McpToolSummary {
-                name: "list_voices",
-                description: "List and filter 300+ free Microsoft Edge Neural voices by locale, gender, or keyword.",
-            },
-            McpToolSummary {
-                name: "synthesize_speech",
-                description: "Synthesize plain text into an MP3 file with optional SRT, VTT, and cues.json subtitles.",
-            },
-            McpToolSummary {
-                name: "synthesize_markdown",
-                description: "Batch-synthesize Markdown or multi-speaker scripts with SHA-256 incremental caching.",
-            },
-            McpToolSummary {
-                name: "parse_markdown_script",
-                description: "Dry-run Markdown parser showing resolved speech blocks, voices, and hashes.",
-            },
-        ],
-        clients,
-    }
+        McpServerInfo {
+            binary_path: binary_path.display().to_string(),
+            binary_exists,
+            version: env!("CARGO_PKG_VERSION").to_string(),
+            tools: vec![
+                McpToolSummary {
+                    name: "list_voices",
+                    description: "List and filter 300+ free Microsoft Edge Neural voices by locale, gender, or keyword.",
+                },
+                McpToolSummary {
+                    name: "synthesize_speech",
+                    description: "Synthesize plain text into an MP3 file with optional SRT, VTT, and cues.json subtitles.",
+                },
+                McpToolSummary {
+                    name: "synthesize_markdown",
+                    description: "Batch-synthesize Markdown or multi-speaker scripts with SHA-256 incremental caching.",
+                },
+                McpToolSummary {
+                    name: "parse_markdown_script",
+                    description: "Dry-run Markdown parser showing resolved speech blocks, voices, and hashes.",
+                },
+            ],
+            clients,
+        }
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))
 }
 
 #[tauri::command]
@@ -1151,31 +1182,44 @@ struct McpHistoryListResponse {
 }
 
 #[tauri::command]
-fn list_mcp_history() -> Result<McpHistoryListResponse, String> {
-    let history_path = default_shared_mcp_history_path()
-        .map(|p| p.display().to_string())
-        .unwrap_or_default();
-    let entries = load_shared_mcp_history()
-        .into_iter()
-        .map(|entry| {
-            let file_exists = PathBuf::from(&entry.audio_path).is_file();
-            McpHistoryItemView { entry, file_exists }
+async fn list_mcp_history() -> Result<McpHistoryListResponse, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let history_path = default_shared_mcp_history_path()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default();
+        let entries = load_shared_mcp_history()
+            .into_iter()
+            .map(|entry| {
+                let file_exists = PathBuf::from(&entry.audio_path).is_file();
+                McpHistoryItemView { entry, file_exists }
+            })
+            .collect();
+        Ok(McpHistoryListResponse {
+            history_path,
+            entries,
         })
-        .collect();
-    Ok(McpHistoryListResponse {
-        history_path,
-        entries,
     })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
 }
 
 #[tauri::command]
-fn delete_mcp_history_entry(id: String) -> Result<bool, String> {
-    delete_shared_mcp_history_entry(id.trim()).map_err(|e| format!("Failed to delete history entry: {e}"))
+async fn delete_mcp_history_entry(id: String) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        delete_shared_mcp_history_entry(id.trim())
+            .map_err(|e| format!("Failed to delete history entry: {e}"))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
 }
 
 #[tauri::command]
-fn clear_mcp_history() -> Result<(), String> {
-    clear_shared_mcp_history().map_err(|e| format!("Failed to clear MCP history: {e}"))
+async fn clear_mcp_history() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        clear_shared_mcp_history().map_err(|e| format!("Failed to clear MCP history: {e}"))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
 }
 
 #[tauri::command]
@@ -1442,8 +1486,16 @@ async fn quick_read_synthesize(
         return Err("Empty text".to_string());
     }
 
+    let rules = load_pronunciation_rules(&app);
+    let rules_fp = compute_rules_fingerprint(&rules);
     let pitch = "+0Hz".to_string();
-    let content_hash = audio_cache::compute_content_hash(trimmed, &voice, &rate, &pitch);
+    let pitch_with_rules = if rules_fp.is_empty() {
+        pitch.clone()
+    } else {
+        format!("{pitch}#r:{rules_fp}")
+    };
+    let content_hash =
+        audio_cache::compute_content_hash(trimmed, &voice, &rate, &pitch_with_rules);
 
     // 1. Check shared disk audio cache first (instant replay for repeated quick reads & docs)
     if let Some(cached) = audio_cache::load_by_hash(&app, &content_hash) {
@@ -1457,43 +1509,64 @@ async fn quick_read_synthesize(
         });
     }
 
-    // 2. Synthesize via markdown pipeline so the cached entry includes full sentence cues / SRT / VTT
-    // and can be replayed immediately in the main studio's "Quick Reads" library without re-synthesizing.
+    // 2. Synthesize via full multi-engine markdown pipeline (supports local:<id> voices,
+    // pronunciation rules, and full sentence cues / SRT / VTT for the main studio library).
     let options = ParseOptions {
         default_voice: voice.clone(),
         default_rate: rate.clone(),
         default_pitch: pitch,
     };
+    let parsed_blocks = parse_markdown_blocks(trimmed, &options);
+    let uses_local =
+        is_local_voice(&voice) || parsed_blocks.iter().any(|b| is_local_voice(&b.voice));
+    let _local_guard = uses_local
+        .then(|| local_voice::ActiveLocalRequestGuard::acquire(&state.local_voice));
+    let local_ctx = if uses_local {
+        Some(local_voice::build_local_synthesis_context(&app, &state.local_voice).await?)
+    } else {
+        None
+    };
+
     let mut cache_guard = state.cache.lock().await;
-    let doc_result = synthesize_markdown_document(
+    let doc_result = synthesize_markdown_document_full(
         &state.client,
+        local_ctx.as_ref(),
+        &rules,
         "Quick Read",
         trimmed,
         &options,
         &mut cache_guard,
+        None,
+        |_| {},
     )
     .await;
     drop(cache_guard);
 
-    if let Ok(result) = doc_result {
-        audio_cache::save_by_hash(
-            &app,
-            None,
-            &content_hash,
-            &result.audio_mp3,
-            &result.summary,
-        );
-        let duration_secs = result
-            .summary
-            .duration_secs
-            .max((result.audio_mp3.len() as f64 / 6000.0).max(1.0));
-        return Ok(QuickReadSynthResponse {
-            audio_base64: BASE64.encode(&result.audio_mp3),
-            duration_secs,
-        });
+    match doc_result {
+        Ok(result) => {
+            audio_cache::save_by_hash(
+                &app,
+                None,
+                &content_hash,
+                &result.audio_mp3,
+                &result.summary,
+            );
+            let duration_secs = result
+                .summary
+                .duration_secs
+                .max((result.audio_mp3.len() as f64 / 6000.0).max(1.0));
+            return Ok(QuickReadSynthResponse {
+                audio_base64: BASE64.encode(&result.audio_mp3),
+                duration_secs,
+            });
+        }
+        Err(err) if uses_local => {
+            return Err(err.to_string());
+        }
+        Err(_) => {}
     }
 
-    // Fallback to raw single-request synthesis if markdown parser produced no blocks
+    // Fallback to raw single-request Edge synthesis if markdown parser produced no blocks
     let req = SynthesizeRequest {
         text: trimmed.to_string(),
         voice,
@@ -1521,28 +1594,40 @@ async fn quick_read_synthesize(
 }
 
 #[tauri::command]
-fn detect_local_hardware(app: tauri::AppHandle) -> local_voice::LocalHardwareInfo {
-    local_voice::detect_hardware_info(&app)
+async fn detect_local_hardware(app: tauri::AppHandle) -> Result<local_voice::LocalHardwareInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || local_voice::detect_hardware_info(&app))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))
 }
 
 #[tauri::command]
-fn get_local_voice_config(app: tauri::AppHandle) -> local_voice::LocalVoiceConfig {
-    local_voice::load_config(&app)
+async fn get_local_voice_config(app: tauri::AppHandle) -> Result<local_voice::LocalVoiceConfig, String> {
+    tauri::async_runtime::spawn_blocking(move || local_voice::load_config(&app))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))
 }
 
 #[tauri::command]
-fn update_local_voice_config(
+async fn update_local_voice_config(
     app: tauri::AppHandle,
     config: local_voice::LocalVoiceConfig,
 ) -> Result<local_voice::LocalVoiceConfig, String> {
-    local_voice::save_config(&app, &config)?;
-    Ok(config)
+    tauri::async_runtime::spawn_blocking(move || {
+        local_voice::save_config(&app, &config)?;
+        Ok(config)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
 }
 
 #[tauri::command]
-fn list_local_models(app: tauri::AppHandle) -> Vec<local_voice::LocalModelInfo> {
-    let cfg = local_voice::load_config(&app);
-    local_voice::build_model_catalog(&app, &cfg)
+async fn list_local_models(app: tauri::AppHandle) -> Result<Vec<local_voice::LocalModelInfo>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let cfg = local_voice::load_config(&app);
+        local_voice::build_model_catalog(&app, &cfg)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))
 }
 
 #[tauri::command]
@@ -1563,8 +1648,12 @@ async fn install_local_model(
 }
 
 #[tauri::command]
-fn get_local_model_storage_stats(app: tauri::AppHandle) -> local_voice::LocalModelStorageStats {
-    local_voice::get_local_model_storage_stats(&app)
+async fn get_local_model_storage_stats(
+    app: tauri::AppHandle,
+) -> Result<local_voice::LocalModelStorageStats, String> {
+    tauri::async_runtime::spawn_blocking(move || local_voice::get_local_model_storage_stats(&app))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))
 }
 
 #[tauri::command]
@@ -1600,26 +1689,39 @@ async fn test_local_tts_endpoint(endpoint_url: String) -> Result<String, String>
 }
 
 #[tauri::command]
-fn list_local_voices(app: tauri::AppHandle) -> Result<Vec<LocalVoiceProfile>, String> {
-    local_voice::list_voice_profiles(&app)
+async fn list_local_voices(app: tauri::AppHandle) -> Result<Vec<LocalVoiceProfile>, String> {
+    tauri::async_runtime::spawn_blocking(move || local_voice::list_voice_profiles(&app))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))?
 }
 
 #[tauri::command]
-fn save_local_voice(
+async fn save_local_voice(
     app: tauri::AppHandle,
     input: local_voice::SaveLocalVoiceInput,
 ) -> Result<LocalVoiceProfile, String> {
-    local_voice::save_voice_profile(&app, input)
+    tauri::async_runtime::spawn_blocking(move || local_voice::save_voice_profile(&app, input))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))?
 }
 
 #[tauri::command]
-fn delete_local_voice(app: tauri::AppHandle, voice_id: String) -> Result<(), String> {
-    local_voice::delete_voice_profile(&app, &voice_id)
+async fn delete_local_voice(app: tauri::AppHandle, voice_id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || local_voice::delete_voice_profile(&app, &voice_id))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))?
 }
 
 #[tauri::command]
-fn read_local_voice_ref_audio(app: tauri::AppHandle, voice_id: String) -> Result<String, String> {
-    local_voice::read_voice_profile_audio_base64(&app, &voice_id)
+async fn read_local_voice_ref_audio(
+    app: tauri::AppHandle,
+    voice_id: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        local_voice::read_voice_profile_audio_base64(&app, &voice_id)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
 }
 
 #[tauri::command]
@@ -1741,14 +1843,21 @@ pub fn run() {
             {
                 use tauri::Manager;
                 if window.label() == "main" {
-                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                        if let Some(qr_state) =
-                            window.try_state::<quick_read::QuickReadState>()
-                        {
-                            if qr_state.get_settings().close_to_tray {
-                                api.prevent_close();
-                                let _ = window.hide();
+                    if let Some(qr_state) =
+                        window.try_state::<quick_read::QuickReadState>()
+                    {
+                        match event {
+                            tauri::WindowEvent::Focused(focused) => {
+                                qr_state.main_focused.store(*focused, Ordering::Relaxed);
                             }
+                            tauri::WindowEvent::CloseRequested { api, .. } => {
+                                if qr_state.get_settings().close_to_tray {
+                                    api.prevent_close();
+                                    qr_state.main_focused.store(false, Ordering::Relaxed);
+                                    let _ = window.hide();
+                                }
+                            }
+                            _ => {}
                         }
                     }
                 }

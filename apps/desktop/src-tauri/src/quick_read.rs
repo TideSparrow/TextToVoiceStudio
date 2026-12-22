@@ -103,6 +103,7 @@ pub struct QuickReadState {
     pub monitor_running: Arc<AtomicBool>,
     pub orb_busy_playing: Arc<AtomicBool>,
     pub orb_visible: Arc<AtomicBool>,
+    pub main_focused: Arc<AtomicBool>,
     pub escape_shortcut_registered: Arc<AtomicBool>,
     pub shortcut_registered: Arc<AtomicBool>,
     pub shortcut_error: Arc<StdMutex<Option<String>>>,
@@ -117,6 +118,7 @@ impl QuickReadState {
             monitor_running: Arc::new(AtomicBool::new(false)),
             orb_busy_playing: Arc::new(AtomicBool::new(false)),
             orb_visible: Arc::new(AtomicBool::new(false)),
+            main_focused: Arc::new(AtomicBool::new(true)),
             escape_shortcut_registered: Arc::new(AtomicBool::new(false)),
             shortcut_registered: Arc::new(AtomicBool::new(false)),
             shortcut_error: Arc::new(StdMutex::new(None)),
@@ -1434,17 +1436,17 @@ pub fn capture_selected_text() -> Option<String> {
                     if !st.get_settings().enabled {
                         return;
                     }
-                    // Ignore selections/double-clicks inside our own floating orb or focused main window
-                    if let Some(orb_win) = app_h.get_webview_window(QUICK_READ_WINDOW_LABEL) {
-                        if point_inside_window(&orb_win, x, y) {
-                            return;
-                        }
+                    // Fast lock-free exit when our own main studio window is focused —
+                    // avoids 6 synchronous main-thread geometry dispatches on every double-click/drag.
+                    if st.main_focused.load(Ordering::Relaxed) {
+                        return;
                     }
-                    if let Some(main_win) = app_h.get_webview_window("main") {
-                        if main_win.is_focused().unwrap_or(false)
-                            && point_inside_window(&main_win, x, y)
-                        {
-                            return;
+                    // Ignore selections/double-clicks inside our own floating orb
+                    if st.orb_visible.load(Ordering::Relaxed) {
+                        if let Some(orb_win) = app_h.get_webview_window(QUICK_READ_WINDOW_LABEL) {
+                            if point_inside_window(&orb_win, x, y) {
+                                return;
+                            }
                         }
                     }
 
