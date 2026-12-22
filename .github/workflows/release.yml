@@ -90,15 +90,10 @@ jobs:
       matrix:
         include:
           - platform: macos-latest
-            rust_target: aarch64-apple-darwin
-            tauri_args: "--target aarch64-apple-darwin --bundles app,dmg"
-            updater_platform: darwin-aarch64
-            arch_label: aarch64
-          - platform: macos-latest
-            rust_target: x86_64-apple-darwin
-            tauri_args: "--target x86_64-apple-darwin --bundles app,dmg"
-            updater_platform: darwin-x86_64
-            arch_label: x64
+            rust_target: "aarch64-apple-darwin,x86_64-apple-darwin"
+            tauri_args: ""
+            updater_platform: darwin
+            arch_label: universal
           - platform: windows-latest
             rust_target: x86_64-pc-windows-msvc
             tauri_args: "--bundles nsis"
@@ -155,23 +150,31 @@ jobs:
       - name: Build & stage edge-tts-mcp Tauri sidecar
         shell: bash
         run: |
-          cargo build --release -p tts-mcp --target ${{ matrix.rust_target }}
           mkdir -p apps/desktop/src-tauri/binaries
-          if [[ "${{ matrix.platform }}" == windows* ]]; then
-            cp "target/${{ matrix.rust_target }}/release/edge-tts-mcp.exe" \
-               "apps/desktop/src-tauri/binaries/edge-tts-mcp-${{ matrix.rust_target }}.exe"
-          else
-            cp "target/${{ matrix.rust_target }}/release/edge-tts-mcp" \
-               "apps/desktop/src-tauri/binaries/edge-tts-mcp-${{ matrix.rust_target }}"
-            chmod +x "apps/desktop/src-tauri/binaries/edge-tts-mcp-${{ matrix.rust_target }}"
-          fi
+          RUST_TARGETS="${{ matrix.rust_target }}"
+          for TARGET in ${RUST_TARGETS//,/ }; do
+            cargo build --release -p tts-mcp --target "$TARGET"
+            if [[ "${{ matrix.platform }}" == windows* ]]; then
+              cp "target/${TARGET}/release/edge-tts-mcp.exe" \
+                 "apps/desktop/src-tauri/binaries/edge-tts-mcp-${TARGET}.exe"
+            else
+              cp "target/${TARGET}/release/edge-tts-mcp" \
+                 "apps/desktop/src-tauri/binaries/edge-tts-mcp-${TARGET}"
+              chmod +x "apps/desktop/src-tauri/binaries/edge-tts-mcp-${TARGET}"
+            fi
+          done
 
       - name: Build signed Tauri desktop app
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         shell: bash
         run: |
-          if [ -n "${{ matrix.tauri_args }}" ]; then
+          if [[ "${{ matrix.platform }}" == macos* ]]; then
+            RUST_TARGETS="${{ matrix.rust_target }}"
+            for TARGET in ${RUST_TARGETS//,/ }; do
+              pnpm --filter @edge-tts-studio/desktop tauri build --target "$TARGET" --bundles app,dmg
+            done
+          elif [ -n "${{ matrix.tauri_args }}" ]; then
             pnpm --filter @edge-tts-studio/desktop tauri build ${{ matrix.tauri_args }}
           else
             pnpm --filter @edge-tts-studio/desktop tauri build
@@ -188,57 +191,76 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist-release updater-meta
-          BUNDLE_DIR="target/${{ matrix.rust_target }}/release/bundle"
-          if [ ! -d "$BUNDLE_DIR" ]; then
-            BUNDLE_DIR="target/release/bundle"
-          fi
 
-          UPDATER_ASSET=""
-          SIG_FILE=""
+          write_updater_meta() {
+            local sig_file="$1"
+            local platform="$2"
+            local asset="$3"
+            if [ -n "$asset" ] && [ -n "$sig_file" ] && [ -f "$sig_file" ]; then
+              node -e '
+                const fs = require("fs");
+                const sig = fs.readFileSync(process.argv[1], "utf8").trim();
+                const meta = {
+                  platform: process.argv[2],
+                  url: `https://github.com/${process.argv[3]}/releases/download/${process.argv[4]}/${process.argv[5]}`,
+                  signature: sig,
+                };
+                fs.writeFileSync(`updater-meta/${process.argv[2]}.json`, JSON.stringify(meta, null, 2));
+              ' "$sig_file" "$platform" "$REPO" "$TAG" "$asset"
+            fi
+          }
 
           if [[ "${{ matrix.platform }}" == macos* ]]; then
-            DMG=$(find "$BUNDLE_DIR" -type f -name "*.dmg" | head -n 1)
-            if [ -n "$DMG" ]; then
-              DMG_NAME=$(basename "$DMG" | tr ' ' '.')
-              cp "$DMG" "dist-release/$DMG_NAME"
-            fi
-            TARGZ=$(find "$BUNDLE_DIR" -type f -name "*.app.tar.gz" | head -n 1)
-            SIG_FILE=$(find "$BUNDLE_DIR" -type f -name "*.app.tar.gz.sig" | head -n 1)
-            if [ -n "$TARGZ" ]; then
-              UPDATER_ASSET="VoxFoundry_${VERSION}_${ARCH_LABEL}.app.tar.gz"
-              cp "$TARGZ" "dist-release/$UPDATER_ASSET"
-            fi
-          elif [[ "${{ matrix.platform }}" == windows* ]]; then
-            EXE=$(find "$BUNDLE_DIR" -type f -name "*-setup.exe" | head -n 1)
-            SIG_FILE=$(find "$BUNDLE_DIR" -type f -name "*-setup.exe.sig" | head -n 1)
-            if [ -n "$EXE" ]; then
-              UPDATER_ASSET=$(basename "$EXE" | tr ' ' '.')
-              cp "$EXE" "dist-release/$UPDATER_ASSET"
-            fi
+            RUST_TARGETS="${{ matrix.rust_target }}"
+            for TARGET in ${RUST_TARGETS//,/ }; do
+              if [ "$TARGET" = "aarch64-apple-darwin" ]; then
+                T_ARCH="aarch64"
+                T_UPDATER="darwin-aarch64"
+              else
+                T_ARCH="x64"
+                T_UPDATER="darwin-x86_64"
+              fi
+              BUNDLE_DIR="target/${TARGET}/release/bundle"
+              DMG=$(find "$BUNDLE_DIR" -type f -name "*.dmg" | head -n 1)
+              if [ -n "$DMG" ]; then
+                DMG_NAME=$(basename "$DMG" | tr ' ' '.')
+                cp "$DMG" "dist-release/$DMG_NAME"
+              fi
+              TARGZ=$(find "$BUNDLE_DIR" -type f -name "*.app.tar.gz" | head -n 1)
+              SIG_FILE=$(find "$BUNDLE_DIR" -type f -name "*.app.tar.gz.sig" | head -n 1)
+              if [ -n "$TARGZ" ]; then
+                UPDATER_ASSET="VoxFoundry_${VERSION}_${T_ARCH}.app.tar.gz"
+                cp "$TARGZ" "dist-release/$UPDATER_ASSET"
+                write_updater_meta "$SIG_FILE" "$T_UPDATER" "$UPDATER_ASSET"
+              fi
+            done
           else
-            APPIMG=$(find "$BUNDLE_DIR" -type f ! -name "linuxdeploy*" -name "*.AppImage" | head -n 1)
-            SIG_FILE=$(find "$BUNDLE_DIR" -type f ! -name "linuxdeploy*" -name "*.AppImage.sig" | head -n 1)
-            if [ -n "$APPIMG" ]; then
-              UPDATER_ASSET=$(basename "$APPIMG" | tr ' ' '.')
-              cp "$APPIMG" "dist-release/$UPDATER_ASSET"
+            BUNDLE_DIR="target/${{ matrix.rust_target }}/release/bundle"
+            if [ ! -d "$BUNDLE_DIR" ]; then
+              BUNDLE_DIR="target/release/bundle"
             fi
+            UPDATER_ASSET=""
+            SIG_FILE=""
+            if [[ "${{ matrix.platform }}" == windows* ]]; then
+              EXE=$(find "$BUNDLE_DIR" -type f -name "*-setup.exe" | head -n 1)
+              SIG_FILE=$(find "$BUNDLE_DIR" -type f -name "*-setup.exe.sig" | head -n 1)
+              if [ -n "$EXE" ]; then
+                UPDATER_ASSET=$(basename "$EXE" | tr ' ' '.')
+                cp "$EXE" "dist-release/$UPDATER_ASSET"
+              fi
+            else
+              APPIMG=$(find "$BUNDLE_DIR" -type f ! -name "linuxdeploy*" -name "*.AppImage" | head -n 1)
+              SIG_FILE=$(find "$BUNDLE_DIR" -type f ! -name "linuxdeploy*" -name "*.AppImage.sig" | head -n 1)
+              if [ -n "$APPIMG" ]; then
+                UPDATER_ASSET=$(basename "$APPIMG" | tr ' ' '.')
+                cp "$APPIMG" "dist-release/$UPDATER_ASSET"
+              fi
+            fi
+            write_updater_meta "$SIG_FILE" "$UPDATER_PLATFORM" "$UPDATER_ASSET"
           fi
 
           ls -lh dist-release/
           gh release upload "$TAG" dist-release/* --clobber
-
-          if [ -n "$UPDATER_ASSET" ] && [ -n "$SIG_FILE" ] && [ -f "$SIG_FILE" ]; then
-            node -e '
-              const fs = require("fs");
-              const sig = fs.readFileSync(process.argv[1], "utf8").trim();
-              const meta = {
-                platform: process.argv[2],
-                url: `https://github.com/${process.argv[3]}/releases/download/${process.argv[4]}/${process.argv[5]}`,
-                signature: sig,
-              };
-              fs.writeFileSync(`updater-meta/${process.argv[2]}.json`, JSON.stringify(meta, null, 2));
-            ' "$SIG_FILE" "$UPDATER_PLATFORM" "$REPO" "$TAG" "$UPDATER_ASSET"
-          fi
 
       - name: Upload updater metadata artifact
         uses: actions/upload-artifact@v4
