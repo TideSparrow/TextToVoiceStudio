@@ -160,6 +160,32 @@ pub struct LocalVoiceState {
     pub active_requests: Arc<AtomicUsize>,
 }
 
+/// RAII guard that keeps the managed local TTS server alive while synthesis is running
+/// and refreshes `last_used` once the request completes.
+pub struct ActiveLocalRequestGuard {
+    state: LocalVoiceState,
+}
+
+impl ActiveLocalRequestGuard {
+    pub fn acquire(state: &LocalVoiceState) -> Self {
+        state.active_requests.fetch_add(1, Ordering::SeqCst);
+        Self {
+            state: state.clone(),
+        }
+    }
+}
+
+impl Drop for ActiveLocalRequestGuard {
+    fn drop(&mut self) {
+        self.state.active_requests.fetch_sub(1, Ordering::SeqCst);
+        if let Ok(mut guard) = self.state.inner.try_lock() {
+            if let Some(proc) = guard.process.as_mut() {
+                proc.last_used = Instant::now();
+            }
+        }
+    }
+}
+
 pub fn local_voices_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let base = app
         .path()
@@ -706,6 +732,15 @@ pub async fn ensure_managed_server_running(
         ));
     }
 
+    let log_file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(base_dir.join("server.log"))
+        .ok();
+    let stderr_stdio = log_file
+        .map(std::process::Stdio::from)
+        .unwrap_or_else(std::process::Stdio::null);
+
     let port = DEFAULT_MANAGED_PORT;
     let mut cmd = tokio::process::Command::new(&python);
     cmd.arg(&server_py)
@@ -718,7 +753,7 @@ pub async fn ensure_managed_server_running(
         .env("LOCAL_TTS_MODEL_ID", &model_id)
         .env("HF_HOME", base_dir.join("hf-cache"))
         .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
+        .stderr(stderr_stdio);
 
     if config.mirror == "hf-mirror" {
         cmd.env("HF_ENDPOINT", "https://hf-mirror.com");

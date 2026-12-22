@@ -3,6 +3,18 @@
 All notable changes to **Text to Voice Studio** are documented here.
 The GitHub Release workflow automatically reads the matching `## vX.Y.Z` section from this file when publishing a release.
 
+## v0.6.1
+
+### What's Changed
+- **Long-Article Local Voice Synthesis Fix**: Split large single-block documents (e.g. 4,000+ character pasted articles without blank lines) inside `LocalTtsClient` into ~160-character sentence-aligned HTTP chunks, preventing 5-minute HTTP request timeouts and producing accurate per-chunk sentence timing boundaries for highlight sync.
+- **Idle Auto-Unload Safety Guard**: Added `ActiveLocalRequestGuard` in the desktop backend so the background idle reaper never terminates the local TTS server while a long synthesis or preview is actively in flight, and refreshes the idle timer upon completion.
+- **Local Engine Diagnostics Log**: Redirected managed local TTS server stderr to `local-tts/server.log` inside the Models Folder for easy troubleshooting.
+
+### 更新说明
+- **修复超长单段落本地克隆合成超时**：在 `LocalTtsClient` 中新增按句末自动切分（约 160 字/块）的逐块合成与拼接机制，即使粘贴 4,000+ 字无空行的整篇长文也不会触发单次请求超时，同时显著提升长文逐句高亮的时间戳精准度。
+- **修复空闲自动回收误杀正在合成的进程**：为桌面端本地推理请求加上 `ActiveLocalRequestGuard` 并发计数保护锁，确保长文合成期间绝不会触发 5 分钟空闲卸载，并在合成结束后刷新空闲计时。
+- **新增本地引擎诊断日志**：本地推理服务的错误日志自动写入模型目录下的 `server.log`，方便排查问题。
+
 ## v0.6.0
 
 ### What's Changed

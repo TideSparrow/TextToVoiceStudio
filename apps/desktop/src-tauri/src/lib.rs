@@ -187,6 +187,7 @@ async fn preview_voice(
         volume: "+0%".to_string(),
     };
     let output = if is_local_voice(&voice) {
+        let _local_guard = local_voice::ActiveLocalRequestGuard::acquire(&state.local_voice);
         let ctx = local_voice::build_local_synthesis_context(&app, &state.local_voice).await?;
         LocalTtsClient::new()
             .synthesize(&ctx, &req)
@@ -256,6 +257,8 @@ async fn synthesize_document(
 
     let parsed_blocks = parse_markdown_blocks(&input.markdown, &options);
     let uses_local = parsed_blocks.iter().any(|b| is_local_voice(&b.voice));
+    let _local_guard = uses_local
+        .then(|| local_voice::ActiveLocalRequestGuard::acquire(&state.local_voice));
     let local_ctx = if uses_local {
         Some(local_voice::build_local_synthesis_context(&app, &state.local_voice).await?)
     } else {
@@ -349,6 +352,8 @@ async fn synthesize_batch_document(
 
     let parsed_blocks = parse_markdown_blocks(&input.markdown, &options);
     let uses_local = parsed_blocks.iter().any(|b| is_local_voice(&b.voice));
+    let _local_guard = uses_local
+        .then(|| local_voice::ActiveLocalRequestGuard::acquire(&state.local_voice));
     let local_ctx = if uses_local {
         Some(local_voice::build_local_synthesis_context(&app, &state.local_voice).await?)
     } else {

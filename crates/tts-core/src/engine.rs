@@ -5,7 +5,7 @@ use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 
-use crate::edge::{RawSynthesisOutput, SynthesizeRequest};
+use crate::edge::{BoundaryEvent, BoundaryKind, RawSynthesisOutput, SynthesizeRequest};
 use crate::error::{Result, TtsError};
 
 pub const LOCAL_VOICE_PREFIX: &str = "local:";
@@ -101,6 +101,73 @@ impl Default for LocalTtsClient {
     }
 }
 
+/// Split long text into ~max_chars sentence-aligned chunks so each local HTTP request
+/// stays fast (~10–20s), never hits HTTP timeouts on 5,000+ char articles, and produces
+/// accurate per-chunk timing boundaries for highlight sync.
+fn split_local_chunks(text: &str, max_chars: usize) -> Vec<String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    if trimmed.chars().count() <= max_chars {
+        return vec![trimmed.to_string()];
+    }
+
+    let mut sentences: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    for ch in trimmed.chars() {
+        cur.push(ch);
+        let is_break = matches!(ch, '。' | '！' | '？' | '!' | '?' | ';' | '；' | '\n');
+        if is_break {
+            let s = cur.trim();
+            if !s.is_empty() {
+                sentences.push(s.to_string());
+            }
+            cur.clear();
+        }
+    }
+    let tail = cur.trim();
+    if !tail.is_empty() {
+        sentences.push(tail.to_string());
+    }
+
+    let mut chunks: Vec<String> = Vec::new();
+    let mut buf = String::new();
+    for sent in sentences {
+        let sent_len = sent.chars().count();
+        if sent_len > max_chars {
+            if !buf.is_empty() {
+                chunks.push(std::mem::take(&mut buf));
+            }
+            // Hard-split overly long run-on sentence without punctuation
+            let mut piece = String::new();
+            for ch in sent.chars() {
+                piece.push(ch);
+                if piece.chars().count() >= max_chars {
+                    chunks.push(std::mem::take(&mut piece));
+                }
+            }
+            if !piece.is_empty() {
+                chunks.push(piece);
+            }
+            continue;
+        }
+
+        let buf_len = buf.chars().count();
+        if !buf.is_empty() && buf_len + sent_len + 1 > max_chars {
+            chunks.push(std::mem::take(&mut buf));
+        }
+        if !buf.is_empty() && sent.chars().next().is_some_and(|c| c.is_ascii()) {
+            buf.push(' ');
+        }
+        buf.push_str(&sent);
+    }
+    if !buf.is_empty() {
+        chunks.push(buf);
+    }
+    chunks
+}
+
 impl LocalTtsClient {
     pub fn new() -> Self {
         let http = Client::builder()
@@ -132,30 +199,23 @@ impl LocalTtsClient {
         Ok(body)
     }
 
-    pub async fn synthesize(
+    async fn synthesize_single_chunk(
         &self,
         ctx: &LocalSynthesisContext,
-        req: &SynthesizeRequest,
-    ) -> Result<RawSynthesisOutput> {
-        let voice_id = parse_local_voice_id(&req.voice).ok_or_else(|| {
-            TtsError::InvalidRequest(format!("Not a local voice identifier: {}", req.voice))
-        })?;
-        let profile = ctx.profiles.get(voice_id).ok_or_else(|| {
-            TtsError::InvalidRequest(format!(
-                "Local voice profile '{}' not found. Record or import it in My Voices first.",
-                voice_id
-            ))
-        })?;
-
+        voice_id: &str,
+        profile: &LocalVoiceProfile,
+        text: &str,
+        rate: &str,
+    ) -> Result<(Vec<u8>, f64)> {
         let base = ctx.endpoint_url.trim_end_matches('/');
         let url = format!("{base}/synthesize");
         let payload = LocalSynthesizePayload {
-            text: &req.text,
+            text,
             voice_id,
             model_id: &ctx.model_id,
             ref_audio_path: &profile.ref_audio_path,
             ref_text: &profile.ref_text,
-            speed: parse_rate_multiplier(&req.rate),
+            speed: parse_rate_multiplier(rate),
             format: "mp3",
         };
 
@@ -189,24 +249,17 @@ impl LocalTtsClient {
             .and_then(|s| s.parse::<f64>().ok());
 
         let (audio_mp3, duration_secs) = if content_type.contains("application/json") {
-            let parsed: LocalSynthesizeJsonResponse = resp
-                .json()
-                .await
-                .map_err(TtsError::Http)?;
-            let bytes = BASE64
-                .decode(parsed.audio_base64.trim())
-                .map_err(|e| TtsError::InvalidRequest(format!("Invalid base64 audio from local TTS: {e}")))?;
+            let parsed: LocalSynthesizeJsonResponse = resp.json().await.map_err(TtsError::Http)?;
+            let bytes = BASE64.decode(parsed.audio_base64.trim()).map_err(|e| {
+                TtsError::InvalidRequest(format!("Invalid base64 audio from local TTS: {e}"))
+            })?;
             let dur = parsed
                 .duration_secs
                 .or(header_duration)
                 .unwrap_or_else(|| estimate_mp3_duration_secs(&bytes));
             (bytes, dur)
         } else {
-            let bytes = resp
-                .bytes()
-                .await
-                .map_err(TtsError::Http)?
-                .to_vec();
+            let bytes = resp.bytes().await.map_err(TtsError::Http)?.to_vec();
             let dur = header_duration.unwrap_or_else(|| estimate_mp3_duration_secs(&bytes));
             (bytes, dur)
         };
@@ -214,11 +267,51 @@ impl LocalTtsClient {
         if audio_mp3.is_empty() {
             return Err(TtsError::NoAudioReceived);
         }
+        Ok((audio_mp3, duration_secs.max(0.1)))
+    }
+
+    pub async fn synthesize(
+        &self,
+        ctx: &LocalSynthesisContext,
+        req: &SynthesizeRequest,
+    ) -> Result<RawSynthesisOutput> {
+        let voice_id = parse_local_voice_id(&req.voice).ok_or_else(|| {
+            TtsError::InvalidRequest(format!("Not a local voice identifier: {}", req.voice))
+        })?;
+        let profile = ctx.profiles.get(voice_id).ok_or_else(|| {
+            TtsError::InvalidRequest(format!(
+                "Local voice profile '{}' not found. Record or import it in My Voices first.",
+                voice_id
+            ))
+        })?;
+
+        let chunks = split_local_chunks(&req.text, 160);
+        if chunks.is_empty() {
+            return Err(TtsError::EmptyText);
+        }
+
+        let mut combined_mp3: Vec<u8> = Vec::new();
+        let mut boundaries: Vec<BoundaryEvent> = Vec::new();
+        let mut cursor_secs = 0.0_f64;
+
+        for chunk in chunks {
+            let (chunk_mp3, chunk_dur) = self
+                .synthesize_single_chunk(ctx, voice_id, profile, &chunk, &req.rate)
+                .await?;
+            combined_mp3.extend_from_slice(&chunk_mp3);
+            boundaries.push(BoundaryEvent {
+                kind: BoundaryKind::Sentence,
+                offset_secs: cursor_secs,
+                duration_secs: chunk_dur,
+                text: chunk,
+            });
+            cursor_secs += chunk_dur;
+        }
 
         Ok(RawSynthesisOutput {
-            audio_mp3,
-            boundaries: Vec::new(),
-            duration_secs: duration_secs.max(0.1),
+            audio_mp3: combined_mp3,
+            boundaries,
+            duration_secs: cursor_secs.max(0.1),
         })
     }
 }
@@ -265,5 +358,13 @@ mod tests {
             detect_local_unsupported_language("今天天气真不错 Hello world"),
             None
         );
+    }
+
+    #[test]
+    fn splits_long_local_text_into_sentence_chunks() {
+        let long_text = "大家好，我是9群的浩承。".repeat(30);
+        let chunks = split_local_chunks(&long_text, 160);
+        assert!(chunks.len() >= 3);
+        assert!(chunks.iter().all(|c| c.chars().count() <= 160));
     }
 }
