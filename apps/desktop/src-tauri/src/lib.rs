@@ -30,7 +30,10 @@ use tts_core::{
         load_history as load_shared_mcp_history, McpHistoryEntry,
     },
     parser::{parse_markdown_blocks, DocumentBlock, ParseOptions},
-    synthesize_markdown_document, synthesize_markdown_document_with_router, CachedBlockAudio,
+    pronunciation::{
+        apply_pronunciation_rules, compute_rules_fingerprint, PronunciationRule,
+    },
+    synthesize_markdown_document, synthesize_markdown_document_full, CachedBlockAudio,
     DocumentSynthesisSummary,
 };
 
@@ -164,6 +167,47 @@ async fn list_voices(state: State<'_, AppState>) -> Result<Vec<VoiceInfo>, Strin
         .map_err(|e| e.to_string())
 }
 
+fn pronunciation_rules_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    use tauri::Manager;
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("Failed to resolve app data dir: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Failed to create app data dir: {e}"))?;
+    Ok(dir.join("pronunciation-rules.json"))
+}
+
+fn load_pronunciation_rules(app: &tauri::AppHandle) -> Vec<PronunciationRule> {
+    let Ok(path) = pronunciation_rules_path(app) else {
+        return Vec::new();
+    };
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    serde_json::from_str(&raw).unwrap_or_default()
+}
+
+#[tauri::command]
+fn get_pronunciation_rules(app: tauri::AppHandle) -> Vec<PronunciationRule> {
+    load_pronunciation_rules(&app)
+}
+
+#[tauri::command]
+async fn save_pronunciation_rules(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    rules: Vec<PronunciationRule>,
+) -> Result<Vec<PronunciationRule>, String> {
+    let path = pronunciation_rules_path(&app)?;
+    let raw = serde_json::to_string_pretty(&rules)
+        .map_err(|e| format!("Failed to serialize pronunciation rules: {e}"))?;
+    std::fs::write(path, raw).map_err(|e| format!("Failed to save pronunciation rules: {e}"))?;
+    // Clear in-memory block & preview caches so updated rules take effect immediately.
+    state.cache.lock().await.clear();
+    state.preview_cache.lock().await.clear();
+    Ok(rules)
+}
+
 #[tauri::command]
 async fn preview_voice(
     app: tauri::AppHandle,
@@ -171,7 +215,9 @@ async fn preview_voice(
     voice: String,
     sample_text: String,
 ) -> Result<String, String> {
-    let cache_key = format!("{voice}|{sample_text}");
+    let rules = load_pronunciation_rules(&app);
+    let spoken_sample = apply_pronunciation_rules(&sample_text, &rules);
+    let cache_key = format!("{voice}|{spoken_sample}");
     {
         let guard = state.preview_cache.lock().await;
         if let Some(cached) = guard.get(&cache_key) {
@@ -180,7 +226,7 @@ async fn preview_voice(
     }
 
     let req = SynthesizeRequest {
-        text: sample_text,
+        text: spoken_sample,
         voice: voice.clone(),
         rate: "+0%".to_string(),
         pitch: "+0Hz".to_string(),
@@ -233,11 +279,18 @@ async fn synthesize_document(
     state: State<'_, AppState>,
     input: SynthesizeDocumentInput,
 ) -> Result<SynthesizeDocumentResponse, String> {
+    let rules = load_pronunciation_rules(&app);
+    let rules_fp = compute_rules_fingerprint(&rules);
+    let pitch_with_rules = if rules_fp.is_empty() {
+        input.default_pitch.clone()
+    } else {
+        format!("{}#r:{rules_fp}", input.default_pitch)
+    };
     let content_hash = audio_cache::compute_content_hash(
         &input.markdown,
         &input.default_voice,
         &input.default_rate,
-        &input.default_pitch,
+        &pitch_with_rules,
     );
 
     if !input.force_refresh {
@@ -271,9 +324,10 @@ async fn synthesize_document(
             cache_guard.remove(&blk.content_hash);
         }
     }
-    let result = synthesize_markdown_document_with_router(
+    let result = synthesize_markdown_document_full(
         &state.client,
         local_ctx.as_ref(),
+        &rules,
         &input.title,
         &input.markdown,
         &options,
@@ -319,12 +373,19 @@ async fn synthesize_batch_document(
         return Err("BATCH_CANCELLED".to_string());
     }
 
+    let rules = load_pronunciation_rules(&app);
+    let rules_fp = compute_rules_fingerprint(&rules);
+    let pitch_with_rules = if rules_fp.is_empty() {
+        input.default_pitch.clone()
+    } else {
+        format!("{}#r:{rules_fp}", input.default_pitch)
+    };
     let doc_id_for_event = input.doc_id.clone().unwrap_or_else(|| input.title.clone());
     let content_hash = audio_cache::compute_content_hash(
         &input.markdown,
         &input.default_voice,
         &input.default_rate,
-        &input.default_pitch,
+        &pitch_with_rules,
     );
 
     if let Some(cached) = audio_cache::load_by_hash(&app, &content_hash) {
@@ -363,9 +424,10 @@ async fn synthesize_batch_document(
     let mut cache_guard = state.cache.lock().await;
     let emit_app = app.clone();
     let emit_doc_id = doc_id_for_event.clone();
-    let result = synthesize_markdown_document_with_router(
+    let result = synthesize_markdown_document_full(
         &state.client,
         local_ctx.as_ref(),
+        &rules,
         &input.title,
         &input.markdown,
         &options,
@@ -1752,7 +1814,9 @@ pub fn run() {
             read_local_voice_ref_audio,
             open_microphone_settings,
             start_mic_recording,
-            stop_mic_recording
+            stop_mic_recording,
+            get_pronunciation_rules,
+            save_pronunciation_rules
         ])
         .build(tauri::generate_context!())
         .expect("error while building Edge TTS Studio")

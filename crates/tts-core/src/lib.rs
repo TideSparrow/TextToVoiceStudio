@@ -6,6 +6,7 @@ pub mod error;
 pub mod export;
 pub mod mcp_history;
 pub mod parser;
+pub mod pronunciation;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,6 +20,7 @@ use error::{Result, TtsError};
 use export::{to_cues_json, to_srt, to_vtt, CuesManifest};
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use parser::{parse_markdown_blocks, DocumentBlock, ParseOptions};
+use pronunciation::{apply_pronunciation_rules, PronunciationRule};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -105,6 +107,36 @@ pub async fn synthesize_markdown_document_with_router<F>(
     options: &ParseOptions,
     cache: &mut HashMap<String, CachedBlockAudio>,
     cancel: Option<&AtomicBool>,
+    on_progress: F,
+) -> Result<DocumentSynthesisResult>
+where
+    F: FnMut(SynthesisProgress),
+{
+    synthesize_markdown_document_full(
+        client,
+        local_ctx,
+        &[],
+        title,
+        markdown,
+        options,
+        cache,
+        cancel,
+        on_progress,
+    )
+    .await
+}
+
+/// Full Markdown synthesis pipeline with multi-engine routing and custom pronunciation rules.
+#[allow(clippy::too_many_arguments)]
+pub async fn synthesize_markdown_document_full<F>(
+    client: &EdgeTtsClient,
+    local_ctx: Option<&LocalSynthesisContext>,
+    pronunciation_rules: &[PronunciationRule],
+    title: &str,
+    markdown: &str,
+    options: &ParseOptions,
+    cache: &mut HashMap<String, CachedBlockAudio>,
+    cancel: Option<&AtomicBool>,
     mut on_progress: F,
 ) -> Result<DocumentSynthesisResult>
 where
@@ -158,8 +190,9 @@ where
 
         for idx in missing_indices {
             let block = &blocks[idx];
+            let spoken_text = apply_pronunciation_rules(&block.plain_text, pronunciation_rules);
             let req = SynthesizeRequest {
-                text: block.plain_text.clone(),
+                text: spoken_text,
                 voice: block.voice.clone(),
                 rate: block.rate.clone(),
                 pitch: block.pitch.clone(),

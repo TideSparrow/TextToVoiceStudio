@@ -75,6 +75,133 @@ def convert_wav_to_mp3(wav_path: str, mp3_path: str) -> None:
         raise RuntimeError(f"ffmpeg MP3 conversion failed: {res.stderr.strip()}")
 
 
+_CN_DIGITS = "零一二三四五六七八九"
+
+
+def _digits_verbatim(s: str) -> str:
+    return "".join(_CN_DIGITS[int(ch)] for ch in s if ch.isdigit())
+
+
+def _int_to_cn(n: int) -> str:
+    """Convert a non-negative integer into natural Mandarin reading (e.g. 15 -> 十五, 4820 -> 四千八百二十)."""
+    if n == 0:
+        return "零"
+    if n < 0:
+        return "负" + _int_to_cn(-n)
+    if n >= 100_000_000:
+        yi = n // 100_000_000
+        rem = n % 100_000_000
+        if rem == 0:
+            return _int_to_cn(yi) + "亿"
+        sep = "零" if rem < 10_000_000 else ""
+        return _int_to_cn(yi) + "亿" + sep + _int_to_cn(rem)
+    if n >= 10_000:
+        wan = n // 10_000
+        rem = n % 10_000
+        if rem == 0:
+            return _int_to_cn(wan) + "万"
+        sep = "零" if rem < 1_000 else ""
+        return _int_to_cn(wan) + "万" + sep + _int_to_cn(rem)
+
+    units = ["", "十", "百", "千"]
+    digits = [int(d) for d in str(n)]
+    length = len(digits)
+    out: list[str] = []
+    zero_pending = False
+    for idx, d in enumerate(digits):
+        pos = length - 1 - idx
+        if d == 0:
+            zero_pending = True
+        else:
+            if zero_pending and out:
+                out.append("零")
+            zero_pending = False
+            if d == 1 and pos == 1 and length == 2:
+                out.append("十")
+            else:
+                out.append(_CN_DIGITS[d] + units[pos])
+    return "".join(out)
+
+
+def _num_str_to_cn(num_str: str) -> str:
+    if "." in num_str:
+        int_part, frac_part = num_str.split(".", 1)
+        int_cn = _int_to_cn(int(int_part)) if int_part else "零"
+        return f"{int_cn}点{_digits_verbatim(frac_part)}"
+    if len(num_str) > 1 and num_str.startswith("0"):
+        return _digits_verbatim(num_str)
+    val = int(num_str)
+    if len(num_str) >= 9:
+        return _digits_verbatim(num_str)
+    return _int_to_cn(val)
+
+
+def normalize_chinese_numbers(text: str) -> str:
+    """Convert dates, times, percentages, decimals, and numbers inside Chinese text
+    into natural Chinese words so bilingual F5-TTS never reads them in English."""
+    if not re.search(r"[\u4e00-\u9fff]", text):
+        return text
+
+    s = text
+
+    # 1. Year-Month-Day dates: 2024-12-22 / 2024.12.22 / 2024/12/22
+    def _repl_ymd(m: re.Match) -> str:
+        y, mo, d = m.group(1), int(m.group(2)), int(m.group(3))
+        return f"{_digits_verbatim(y)}年{_int_to_cn(mo)}月{_int_to_cn(d)}日"
+
+    s = re.sub(r"(?<!\d)((?:19|20)\d{2})[-./](0?[1-9]|1[0-2])[-./](0?[1-9]|[12]\d|3[01])(?!\d)", _repl_ymd, s)
+
+    # 2. Year-Month ranges: 2025.01 - 2025.05 or 2025.01~2025.05
+    def _repl_ym_range(m: re.Match) -> str:
+        y1, m1, y2, m2 = m.group(1), int(m.group(2)), m.group(3), int(m.group(4))
+        return f"{_digits_verbatim(y1)}年{_int_to_cn(m1)}月到{_digits_verbatim(y2)}年{_int_to_cn(m2)}月"
+
+    s = re.sub(
+        r"(?<!\d)((?:19|20)\d{2})[-./](0?[1-9]|1[0-2])\s*[-~～至到]\s*((?:19|20)\d{2})[-./](0?[1-9]|1[0-2])(?!\d)",
+        _repl_ym_range,
+        s,
+    )
+
+    # 3. Single Year-Month: 2024.12 / 2024-12 / 2024/12
+    def _repl_ym(m: re.Match) -> str:
+        y, mo = m.group(1), int(m.group(2))
+        return f"{_digits_verbatim(y)}年{_int_to_cn(mo)}月"
+
+    s = re.sub(r"(?<!\d)((?:19|20)\d{2})[-./](0?[1-9]|1[0-2])(?!\d)", _repl_ym, s)
+
+    # 4. 4-digit Year followed by 年 (e.g. 2024年 -> 二零二四年)
+    s = re.sub(r"(?<!\d)((?:19|20)\d{2})年", lambda m: f"{_digits_verbatim(m.group(1))}年", s)
+
+    # 5. Clock times: 08:30 / 12:05
+    def _repl_time(m: re.Match) -> str:
+        hh, mm = int(m.group(1)), int(m.group(2))
+        if mm == 0:
+            return f"{_int_to_cn(hh)}点"
+        mm_str = f"零{_int_to_cn(mm)}" if mm < 10 else _int_to_cn(mm)
+        return f"{_int_to_cn(hh)}点{mm_str}分"
+
+    s = re.sub(r"(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?!\d)", _repl_time, s)
+
+    # 6. Percentages: 98.5% -> 百分之九十八点五
+    s = re.sub(r"(\d+(?:\.\d+)?)%", lambda m: f"百分之{_num_str_to_cn(m.group(1))}", s)
+
+    # 7. Numeric ranges: 5-10 / 3~5 (only when not preceded by ASCII letters like GPT-4)
+    s = re.sub(
+        r"(?<![A-Za-z0-9])(\d+(?:\.\d+)?)\s*[-~～]\s*(\d+(?:\.\d+)?)(?!\d)",
+        lambda m: f"{_num_str_to_cn(m.group(1))}到{_num_str_to_cn(m.group(2))}",
+        s,
+    )
+
+    # 8. Standalone numbers & decimals (skip numbers attached to English letters/versions like v0.6.2, MP3, H264)
+    s = re.sub(
+        r"(?<![A-Za-z0-9_.])(\d+(?:\.\d+)?)(?![A-Za-z0-9_.])",
+        lambda m: _num_str_to_cn(m.group(1)),
+        s,
+    )
+
+    return s
+
+
 def split_cjk_en_sentences(text: str, max_chars: int = 120) -> list[str]:
     cleaned = text.strip()
     if len(cleaned) <= max_chars:
@@ -168,13 +295,15 @@ def synthesize_f5_tts_mlx(text: str, ref_audio: str, ref_text: str, speed: float
         ref_len = ref_arr.shape[0]
         ref_batch = mx.expand_dims(ref_arr, axis=0)
 
+        norm_ref_text = normalize_chinese_numbers(ref_text)
         chunks = split_cjk_en_sentences(text, max_chars=120)
         ref_frames = ref_len / 256.0
-        ref_utf8_len = max(1, len(ref_text.encode("utf-8")))
+        ref_utf8_len = max(1, len(norm_ref_text.encode("utf-8")))
         waves = []
         for chunk in chunks:
-            prompt_text = convert_char_to_pinyin([f"{ref_text} {chunk}"])
-            gen_utf8_len = max(1, len(chunk.encode("utf-8")))
+            norm_chunk = normalize_chinese_numbers(chunk)
+            prompt_text = convert_char_to_pinyin([f"{norm_ref_text} {norm_chunk}"])
+            gen_utf8_len = max(1, len(norm_chunk.encode("utf-8")))
             est_gen_frames = (ref_frames * (gen_utf8_len / ref_utf8_len)) / max(0.5, speed)
             target_duration = int(min(4096, ref_frames + max(est_gen_frames, 94.0)))
             wave_out, _ = f5tts.sample(
@@ -210,8 +339,8 @@ def synthesize_f5_tts_torch(text: str, ref_audio: str, ref_text: str, speed: flo
             _F5_TORCH_INSTANCE = F5TTS()
         _F5_TORCH_INSTANCE.infer(
             ref_file=ref_audio,
-            ref_text=ref_text,
-            gen_text=text,
+            ref_text=normalize_chinese_numbers(ref_text),
+            gen_text=normalize_chinese_numbers(text),
             speed=speed,
             file_wave=out_wav,
         )

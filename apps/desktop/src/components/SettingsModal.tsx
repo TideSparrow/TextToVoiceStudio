@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   AudioLines,
+  BookOpenCheck,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -43,6 +44,7 @@ import {
 } from "./ThemePicker";
 import { VoicePickerDropdown } from "./VoicePickerDropdown";
 import { LocalVoiceSettingsPanel } from "./LocalVoiceSettingsPanel";
+import { PronunciationRulesPanel } from "./PronunciationRulesPanel";
 import {
   clearLocalModelCacheBridge,
   getLocalModelStorageStatsBridge,
@@ -91,6 +93,7 @@ export type SettingsSection =
   | "appearance"
   | "mcp"
   | "localvoice"
+  | "pronunciation"
   | "about";
 
 interface SettingsModalProps {
@@ -522,6 +525,11 @@ export function SettingsModal({
       label: isZh ? "本地语音与克隆" : "Local Voice & Clone",
       icon: Mic,
     },
+    {
+      id: "pronunciation",
+      label: isZh ? "发音规则与词典" : "Pronunciation Rules",
+      icon: BookOpenCheck,
+    },
     { id: "about", label: t.settingsNavAbout, icon: Info },
   ];
 
@@ -540,7 +548,11 @@ export function SettingsModal({
               ? isZh
                 ? "本地语音与克隆"
                 : "Local Voice & Clone"
-              : t.aboutSectionTitle;
+              : section === "pronunciation"
+                ? isZh
+                  ? "发音规则与词典"
+                  : "Pronunciation Rules"
+                : t.aboutSectionTitle;
 
   return (
     <div
@@ -657,6 +669,15 @@ export function SettingsModal({
 
           {/* Scrollable Body */}
           <div className="flex-1 overflow-y-auto px-6 py-5">
+            {section === "pronunciation" && (
+              <PronunciationRulesPanel
+                inTauri={inTauri}
+                locale={locale}
+                isDark={isDark}
+                onRulesChanged={onAudioCacheCleared}
+              />
+            )}
+
             {section === "localvoice" && (
               <LocalVoiceSettingsPanel
                 inTauri={inTauri}

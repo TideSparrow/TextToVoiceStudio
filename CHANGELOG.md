@@ -3,6 +3,16 @@
 All notable changes to **Text to Voice Studio** are documented here.
 The GitHub Release workflow automatically reads the matching `## vX.Y.Z` section from this file when publishing a release.
 
+## v0.6.3
+
+### What's Changed
+- **Automatic Chinese Number & Date Normalization (Local Voice Cloning)**: Built-in zero-dependency text normalization in the local TTS server converts dates (`2026-12-22`, `2025.01 - 2025.05`, `2024.12`), clock times (`08:05`), percentages (`98.5%`), numeric ranges (`3-5`), and numbers (`15`, `0`, `4820`) inside Chinese sentences into natural Mandarin words so bilingual F5-TTS never reads them in English, while leaving pure English sentences and technical identifiers (`MP3`, `v0.6.3`) untouched.
+- **Custom Pronunciation Rules & Dictionary (`Settings → Pronunciation Rules`)**: Added a unified pronunciation replacement engine in `tts-core` (shared across Microsoft Edge TTS and local cloned voices) with a dedicated Settings panel featuring one-click preset packs (**Chinese Digits 0–9 & Symbols**, **Common Tech Terms**), custom match/replacement rules with case-sensitivity toggle, live spoken preview, and automatic cache fingerprint invalidation — without modifying your original Markdown or subtitles.
+
+### 更新说明
+- **本地克隆中文数字与日期自动规范化**：本地推理服务内置零依赖中文文本规范化，自动将中文句子中的日期（`2026-12-22`、`2025.01 - 2025.05`、`2024.12`）、时间（`08:05`）、百分比（`98.5%`）、区间（`3-5`）与数字（`15`、`0`、`4820`）转为自然中文读法，彻底解决 F5-TTS 把中文里的数字/日期读成英文的问题；同时完整保留纯英文句子与 `MP3`、`v0.6.3` 等专有格式。
+- **自定义发音规则与词典（`设置 → 发音规则与词典`）**：在 `tts-core` 新增统一发音替换引擎（同时支持微软 Edge TTS 与本地克隆音色），设置页提供一键导入预设包（**逐位数字 0~9 与符号**、**常见英文词/品牌**）、自定义替换词与大小写开关、实时效果预览，以及修改规则后自动刷新缓存——仅改变实际朗读发音，不改动原文和字幕显示。
+
 ## v0.6.2
 
 ### What's Changed

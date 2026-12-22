@@ -7,6 +7,7 @@ import type {
   LocalModelStorageStats,
   LocalVoiceConfig,
   LocalVoiceProfile,
+  PronunciationRule,
   SaveLocalVoiceInput,
   VoiceInfo,
 } from "./types";
@@ -124,6 +125,20 @@ export async function stopNativeMicRecordingBridge(): Promise<{
   return invoke<{ audioBase64: string; durationSecs: number }>(
     "stop_mic_recording"
   );
+}
+
+export async function getPronunciationRulesBridge(): Promise<
+  PronunciationRule[]
+> {
+  if (!isTauriRuntime()) return [];
+  return invoke<PronunciationRule[]>("get_pronunciation_rules");
+}
+
+export async function savePronunciationRulesBridge(
+  rules: PronunciationRule[]
+): Promise<PronunciationRule[]> {
+  if (!isTauriRuntime()) return rules;
+  return invoke<PronunciationRule[]>("save_pronunciation_rules", { rules });
 }
 
 /**

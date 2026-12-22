@@ -250,3 +250,11 @@ export interface SaveLocalVoiceInput {
   audioExt?: string;
   durationSecs?: number;
 }
+
+export interface PronunciationRule {
+  id: string;
+  pattern: string;
+  replacement: string;
+  enabled: boolean;
+  caseSensitive: boolean;
+}
