@@ -327,7 +327,7 @@ export function SettingsModal({
   const effectiveBinaryPath =
     customMcpBinaryPath.trim() ||
     mcpInfo?.binaryPath ||
-    "/path/to/edge-tts-studio/target/release/edge-tts-mcp";
+    "/path/to/VoxFoundry/target/release/edge-tts-mcp";
 
   const isMcpReady =
     Boolean(customMcpBinaryPath.trim()) || Boolean(mcpInfo?.binaryExists);
@@ -337,7 +337,7 @@ export function SettingsModal({
       JSON.stringify(
         {
           mcpServers: {
-            "edge-tts-studio": {
+            "voxfoundry": {
               command: effectiveBinaryPath,
               args: [],
             },
@@ -353,7 +353,7 @@ export function SettingsModal({
     const escaped = effectiveBinaryPath.includes(" ")
       ? `"${effectiveBinaryPath}"`
       : effectiveBinaryPath;
-    return `claude mcp add edge-tts-studio -- ${escaped}`;
+    return `claude mcp add voxfoundry -- ${escaped}`;
   }, [effectiveBinaryPath]);
 
   const activeSnippet =
@@ -637,7 +637,7 @@ export function SettingsModal({
           <div
             className={`border-t px-4 py-3 text-[11px] text-slate-500 ${dividerCls}`}
           >
-            <div className="truncate font-medium">Text to Voice Studio</div>
+            <div className="truncate font-medium">VoxFoundry</div>
             <div className="mt-0.5 font-mono text-[10px] opacity-75">
               v{appVersion}
             </div>
@@ -1525,13 +1525,13 @@ export function SettingsModal({
                   <div className="flex items-center gap-3.5">
                     <img
                       src="/app-icon.png"
-                      alt="Text to Voice Studio"
+                      alt="VoxFoundry"
                       className="h-12 w-12 shrink-0 rounded-xl shadow-[0_0_18px_rgba(20,184,166,0.28)]"
                     />
                     <div>
                       <div className="flex items-center gap-2">
                         <h3 className="text-sm font-semibold">
-                          Text to Voice Studio
+                          VoxFoundry
                         </h3>
                         <span
                           className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] font-medium ${
@@ -2403,8 +2403,8 @@ export function SettingsModal({
                       onClick={() =>
                         void triggerQuickReadDemoBridge(
                           isZh
-                            ? "你好，这是 Text to Voice Studio 全局划词朗读悬浮球。点一下就可以立刻合成并播放语音！"
-                            : "Hello! This is the Text to Voice Studio Quick Read floating orb. Click once to synthesize and play!",
+                            ? "你好，这是 VoxFoundry 全局划词朗读悬浮球。点一下就可以立刻合成并播放语音！"
+                            : "Hello! This is the VoxFoundry Quick Read floating orb. Click once to synthesize and play!",
                           false
                         )
                       }

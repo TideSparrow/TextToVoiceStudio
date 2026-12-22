@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { check as checkUpdater } from "@tauri-apps/plugin-updater";
-import playerJsRaw from "../../../../packages/player/dist/edge-tts-player.umd.cjs?raw";
+import playerJsRaw from "../../../../packages/player/dist/voxfoundry-player.umd.cjs?raw";
 import type {
   AudioCacheSettings,
   AudioCacheStats,
@@ -16,7 +16,7 @@ import type {
 } from "./types";
 
 export const BUY_ME_A_COFFEE_URL = "https://buymeacoffee.com/marklongpcm";
-export const REPO_URL = "https://github.com/TideSparrow/TextToVoiceStudio";
+export const REPO_URL = "https://github.com/TideSparrow/VoxFoundry";
 
 export const FALLBACK_VOICES: VoiceInfo[] = [
   {
@@ -249,21 +249,21 @@ export function getSampleTextForLocale(locale: string): string {
     return "你好，我是微软神经语音，点击任意句子即可同步朗读。";
   }
   if (lower.startsWith("ja")) {
-    return "こんにちは。Text to Voice Studio のニューラル音声プレビューです。";
+    return "こんにちは。VoxFoundry のニューラル音声プレビューです。";
   }
   if (lower.startsWith("ko")) {
-    return "안녕하세요. Text to Voice Studio 뉴럴 음성 미리듣기입니다.";
+    return "안녕하세요. VoxFoundry 뉴럴 음성 미리듣기입니다.";
   }
   if (lower.startsWith("es")) {
-    return "Hola, esta es una muestra de mi voz neuronal en Text to Voice Studio.";
+    return "Hola, esta es una muestra de mi voz neuronal en VoxFoundry.";
   }
   if (lower.startsWith("fr")) {
-    return "Bonjour, voici un aperçu de ma voix neuronale dans Text to Voice Studio.";
+    return "Bonjour, voici un aperçu de ma voix neuronale dans VoxFoundry.";
   }
   if (lower.startsWith("de")) {
-    return "Hallo, dies ist eine Vorschau meiner neuronalen Stimme in Text to Voice Studio.";
+    return "Hallo, dies ist eine Vorschau meiner neuronalen Stimme in VoxFoundry.";
   }
-  return "Hello! This is a quick preview of my neural voice in Text to Voice Studio.";
+  return "Hello! This is a quick preview of my neural voice in VoxFoundry.";
 }
 
 export async function previewVoiceBridge(
@@ -339,7 +339,7 @@ const DEFAULT_MCP_TOOLS: McpToolSummary[] = [
 export async function getMcpServerInfoBridge(): Promise<McpServerInfo> {
   if (!isTauriRuntime()) {
     return {
-      binaryPath: "/path/to/edge-tts-studio/target/release/edge-tts-mcp",
+      binaryPath: "/path/to/VoxFoundry/target/release/edge-tts-mcp",
       binaryExists: false,
       version: "0.1.0",
       tools: DEFAULT_MCP_TOOLS,
@@ -1200,15 +1200,15 @@ export function buildEmbedSnippet(options: {
 
   const scriptSrc =
     hostingMode === "cdn"
-      ? "https://cdn.jsdelivr.net/npm/@edge-tts-studio/player/dist/edge-tts-player.js"
-      : `${prefix}edge-tts-player.js`;
+      ? "https://cdn.jsdelivr.net/npm/@edge-tts-studio/player/dist/voxfoundry-player.js"
+      : `${prefix}voxfoundry-player.js`;
 
   const scriptTag =
     hostingMode === "cdn"
       ? `<script type="module" src="${scriptSrc}"></script>`
       : `<script src="${scriptSrc}"></script>`;
 
-  return `${scriptTag}\n<edge-tts-player src="${prefix}${baseName}.mp3" cues="${prefix}${baseName}.cues.json" title="${safeTitle}" theme="${theme}"></edge-tts-player>`;
+  return `${scriptTag}\n<voxfoundry-player src="${prefix}${baseName}.mp3" cues="${prefix}${baseName}.cues.json" title="${safeTitle}" theme="${theme}"></voxfoundry-player>`;
 }
 
 function patchManifestAudioUrl(cuesJson: string, audioUrl: string): string {
@@ -1246,8 +1246,8 @@ export function buildBundleIndexHtml(options: {
   </head>
   <body>
     <main>
-      <script src="./edge-tts-player.js"></script>
-      <edge-tts-player src="./${options.baseName}.mp3" cues="./${options.baseName}.cues.json" title="${safeTitle}" theme="${theme}">${inlineCues}</edge-tts-player>
+      <script src="./voxfoundry-player.js"></script>
+      <voxfoundry-player src="./${options.baseName}.mp3" cues="./${options.baseName}.cues.json" title="${safeTitle}" theme="${theme}">${inlineCues}</voxfoundry-player>
     </main>
   </body>
 </html>
@@ -1282,9 +1282,9 @@ export function buildStandaloneHtml(options: {
   </head>
   <body>
     <main>
-      <edge-tts-player${audioAttr} title="${safeTitle}" theme="${theme}">
+      <voxfoundry-player${audioAttr} title="${safeTitle}" theme="${theme}">
         <script type="application/json">${safeCues}</script>
-      </edge-tts-player>
+      </voxfoundry-player>
     </main>
     <script>
 ${safePlayerJs}

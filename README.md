@@ -1,17 +1,17 @@
 <div align="center">
 
-<img src="apps/desktop/app-icon.png" alt="Text to Voice Studio" width="112" height="112" />
+<img src="apps/desktop/app-icon.png" alt="VoxFoundry" width="112" height="112" />
 
-# Text to Voice Studio
+# VoxFoundry
 
-**Free text-to-voice desktop app, offline local voice cloning studio, and synced audio reader powered by Microsoft Edge Neural TTS & local MLX/PyTorch models.**  
-Turn Markdown and scripts into MP3 audio, SRT/VTT subtitles, and click-to-jump web players — with 310+ zero-setup neural voices or your own cloned personal voice.
+**The open-source, local-first AI voice workstation.**  
+Built in Rust (~5.3 MB native app). Clone your own voice offline via MLX/PyTorch, orchestrate 310+ neural voices in Markdown, customize pronunciation rules, export sentence-synced MP3/SRT/VTT & standalone web players, read anything aloud globally, and connect AI agents via MCP — zero API keys required.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-18181B.svg?style=flat-square)](LICENSE)
-[![Edge TTS](https://img.shields.io/badge/Edge%20TTS-310%2B%20Neural%20Voices-0F766E.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
-[![Release](https://img.shields.io/badge/Download-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android-2563EB.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
-[![Bundle Size](https://img.shields.io/badge/macOS%20DMG-5.3%20MB-18181B.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
-[![GitHub Stars](https://img.shields.io/github/stars/TideSparrow/TextToVoiceStudio?style=flat-square&color=18181B)](https://github.com/TideSparrow/TextToVoiceStudio/stargazers)
+[![Voices](https://img.shields.io/badge/Voices-Local%20Clone%20%2B%20310%2B%20Neural-0F766E.svg?style=flat-square)](https://github.com/TideSparrow/VoxFoundry/releases/latest)
+[![Release](https://img.shields.io/badge/Download-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android-2563EB.svg?style=flat-square)](https://github.com/TideSparrow/VoxFoundry/releases/latest)
+[![Bundle Size](https://img.shields.io/badge/macOS%20DMG-5.3%20MB-18181B.svg?style=flat-square)](https://github.com/TideSparrow/VoxFoundry/releases/latest)
+[![GitHub Stars](https://img.shields.io/github/stars/TideSparrow/VoxFoundry?style=flat-square&color=18181B)](https://github.com/TideSparrow/VoxFoundry/stargazers)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=000000)](https://buymeacoffee.com/marklongpcm)
 
 <br />
@@ -20,7 +20,7 @@ Turn Markdown and scripts into MP3 audio, SRT/VTT subtitles, and click-to-jump w
 
 <br /><br />
 
-<img src="docs/screenshots/en.webp" alt="Text to Voice Studio desktop app" width="100%" />
+<img src="docs/screenshots/en.webp" alt="VoxFoundry desktop workstation" width="100%" />
 
 </div>
 
@@ -61,13 +61,14 @@ https://github.com/user-attachments/assets/49270434-dd3e-4945-ab35-c2d1e9cf87c7
 
 | Capability | What it does |
 | :--- | :--- |
-| **Offline Local Voice Cloning (New)** | Record a 10-second voice sample (or import WAV/MP3) to clone your own personal voice offline via on-demand **F5-TTS MLX** (8-bit, ~514 MB on Apple Silicon), **F5-TTS PyTorch**, or your own local HTTP server (CosyVoice / Fish-Speech / GPT-SoVITS) — without bloating the 5.3 MB installer. Mix your cloned voice seamlessly with 310+ Microsoft Edge voices in the same script. |
-| **Pure Rust Engine (Zero Setup)** | Native Tauri 2.0 app (~5.3 MB DMG) with a built-in Rust Edge Neural TTS client (Sec-MS-GEC v2). 310+ voices, no Python, no Node, no API key. |
+| **Offline Local Voice Cloning** | Record a 10-second voice sample (or import WAV/MP3) to clone your own personal voice offline via on-demand **F5-TTS MLX** (8-bit, ~514 MB on Apple Silicon), **F5-TTS PyTorch**, or your own local HTTP server (CosyVoice / Fish-Speech / GPT-SoVITS) — without bloating the 5.3 MB installer. Mix your cloned voice seamlessly with 310+ neural voices in the same script. |
+| **Pure Rust Core Engine** | Native Tauri 2.0 workstation (~5.3 MB DMG) with a built-in Rust multi-engine router (Edge Neural TTS Sec-MS-GEC v2 + Local MLX/PyTorch/HTTP). 310+ voices, zero API keys, zero required Python/Node setup. |
+| **Custom Pronunciation Dictionary** | Define per-term phonetic/spoken overrides (shared across cloud & local engines) with one-click preset packs and live spoken preview — without altering your original Markdown or subtitles. |
 | **Global Quick-Read Floating Orb** | Select text in any desktop app or press a global shortcut (`Alt+S` / custom combo) to summon a draggable floating orb. Click once to synthesize & play in a mini capsule with remembered voice & speed (`1x–2x`), quick MP3/Markdown export, and a separated **Quick Reads** library. |
 | **Sentence-Level Highlight Sync** | Captures exact `SentenceBoundary` timestamps (`cues.json`) during synthesis. Click any sentence in the preview or web player to jump playback immediately. |
 | **Smart Markdown & Drag-and-Drop** | Drop one or multiple `.md` / `.txt` files into the window. Strips badges, images, bare URLs, code fences, and dividers automatically so only clean prose is spoken. |
 | **SHA-256 Incremental Batch** | Assign per-paragraph voices with `<!-- voice: zh-CN-YunxiNeural -->`. Unchanged paragraphs reuse cached audio; edited blocks synthesize 3 at a time with 25s timeout and retry. |
-| **Zero-CDN Web Bundle & Offline HTML** | Export MP3, SRT, VTT, `cues.json`, the bundled 4 KB `<edge-tts-player>` script, `index.html`, and a self-contained single-file `*.standalone.html` that plays offline. |
+| **Zero-CDN Web Bundle & Offline HTML** | Export MP3, SRT, VTT, `cues.json`, the bundled 4 KB `<voxfoundry-player>` script, `index.html`, and a self-contained single-file `*.standalone.html` that plays offline. |
 | **Inline Voice Audition & History** | Audition any of the 310+ voices directly inside the header dropdown or Voice Packs gallery (cached for instant replay), with recent voice history and saved documents. |
 | **4 Studio Themes & 6 Languages** | Switch between **Obsidian**, **Pro Blue**, **Studio Amber**, and **Paper Light** with live visual previews, plus full UI localization (`en`, `zh-CN`, `ja`, `ko`, `es`, `fr`). |
 | **Auto-Updater & MCP Ready** | Built-in GitHub Releases updater (`latest.json`) and Settings (`⌘,`) panel for default export folder and MCP server integration. |
@@ -80,7 +81,7 @@ Clone your own personal voice locally and use it side-by-side with 310+ Microsof
 
 - **On-Demand Model Manager (`Settings → Local Voice & Clone`)**: Automatically detects your hardware (Apple Silicon MLX, NVIDIA CUDA, or CPU), installs an isolated runtime + 8-bit quantized weights (`F5-TTS MLX` ~514 MB on Apple Silicon) in one click, supports **HuggingFace (Official)** or **HF-Mirror**, automatically unloads memory when idle, and lets you open or clear model storage anytime.
 - **3-Step Record My Voice Studio**: Record 10 seconds of clean speech directly in the app (with native macOS microphone capture & quick OS permission shortcut) or import a local WAV/MP3 file. Automatically trims silence and normalizes loudness into a model-independent voice profile.
-- **Mix Personal & Edge Voices + Smart Language Fallback**: Assign your cloned voice (`local:<id>`) to any paragraph or batch-edit multiple blocks at once. When a local ZH/EN voice encounters Japanese or Korean blocks, Text to Voice Studio warns you and automatically switches those blocks to native Microsoft Edge voices (`ja-JP-NanamiNeural` / `ko-KR-SunHiNeural`) during synthesis.
+- **Mix Personal & Edge Voices + Smart Language Fallback**: Assign your cloned voice (`local:<id>`) to any paragraph or batch-edit multiple blocks at once. When a local ZH/EN voice encounters Japanese or Korean blocks, VoxFoundry warns you and automatically switches those blocks to native Microsoft Edge voices (`ja-JP-NanamiNeural` / `ko-KR-SunHiNeural`) during synthesis.
 - **Custom Local HTTP Endpoint**: Power users can point to any self-hosted CosyVoice 2, Fish-Speech, or GPT-SoVITS HTTP endpoint and test connectivity right from Settings.
 
 ---
@@ -101,7 +102,7 @@ Read any selected text aloud across browsers, PDFs, Notion, VS Code, or any desk
 
 ## How It Compares
 
-| Feature | Text to Voice Studio | Typical `edge-tts` GUIs | Cloud TTS SaaS |
+| Feature | VoxFoundry | Typical `edge-tts` GUIs | Cloud TTS SaaS |
 | :--- | :---: | :---: | :---: |
 | Cost & API Key | Free, zero API key | Free | Paid per character |
 | Runtime Dependencies | Single native binary (~5.3 MB DMG) | Python + pip required | Browser only |
@@ -114,24 +115,24 @@ Read any selected text aloud across browsers, PDFs, Notion, VS Code, or any desk
 ## Quick Start
 
 ### Option 1: Download Prebuilt App
-Grab the latest installer from [GitHub Releases](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest):
+Grab the latest installer from [GitHub Releases](https://github.com/TideSparrow/VoxFoundry/releases/latest):
 
 | Platform | File | Notes |
 | :--- | :--- | :--- |
-| **macOS (Apple Silicon M1–M4)** | `Text.to.Voice.Studio_*_aarch64.dmg` | Built-in MCP sidecar & auto-updater |
-| **macOS (Intel)** | `Text.to.Voice.Studio_*_x64.dmg` | Built-in MCP sidecar & auto-updater |
-| **Windows (x64)** | `Text.to.Voice.Studio_*_x64-setup.exe` | Built-in MCP sidecar & auto-updater |
-| **Linux (x64)** | `Text.to.Voice.Studio_*_amd64.AppImage` | Built-in MCP sidecar & auto-updater |
-| **Android (ARM64)** | `text-to-voice-studio-*-android-arm64.apk` | Signed APK for direct install |
+| **macOS (Apple Silicon M1–M4)** | `VoxFoundry_*_aarch64.dmg` | Built-in MCP sidecar & auto-updater |
+| **macOS (Intel)** | `VoxFoundry_*_x64.dmg` | Built-in MCP sidecar & auto-updater |
+| **Windows (x64)** | `VoxFoundry_*_x64-setup.exe` | Built-in MCP sidecar & auto-updater |
+| **Linux (x64)** | `VoxFoundry_*_amd64.AppImage` | Built-in MCP sidecar & auto-updater |
+| **Android (ARM64)** | `voxfoundry-*-android-arm64.apk` | Signed APK for direct install |
 
 #### Installation Troubleshooting (Unsigned Open-Source Builds)
 
 Because open-source releases are not yet notarized with paid Apple/Microsoft code-signing certificates, your OS may show a security prompt on first launch:
 
-- **macOS — `"Text to Voice Studio.app" is damaged and can't be opened` (Apple Silicon Gatekeeper quarantine)**  
+- **macOS — `"VoxFoundry.app" is damaged and can't be opened` (Apple Silicon Gatekeeper quarantine)**  
   Drag the app into **Applications** first, then open **Terminal** and run:
   ```bash
-  xattr -cr "/Applications/Text to Voice Studio.app"
+  xattr -cr "/Applications/VoxFoundry.app"
   ```
   If macOS instead says **"cannot be opened because the developer cannot be verified"**, go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.
 - **Windows — "Windows protected your PC" (SmartScreen)**  
@@ -139,8 +140,8 @@ Because open-source releases are not yet notarized with paid Apple/Microsoft cod
 - **Linux — AppImage won't launch or missing `libfuse.so.2`**  
   Make the file executable and run it:
   ```bash
-  chmod +x Text.to.Voice.Studio_*_amd64.AppImage
-  ./Text.to.Voice.Studio_*_amd64.AppImage
+  chmod +x VoxFoundry_*_amd64.AppImage
+  ./VoxFoundry_*_amd64.AppImage
   ```
   On Ubuntu 22.04 / 24.04, if you see `dlopen(): error loading libfuse.so.2`, install FUSE2 (`sudo apt install libfuse2`) or run with `--appimage-extract-and-run`.
 - **Android — Blocked by Play Protect or Unknown Sources**  
@@ -150,8 +151,8 @@ Because open-source releases are not yet notarized with paid Apple/Microsoft cod
 Requires **Node.js 22+**, **pnpm 10+**, and **Rust (stable)**.
 
 ```bash
-git clone https://github.com/TideSparrow/TextToVoiceStudio.git
-cd TextToVoiceStudio
+git clone https://github.com/TideSparrow/VoxFoundry.git
+cd VoxFoundry
 pnpm install
 pnpm tauri:dev
 ```
@@ -167,16 +168,16 @@ cargo run -p tts-core --bin edge-tts-health-check
 
 ## Embed on Any Website (Zero Backend, Zero CDN)
 
-Click **Export Web Bundle** in the desktop app to save a ready-to-upload folder (`article.mp3`, `article.cues.json`, `edge-tts-player.js`, `index.html`, `article.standalone.html`, `.srt`, `.vtt`). Upload the folder to your site, Cloudflare R2, or GitHub Pages, then add two lines to your page:
+Click **Export Web Bundle** in the desktop app to save a ready-to-upload folder (`article.mp3`, `article.cues.json`, `voxfoundry-player.js`, `index.html`, `article.standalone.html`, `.srt`, `.vtt`). Upload the folder to your site, Cloudflare R2, or GitHub Pages, then add two lines to your page:
 
 ```html
-<script src="./audio/edge-tts-player.js"></script>
-<edge-tts-player
+<script src="./audio/voxfoundry-player.js"></script>
+<voxfoundry-player
   src="./audio/article.mp3"
   cues="./audio/article.cues.json"
   title="My Article"
   theme="dark"
-></edge-tts-player>
+></voxfoundry-player>
 ```
 
 Want to share an audio article with zero hosting? Open the exported `*.standalone.html` directly in any browser: audio, sentence cues, and the player are all inlined into one offline file.
@@ -201,14 +202,15 @@ Welcome to this week's release notes.
 ## Architecture
 
 ```text
-TextToVoiceStudio/
+VoxFoundry/
 ├── apps/
-│   ├── desktop/          # Tauri 2.0 desktop app (React + Vite + Tailwind + Auto-Updater)
+│   ├── desktop/          # Tauri 2.0 workstation (React + Vite + Tailwind + Auto-Updater + Quick-Read Orb)
 │   └── web-demo/         # Interactive live demo & embed playground (Cloudflare Pages)
 ├── packages/
-│   └── player/           # Zero-dependency <edge-tts-player> Web Component (4 KB gzip)
+│   └── player/           # Zero-dependency <voxfoundry-player> Web Component (4 KB gzip)
 └── crates/
-    └── tts-core/         # Pure Rust Edge Neural TTS (Sec-MS-GEC v2), Markdown parser, cue aligner & SRT/VTT exporter
+    ├── tts-core/         # Pure Rust multi-engine router (Edge Neural + Local MLX/PyTorch/HTTP), pronunciation rules, Markdown parser & SRT/VTT exporter
+    └── tts-mcp/          # Pure Rust MCP stdio server for AI agents (Antigravity, Cursor, Claude)
 ```
 
 ---
@@ -225,9 +227,10 @@ TextToVoiceStudio/
 
 - [x] `crates/tts-core`: Pure Rust Edge Neural TTS (Sec-MS-GEC v2) + `SentenceBoundary` aligner + SRT/VTT/JSON export
 - [x] `apps/desktop`: Tauri 2.0 app (Markdown editor, drag-and-drop import, voice audition, live sentence highlight, 4 studio themes, help & limits guide, built-in updater)
-- [x] `packages/player`: Zero-dependency `<edge-tts-player>` web component & standalone offline HTML export
-- [x] `apps/web-demo`: Live Demo site + GitHub Actions auto-release (`macOS` / `Windows`)
-- [ ] Offline local TTS engine (`Kokoro` / `Sherpa-ONNX`) & BYOK providers (`OpenAI`, `MiniMax`, `Azure`)
+- [x] `packages/player`: Zero-dependency `<voxfoundry-player>` web component & standalone offline HTML export
+- [x] `apps/web-demo`: Live Demo site + GitHub Actions auto-release (`macOS` / `Windows` / `Linux` / `Android`)
+- [x] Offline local voice cloning (`F5-TTS MLX` / `F5-TTS PyTorch` / Custom HTTP endpoint) & custom pronunciation rules
+- [ ] Additional local engines (`Kokoro` / `Sherpa-ONNX`) & BYOK cloud providers (`OpenAI`, `MiniMax`, `Azure`)
 - [ ] Direct Cloudflare R2 / S3 upload & CLI (`packages/cli`)
 
 ---
@@ -242,10 +245,10 @@ Released under the [MIT License](LICENSE).
 
 ## Support
 
-If Text to Voice Studio saves you time, consider [buying me a coffee](https://buymeacoffee.com/marklongpcm) to support ongoing maintenance and new features.
+If VoxFoundry saves you time, consider [buying me a coffee](https://buymeacoffee.com/marklongpcm) to support ongoing maintenance and new features.
 
 ## More Projects by TideSparrow
 
-- [Browser Game Hub](https://browsergamehub.net/?utm_source=edge_tts_studio&utm_medium=referral&utm_campaign=github_readme&utm_content=en): Play free browser games instantly with no downloads.
-- [BlockGames](https://freeblockgames.com/?utm_source=edge_tts_studio&utm_medium=referral&utm_campaign=github_readme&utm_content=en): Play free online block puzzles, falling sand, brick breakers, and 3D voxel games in your browser.
+- [Browser Game Hub](https://browsergamehub.net/?utm_source=voxfoundry&utm_medium=referral&utm_campaign=github_readme&utm_content=en): Play free browser games instantly with no downloads.
+- [BlockGames](https://freeblockgames.com/?utm_source=voxfoundry&utm_medium=referral&utm_campaign=github_readme&utm_content=en): Play free online block puzzles, falling sand, brick breakers, and 3D voxel games in your browser.
 - [Shadowing English](https://github.com/TideSparrow/shadowing-english): Cross-platform English shadowing and subtitle practice app.

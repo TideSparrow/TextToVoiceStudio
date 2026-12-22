@@ -1,6 +1,6 @@
-# `edge-tts-mcp` — Edge TTS Studio MCP Server
+# `edge-tts-mcp` — VoxFoundry MCP Server
 
-A pure-Rust, zero-dependency [Model Context Protocol (MCP)](https://modelcontextprotocol.io) stdio server for **Edge TTS Studio** (`tts-core`).
+A pure-Rust, zero-dependency [Model Context Protocol (MCP)](https://modelcontextprotocol.io) stdio server for **VoxFoundry** (`tts-core`).
 
 It lets AI agents (Antigravity, Claude Desktop, Claude Code, Cursor, Codex, etc.) directly generate free Microsoft Edge Neural TTS MP3 audio, SRT/VTT subtitles, and sentence-aligned `cues.json` files—no API key, no Python, and no Node runtime required.
 
@@ -18,13 +18,13 @@ target/release/edge-tts-mcp
 
 ## MCP Client Configuration
 
-Add `edge-tts-studio` to your MCP client config (replace `/ABSOLUTE/PATH/TO/edge-tts-studio` with your local clone path):
+Add `voxfoundry` to your MCP client config (replace `/ABSOLUTE/PATH/TO/VoxFoundry` with your local clone path):
 
 ```json
 {
   "mcpServers": {
-    "edge-tts-studio": {
-      "command": "/ABSOLUTE/PATH/TO/edge-tts-studio/target/release/edge-tts-mcp",
+    "voxfoundry": {
+      "command": "/ABSOLUTE/PATH/TO/VoxFoundry/target/release/edge-tts-mcp",
       "args": []
     }
   }

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Text to Voice Studio",
+  "productName": "VoxFoundry",
   "version": "0.6.3",
   "identifier": "com.tidesparrow.edgettsstudio",
   "build": {
@@ -13,7 +13,7 @@
     "macOSPrivateApi": true,
     "windows": [
       {
-        "title": "Text to Voice Studio",
+        "title": "VoxFoundry",
         "width": 1400,
         "height": 880,
         "minWidth": 960,
@@ -40,14 +40,14 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "shortDescription": "Text to Voice Studio: Free Edge TTS voiceover, subtitles & synced audio reader",
+    "shortDescription": "VoxFoundry: Open-source, local-first AI voice workstation & synced desktop reader",
     "category": "Productivity"
   },
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDhFNjE5MjYwMDU1RDcwMzUKUldRMWNGMEZZSkpoanNZc0xPQnY3VnFNV0pvRW5BZ0xNOEthR2lZYlI2Z093VWxpMUJ0L1JPUW0K",
       "endpoints": [
-        "https://github.com/TideSparrow/TextToVoiceStudio/releases/latest/download/latest.json"
+        "https://github.com/TideSparrow/VoxFoundry/releases/latest/download/latest.json"
       ]
     }
   }

@@ -1,17 +1,17 @@
 <div align="center">
 
-<img src="apps/desktop/app-icon.png" alt="Text to Voice Studio" width="112" height="112" />
+<img src="apps/desktop/app-icon.png" alt="VoxFoundry" width="112" height="112" />
 
-# Text to Voice Studio
+# VoxFoundry
 
-**無料・軽量なテキスト読み上げ＆同期リーダー（Microsoft Edge Neural TTS 内蔵）。**  
-Markdown や原稿から MP3 音声、SRT/VTT 字幕、クリックで即ジャンプできるセルフホスト Web プレイヤーを生成。API キー不要。
+**オープンソース＆ローカルファーストの AI 音声ワークステーション。**  
+純 Rust 製（約 5.3 MB）。MLX / PyTorch によるオフライン音声クローン、310 以上のニューラル音声での Markdown 多話者オーケストレーション、カスタム発音辞書、文単位同期 MP3・SRT/VTT・スタンドアロン Web プレイヤー書き出し、グローバル選択読み上げオーブ、内蔵 MCP サーバーまで API キー不要で利用できます。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-18181B.svg?style=flat-square)](LICENSE)
-[![Edge TTS](https://img.shields.io/badge/Edge%20TTS-310%2B%20Neural%20Voices-0F766E.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
-[![Release](https://img.shields.io/badge/Download-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android-2563EB.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
-[![Bundle Size](https://img.shields.io/badge/macOS%20DMG-5.3%20MB-18181B.svg?style=flat-square)](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest)
-[![GitHub Stars](https://img.shields.io/github/stars/TideSparrow/TextToVoiceStudio?style=flat-square&color=18181B)](https://github.com/TideSparrow/TextToVoiceStudio/stargazers)
+[![Voices](https://img.shields.io/badge/Voices-Local%20Clone%20%2B%20310%2B%20Neural-0F766E.svg?style=flat-square)](https://github.com/TideSparrow/VoxFoundry/releases/latest)
+[![Release](https://img.shields.io/badge/Download-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android-2563EB.svg?style=flat-square)](https://github.com/TideSparrow/VoxFoundry/releases/latest)
+[![Bundle Size](https://img.shields.io/badge/macOS%20DMG-5.3%20MB-18181B.svg?style=flat-square)](https://github.com/TideSparrow/VoxFoundry/releases/latest)
+[![GitHub Stars](https://img.shields.io/github/stars/TideSparrow/VoxFoundry?style=flat-square&color=18181B)](https://github.com/TideSparrow/VoxFoundry/stargazers)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=000000)](https://buymeacoffee.com/marklongpcm)
 
 <br />
@@ -20,7 +20,7 @@ Markdown や原稿から MP3 音声、SRT/VTT 字幕、クリックで即ジャ�
 
 <br /><br />
 
-<img src="docs/screenshots/ja.webp" alt="Text to Voice Studio スクリーンショット" width="100%" />
+<img src="docs/screenshots/ja.webp" alt="VoxFoundry スクリーンショット" width="100%" />
 
 </div>
 
@@ -52,12 +52,13 @@ https://github.com/user-attachments/assets/add1c501-b5bf-4649-95f5-4cdd6a8298d0
 
 | 機能 | 内容 |
 | :--- | :--- |
+| **オフライン音声クローン & カスタム辞書** | 10 秒の録音（または WAV/MP3）から **F5-TTS MLX / PyTorch** やローカル HTTP サーバー（CosyVoice / Fish-Speech / GPT-SoVITS）で自分の声をオフライン複製。310 以上のニューラル音声と混在可能で、カスタム発音ルール辞書にも対応。 |
 | **純 Rust エンジン（セットアップ不要）** | Tauri 2.0 製ネイティブアプリ（macOS DMG 約 5.3 MB）。Sec-MS-GEC v2 対応の純 Rust Edge Neural TTS クライアント内蔵。Python・Node・API キー不要で 310 以上の音声を利用可能。 |
 | **グローバル選択テキスト読み上げオーブ** | どのアプリでもテキストを選択、またはグローバルショートカット（`Alt+S` / カスタム設定可）でドラッグ可能なフローティングオーブを表示。ワンクリックで合成・再生（話者・再生速度を記憶、MP3/`.md` 保存対応）し、通常のドキュメントとは別の「Quick Reads」に自動整理します。 |
 | **文単位ハイライト & クリックジャンプ** | 合成時に `SentenceBoundary` タイムスタンプ（`cues.json`）を自動取得。任意の文をクリックするとその位置から即再生できます。 |
 | **ドラッグ＆ドロップ & Markdown 自動整形** | `.md` / `.txt` ファイルをウィンドウにドロップして取り込み。バッジ・画像・URL・区切り線・コードブロックを自動除外し、本文だけを読み上げます。 |
 | **SHA-256 差分バッチ合成** | `<!-- voice: ja-JP-NanamiNeural -->` で段落ごとに話者を指定可能。未変更の段落はキャッシュを再利用し、変更箇所のみ 3 並列で高速合成します。 |
-| **CDN 不要の Web バンドル & オフライン HTML** | MP3・SRT・VTT・`cues.json`・4 KB の `edge-tts-player.js`・`index.html`・単体でオフライン再生できる `*.standalone.html` をまとめて書き出し。 |
+| **CDN 不要の Web バンドル & オフライン HTML** | MP3・SRT・VTT・`cues.json`・4 KB の `voxfoundry-player.js`・`index.html`・単体でオフライン再生できる `*.standalone.html` をまとめて書き出し。 |
 | **音声試聴 & 履歴管理** | ヘッダーのドロップダウンや音声パック画面で 310 以上の音声をその場で試聴（キャッシュで 2 回目は即再生）。最近使った音声やドキュメント履歴を自動保存。 |
 | **4 つのスタジオテーマ & 6 言語 UI** | **オブシディアン**・**プロブルー**・**スタジオアンバー**・**ペーパーライト** の 4 テーマをプレビュー付きで切替可能。6 言語 UI に完全対応。 |
 
@@ -65,11 +66,11 @@ https://github.com/user-attachments/assets/add1c501-b5bf-4649-95f5-4cdd6a8298d0
 
 ## クイックスタート
 
-[GitHub Releases](https://github.com/TideSparrow/TextToVoiceStudio/releases/latest) から macOS / Windows インストーラーをダウンロードするか、ソースから起動できます：
+[GitHub Releases](https://github.com/TideSparrow/VoxFoundry/releases/latest) から macOS / Windows / Linux / Android インストーラーをダウンロードするか、ソースから起動できます：
 
 ```bash
-git clone https://github.com/TideSparrow/TextToVoiceStudio.git
-cd TextToVoiceStudio
+git clone https://github.com/TideSparrow/VoxFoundry.git
+cd VoxFoundry
 pnpm install
 pnpm tauri:dev
 ```
@@ -79,18 +80,18 @@ pnpm tauri:dev
 アプリで **Web バンドル書き出し** を実行し、フォルダを静的サイトや Cloudflare R2 / GitHub Pages に配置して 2 行を追加するだけです：
 
 ```html
-<script type="module" src="./audio/edge-tts-player.js"></script>
-<edge-tts-player src="./audio/article.mp3" cues="./audio/article.cues.json" title="記事タイトル" theme="dark"></edge-tts-player>
+<script type="module" src="./audio/voxfoundry-player.js"></script>
+<voxfoundry-player src="./audio/article.mp3" cues="./audio/article.cues.json" title="記事タイトル" theme="dark"></voxfoundry-player>
 ```
 
 ---
 
 ## ライセンスと応援
 
-本プロジェクトは [MIT License](LICENSE) で公開されています。Text to Voice Studio が役に立ったら、[Buy Me a Coffee](https://buymeacoffee.com/marklongpcm) で開発とメンテナンスを応援していただけると嬉しいです。
+本プロジェクトは [MIT License](LICENSE) で公開されています。VoxFoundry が役に立ったら、[Buy Me a Coffee](https://buymeacoffee.com/marklongpcm) で開発とメンテナンスを応援していただけると嬉しいです。
 
 ## TideSparrow の他のプロジェクト
 
-- [Browser Game Hub](https://browsergamehub.net/?utm_source=edge_tts_studio&utm_medium=referral&utm_campaign=github_readme&utm_content=ja)：インストール不要ですぐ遊べる無料ブラウザゲーム集。
-- [BlockGames](https://freeblockgames.com/?utm_source=edge_tts_studio&utm_medium=referral&utm_campaign=github_readme&utm_content=ja)：ブロックパズル、ブロック崩し、3Dボクセルなどをブラウザでそのまま遊べる無料ゲーム集。
+- [Browser Game Hub](https://browsergamehub.net/?utm_source=voxfoundry&utm_medium=referral&utm_campaign=github_readme&utm_content=ja)：インストール不要ですぐ遊べる無料ブラウザゲーム集。
+- [BlockGames](https://freeblockgames.com/?utm_source=voxfoundry&utm_medium=referral&utm_campaign=github_readme&utm_content=ja)：ブロックパズル、ブロック崩し、3Dボクセルなどをブラウザでそのまま遊べる無料ゲーム集。
 - [Shadowing English](https://github.com/TideSparrow/shadowing-english)：クロスプラットフォーム対応の英語シャドーイング＆字幕学習アプリ。

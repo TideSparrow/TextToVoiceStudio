@@ -17,7 +17,7 @@ async fn main() {
             }
             "--help" | "-h" => {
                 eprintln!(
-                    "edge-tts-mcp {} — Model Context Protocol (MCP) stdio server for Edge TTS Studio\n\n\
+                    "edge-tts-mcp {} — Model Context Protocol (MCP) stdio server for VoxFoundry\n\n\
                      USAGE:\n  edge-tts-mcp\n\n\
                      Runs a JSON-RPC 2.0 MCP server over stdin/stdout.\n\
                      Configure this binary in your MCP client (Antigravity, Claude Desktop, Cursor, Claude Code, etc.).",

@@ -1,28 +1,28 @@
 import "./style.css";
 import {
-  registerEdgeTtsPlayer,
-  type EdgeTtsPlayerElement,
+  registerVoxFoundryPlayer,
+  type VoxFoundryPlayerElement,
   type PlayerManifest,
 } from "@edge-tts-studio/player";
 
-registerEdgeTtsPlayer();
+registerVoxFoundryPlayer();
 
 const DEMO_MANIFEST: PlayerManifest = {
   version: "1.0",
-  title: "Edge TTS Studio Interactive Audio Demo",
+  title: "VoxFoundry Interactive Audio Demo",
   duration: 21.4,
   blocks: [
     {
       id: "blk-001",
       kind: { type: "heading", level: 1 },
-      plainText: "Welcome to Edge TTS Studio.",
+      plainText: "Welcome to VoxFoundry.",
       voice: "en-US-AndrewMultilingualNeural",
     },
     {
       id: "blk-002",
       kind: { type: "paragraph" },
       plainText:
-        "Most TTS GUIs only export a flat MP3 file. Edge TTS Studio captures exact SentenceBoundary timestamps so readers can click any sentence to jump playback.",
+        "Most TTS GUIs only export a flat MP3 file. VoxFoundry captures exact SentenceBoundary timestamps so readers can click any sentence to jump playback.",
       voice: "en-US-AndrewMultilingualNeural",
     },
     {
@@ -44,9 +44,9 @@ const DEMO_MANIFEST: PlayerManifest = {
     {
       id: "cue-0001",
       blockId: "blk-001",
-      text: "Welcome to Edge TTS Studio.",
+      text: "Welcome to VoxFoundry.",
       startChar: 0,
-      endChar: 27,
+      endChar: 22,
       start: 0.0,
       end: 2.4,
     },
@@ -62,9 +62,9 @@ const DEMO_MANIFEST: PlayerManifest = {
     {
       id: "cue-0003",
       blockId: "blk-002",
-      text: "Edge TTS Studio captures exact SentenceBoundary timestamps so readers can click any sentence to jump playback.",
+      text: "VoxFoundry captures exact SentenceBoundary timestamps so readers can click any sentence to jump playback.",
       startChar: 43,
-      endChar: 153,
+      endChar: 148,
       start: 6.6,
       end: 12.1,
     },
@@ -98,7 +98,7 @@ const DEMO_MANIFEST: PlayerManifest = {
   ],
 };
 
-const playerEl = document.getElementById("demo-player") as EdgeTtsPlayerElement | null;
+const playerEl = document.getElementById("demo-player") as VoxFoundryPlayerElement | null;
 if (playerEl) {
   playerEl.setManifest(DEMO_MANIFEST);
 }

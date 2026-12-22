@@ -10,7 +10,7 @@ members = [
 version = "0.6.3"
 edition = "2021"
 license = "MIT"
-repository = "https://github.com/TideSparrow/TextToVoiceStudio"
+repository = "https://github.com/TideSparrow/VoxFoundry"
 
 [workspace.dependencies]
 serde = { version = "1.0", features = ["derive"] }

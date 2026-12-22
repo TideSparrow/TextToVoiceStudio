@@ -3,7 +3,7 @@ name = "edge-tts-studio-desktop"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Edge TTS Studio Tauri 2.0 desktop application"
+description = "VoxFoundry Tauri 2.0 desktop AI voice workstation"
 
 [lib]
 name = "edge_tts_studio_desktop_lib"

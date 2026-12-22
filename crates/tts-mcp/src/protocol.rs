@@ -8,7 +8,7 @@ pub const DEFAULT_PROTOCOL_VERSION: &str = "2025-03-26";
 const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
 
 const SERVER_INSTRUCTIONS: &str = "\
-Edge TTS Studio MCP server provides free Microsoft Edge Neural text-to-speech (no API key required). \
+VoxFoundry MCP server provides free neural text-to-speech (no API key required). \
 Use `list_voices` to discover voices by locale/gender/keyword (e.g. locale='zh-CN' or 'en-US'). \
 Use `synthesize_speech` to generate an MP3 file (and optional SRT/VTT/cues.json subtitles) from plain text (automatically chunks long articles on sentence boundaries). \
 Use `synthesize_markdown` to batch-synthesize a Markdown document or multi-speaker script using inline directives like `<!-- voice: zh-CN-YunxiNeural -->`, `[voice: en-US-AvaMultilingualNeural]`, `<!-- pause: 600ms -->`, or `[pause: 1.5s]`, with automatic incremental caching. \
@@ -153,7 +153,7 @@ fn handle_initialize(id: Value, params: Option<Value>) -> JsonRpcResponse {
                 }
             },
             "serverInfo": {
-                "name": "edge-tts-studio",
+                "name": "voxfoundry",
                 "version": env!("CARGO_PKG_VERSION")
             },
             "instructions": SERVER_INSTRUCTIONS
@@ -254,7 +254,7 @@ mod tests {
         assert_eq!(responses.len(), 3);
         assert_eq!(responses[0]["id"], 1);
         assert_eq!(responses[0]["result"]["protocolVersion"], "2025-03-26");
-        assert_eq!(responses[0]["result"]["serverInfo"]["name"], "edge-tts-studio");
+        assert_eq!(responses[0]["result"]["serverInfo"]["name"], "voxfoundry");
 
         assert_eq!(responses[1]["id"], 2);
         assert_eq!(responses[1]["result"], json!({}));

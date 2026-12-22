@@ -156,11 +156,11 @@ function getInitialDocs(locale: LocaleCode): StudioDocument[] {
     return [
       {
         id: "doc-welcome",
-        title: "快速上手 Text to Voice Studio",
+        title: "快速上手 VoxFoundry",
         updatedAt: "示例",
-        markdown: `# 欢迎使用 Text to Voice Studio
+        markdown: `# 欢迎使用 VoxFoundry
 
-Text to Voice Studio 可以把 Markdown 文稿直接合成为 MP3 音频与 SRT/VTT 字幕，内置 300+ 微软 Edge 神经语音，无需 API Key，开箱即用。
+VoxFoundry 是一款本地优先的开源 AI 语音工作站，支持离线声音克隆与 310+ 神经音色混排，可将 Markdown 文稿直接合成为 MP3 音频、SRT/VTT 字幕与独立离线网页播放器。
 
 <!-- voice: zh-CN-XiaoxiaoNeural -->
 你可以给不同段落指定不同音色。点击右侧预览中的任意一句话，播放器会自动跳转到那一句开始朗读，并实时高亮当前句子。
@@ -189,11 +189,11 @@ With a single lightweight Web Component and an aligned cues file, readers can cl
   return [
     {
       id: "doc-welcome",
-      title: "Getting Started with Text to Voice Studio",
+      title: "Getting Started with VoxFoundry",
       updatedAt: "Sample",
-      markdown: `# Welcome to Text to Voice Studio
+      markdown: `# Welcome to VoxFoundry
 
-Text to Voice Studio turns Markdown files into MP3 audio and SRT/VTT subtitles using 300+ built-in Microsoft Edge neural voices, with no API key required.
+VoxFoundry is an open-source, local-first AI voice workstation. Clone your own voice offline, orchestrate 310+ neural voices in Markdown, and export MP3 audio, SRT/VTT subtitles, and standalone synced web players.
 
 <!-- voice: en-US-AvaMultilingualNeural -->
 You can assign a different voice to any paragraph. Click any sentence in the live preview on the right to jump straight to that line with real-time highlight sync.
@@ -1776,7 +1776,7 @@ export default function App() {
 
       if (kind === "playerjs") {
         res = await exportSingleFileBridge({
-          fileName: "edge-tts-player.js",
+          fileName: "voxfoundry-player.js",
           text: getBundledPlayerJs(),
           mime: "text/javascript;charset=utf-8",
           defaultExportDir: targetDir,
@@ -1876,7 +1876,7 @@ export default function App() {
   async function handleCopyEmbed() {
     await navigator.clipboard.writeText(embedSnippet);
     setCopiedEmbed(true);
-    triggerExportToast("<edge-tts-player>");
+    triggerExportToast("<voxfoundry-player>");
     window.setTimeout(() => setCopiedEmbed(false), 2000);
   }
 
@@ -2173,12 +2173,12 @@ export default function App() {
             <div className="flex min-w-0 items-center gap-2.5">
               <img
                 src="/app-icon.png"
-                alt="Text to Voice Studio"
+                alt="VoxFoundry"
                 className="h-9 w-9 shrink-0 rounded-lg"
               />
               <div className="min-w-0">
                 <div className="truncate text-sm font-semibold tracking-tight text-[var(--text-primary)]">
-                  Text to Voice Studio
+                  VoxFoundry
                 </div>
                 <div className="truncate text-[11px] text-[var(--text-muted)]">
                   {t.appTagline}
@@ -2512,7 +2512,7 @@ export default function App() {
                 </button>
                 <img
                   src="/app-icon.png"
-                  alt="Text to Voice Studio"
+                  alt="VoxFoundry"
                   className="h-6 w-6 shrink-0 rounded-md"
                 />
               </>
@@ -4404,7 +4404,7 @@ export default function App() {
                         isDark ? "text-slate-100" : "text-slate-800"
                       }`}
                     >
-                      &lt;edge-tts-player&gt;
+                      &lt;voxfoundry-player&gt;
                     </span>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button

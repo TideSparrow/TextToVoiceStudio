@@ -4,9 +4,9 @@ export default defineConfig({
   build: {
     lib: {
       entry: "src/index.ts",
-      name: "EdgeTtsPlayer",
+      name: "VoxFoundryPlayer",
       fileName: (format) =>
-        format === "es" ? "edge-tts-player.js" : "edge-tts-player.umd.cjs",
+        format === "es" ? "voxfoundry-player.js" : "voxfoundry-player.umd.cjs",
       formats: ["es", "umd"],
     },
     sourcemap: true,

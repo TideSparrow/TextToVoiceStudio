@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to **Text to Voice Studio** are documented here.
+All notable changes to **VoxFoundry** (formerly *Text to Voice Studio*) are documented here.
 The GitHub Release workflow automatically reads the matching `## vX.Y.Z` section from this file when publishing a release.
 
 ## v0.6.3

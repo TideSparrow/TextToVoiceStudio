@@ -84,7 +84,7 @@ pub fn to_vtt_with_options(cues: &[Cue], options: &SubtitleOptions) -> String {
     out
 }
 
-/// Serializes the full `cues.json` manifest for `<edge-tts-player>`.
+/// Serializes the full `cues.json` manifest for `<voxfoundry-player>`.
 pub fn to_cues_json(manifest: &CuesManifest) -> Result<String> {
     Ok(serde_json::to_string_pretty(manifest)?)
 }

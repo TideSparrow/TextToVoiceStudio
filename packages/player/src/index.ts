@@ -713,10 +713,21 @@ export class EdgeTtsPlayerElement extends HTMLElement {
   }
 }
 
-export function registerEdgeTtsPlayer(tagName = "edge-tts-player"): void {
+export type VoxFoundryPlayerElement = EdgeTtsPlayerElement;
+
+class LegacyEdgeTtsPlayerElement extends EdgeTtsPlayerElement {}
+
+export function registerVoxFoundryPlayer(tagName = "voxfoundry-player"): void {
   if (typeof customElements !== "undefined" && !customElements.get(tagName)) {
     customElements.define(tagName, EdgeTtsPlayerElement);
   }
 }
 
+export function registerEdgeTtsPlayer(tagName = "edge-tts-player"): void {
+  if (typeof customElements !== "undefined" && !customElements.get(tagName)) {
+    customElements.define(tagName, LegacyEdgeTtsPlayerElement);
+  }
+}
+
+registerVoxFoundryPlayer();
 registerEdgeTtsPlayer();

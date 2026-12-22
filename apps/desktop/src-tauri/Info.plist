@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Text to Voice Studio needs microphone access to record your voice sample for local voice cloning.</string>
+  <string>VoxFoundry needs microphone access to record your voice sample for offline local voice cloning.</string>
 </dict>
 </plist>

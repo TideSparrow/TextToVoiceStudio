@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Text to Voice Studio — Managed Local Voice Cloning HTTP Server.
+VoxFoundry — Managed Local Voice Cloning HTTP Server.
 
 Exposes:
   GET  /health      -> {"status": "ok", "model_id": "...", "backend": "..."}

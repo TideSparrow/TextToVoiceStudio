@@ -1,4 +1,4 @@
-name: Release Text to Voice Studio
+name: Release VoxFoundry
 
 on:
   push:
@@ -71,13 +71,13 @@ jobs:
             fi
           elif [ -s "$NOTES_FILE" ]; then
             gh release create "$TAG" \
-              --title "Text to Voice Studio $TAG" \
+              --title "VoxFoundry $TAG" \
               --notes-file "$NOTES_FILE" \
               --draft=true \
               --prerelease=false
           else
             gh release create "$TAG" \
-              --title "Text to Voice Studio $TAG" \
+              --title "VoxFoundry $TAG" \
               --generate-notes \
               --draft=true \
               --prerelease=false
@@ -205,7 +205,7 @@ jobs:
             TARGZ=$(find "$BUNDLE_DIR" -type f -name "*.app.tar.gz" | head -n 1)
             SIG_FILE=$(find "$BUNDLE_DIR" -type f -name "*.app.tar.gz.sig" | head -n 1)
             if [ -n "$TARGZ" ]; then
-              UPDATER_ASSET="Text.to.Voice.Studio_${VERSION}_${ARCH_LABEL}.app.tar.gz"
+              UPDATER_ASSET="VoxFoundry_${VERSION}_${ARCH_LABEL}.app.tar.gz"
               cp "$TARGZ" "dist-release/$UPDATER_ASSET"
             fi
           elif [[ "${{ matrix.platform }}" == windows* ]]; then
@@ -286,7 +286,7 @@ jobs:
             }
             const manifest = {
               version: process.env.VERSION,
-              notes: `Text to Voice Studio ${process.env.TAG} — see https://github.com/${process.env.REPO}/releases/tag/${process.env.TAG}`,
+              notes: `VoxFoundry ${process.env.TAG} — see https://github.com/${process.env.REPO}/releases/tag/${process.env.TAG}`,
               pub_date: new Date().toISOString(),
               platforms,
             };
@@ -368,14 +368,14 @@ jobs:
           fi
 
           BUILD_TOOLS=$(ls -d "${ANDROID_HOME}/build-tools/"* | sort -V | tail -n 1)
-          OUT_APK="text-to-voice-studio-${TAG}-android-arm64.apk"
+          OUT_APK="voxfoundry-${TAG}-android-arm64.apk"
 
           keytool -genkeypair -v \
             -keystore /tmp/release.keystore \
             -alias edge-tts-studio \
             -keyalg RSA -keysize 2048 -validity 10000 \
             -storepass android -keypass android \
-            -dname "CN=TideSparrow, O=TextToVoiceStudio, C=US"
+            -dname "CN=TideSparrow, O=VoxFoundry, C=US"
 
           "${BUILD_TOOLS}/zipalign" -f -v 4 "$UNSIGNED_APK" /tmp/aligned.apk >/dev/null
           "${BUILD_TOOLS}/apksigner" sign \

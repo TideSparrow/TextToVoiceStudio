@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Model Context Protocol (MCP) stdio server for Edge TTS Studio — free Microsoft Edge Neural TTS, multi-voice Markdown synthesis, and SRT/VTT/cues.json generation."
+description = "Model Context Protocol (MCP) stdio server for VoxFoundry — free neural TTS, multi-voice Markdown synthesis, and SRT/VTT/cues.json generation."
 
 [[bin]]
 name = "edge-tts-mcp"

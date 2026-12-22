@@ -578,7 +578,7 @@ async fn export_bundle(input: ExportBundleInput) -> Result<Vec<String>, String> 
     let srt_path = dir.join(format!("{}.srt", input.base_name));
     let vtt_path = dir.join(format!("{}.vtt", input.base_name));
     let cues_path = dir.join(format!("{}.cues.json", input.base_name));
-    let player_js_path = dir.join("edge-tts-player.js");
+    let player_js_path = dir.join("voxfoundry-player.js");
     let index_html_path = dir.join("index.html");
     let standalone_html_path = dir.join(format!("{}.standalone.html", input.base_name));
 
@@ -743,7 +743,7 @@ fn locate_mcp_binary() -> (PathBuf, bool) {
     (fallback, false)
 }
 
-const MCP_SERVER_KEY: &str = "edge-tts-studio";
+const MCP_SERVER_KEY: &str = "voxfoundry";
 
 struct ClientTarget {
     id: &'static str,
@@ -1037,7 +1037,7 @@ async fn test_mcp_server(binary_path: Option<String>) -> McpTestResult {
     };
 
     let handshake = concat!(
-        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"edge-tts-studio-desktop","version":"0.1.0"}}}"#,
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"voxfoundry-desktop","version":"0.1.0"}}}"#,
         "\n",
         r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
         "\n",
@@ -1689,14 +1689,14 @@ pub fn run() {
                 use tauri::menu::{Menu, MenuItem};
                 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
-                let show_item = MenuItem::with_id(app, "tray_show", "Show Text to Voice Studio", true, None::<&str>)?;
+                let show_item = MenuItem::with_id(app, "tray_show", "Show VoxFoundry", true, None::<&str>)?;
                 let demo_item = MenuItem::with_id(app, "tray_demo", "Test Floating Orb", true, None::<&str>)?;
                 let quit_item = MenuItem::with_id(app, "tray_quit", "Quit", true, None::<&str>)?;
                 let tray_menu = Menu::with_items(app, &[&show_item, &demo_item, &quit_item])?;
 
                 let mut tray_builder = TrayIconBuilder::with_id("main-tray")
                     .menu(&tray_menu)
-                    .tooltip("Text to Voice Studio")
+                    .tooltip("VoxFoundry")
                     .on_menu_event(|app_h, event| match event.id.as_ref() {
                         "tray_show" => {
                             quick_read::show_and_focus_main_window(app_h);
@@ -1705,7 +1705,7 @@ pub fn run() {
                             let (cx, cy) = quick_read::get_cursor_position().unwrap_or((420.0, 240.0));
                             let _ = quick_read::show_quick_read_orb(
                                 app_h,
-                                "你好，这是 Text to Voice Studio 全局划词朗读悬浮球演示。点击即可立刻合成并播放。".to_string(),
+                                "你好，这是 VoxFoundry 全局划词朗读悬浮球演示。点击即可立刻合成并播放。".to_string(),
                                 "demo",
                                 false,
                                 cx,
@@ -1819,7 +1819,7 @@ pub fn run() {
             save_pronunciation_rules
         ])
         .build(tauri::generate_context!())
-        .expect("error while building Edge TTS Studio")
+        .expect("error while building VoxFoundry")
         .run(|app_handle, event| {
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = event {

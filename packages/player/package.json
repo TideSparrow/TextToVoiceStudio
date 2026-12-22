@@ -1,16 +1,16 @@
 {
   "name": "@edge-tts-studio/player",
   "version": "0.1.0",
-  "description": "Zero-dependency <edge-tts-player> Web Component with sentence-level highlight sync and click-to-jump playback.",
+  "description": "Zero-dependency <voxfoundry-player> Web Component with sentence-level highlight sync and click-to-jump playback.",
   "type": "module",
-  "main": "./dist/edge-tts-player.umd.cjs",
-  "module": "./dist/edge-tts-player.js",
+  "main": "./dist/voxfoundry-player.umd.cjs",
+  "module": "./dist/voxfoundry-player.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/edge-tts-player.js",
-      "require": "./dist/edge-tts-player.umd.cjs"
+      "import": "./dist/voxfoundry-player.js",
+      "require": "./dist/voxfoundry-player.umd.cjs"
     }
   },
   "files": ["dist"],
