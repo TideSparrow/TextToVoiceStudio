@@ -1077,6 +1077,19 @@ mod macos {
         }) as *mut c_void
     }
 
+    unsafe fn set_prevents_activation(ns_win: *mut c_void) {
+        let sel_responds = std::ffi::CString::new("respondsToSelector:").unwrap();
+        let sel_prevents = std::ffi::CString::new("_setPreventsActivation:").unwrap();
+        let prevents_sel = sel_registerName(sel_prevents.as_ptr());
+        let responds_fn: extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> bool =
+            std::mem::transmute(objc_msgSend as *const ());
+        if responds_fn(ns_win, sel_registerName(sel_responds.as_ptr()), prevents_sel) {
+            let set_bool: extern "C" fn(*mut c_void, *mut c_void, bool) =
+                std::mem::transmute(objc_msgSend as *const ());
+            set_bool(ns_win, prevents_sel, true);
+        }
+    }
+
     /// Convert the orb's NSWindow into a true non-activating NSPanel so clicking any button
     /// (speed, play/pause, menu, drag, close) NEVER activates NSApplication or surfaces the main window.
     pub fn configure_orb_as_nonactivating_panel(win: &WebviewWindow) {
@@ -1111,17 +1124,21 @@ mod macos {
 
             // NSWindowStyleMaskBorderless (0) | NSWindowStyleMaskNonactivatingPanel (1 << 7 = 128)
             set_usize(ns_win, sel_registerName(sel_style.as_ptr()), 1 << 7);
+            // Critical on macOS: mutating styleMask after initWithContentRect: does NOT flip
+            // NSWindow's internal _preventsActivation flag, so WindowServer would still activate
+            // NSApplication on click unless _setPreventsActivation:YES is called explicitly.
+            set_prevents_activation(ns_win);
             set_bool(ns_win, sel_registerName(sel_floating.as_ptr()), true);
             set_bool(ns_win, sel_registerName(sel_hides.as_ptr()), false);
             set_bool(ns_win, sel_registerName(sel_modal.as_ptr()), true);
             set_bool(ns_win, sel_registerName(sel_only_if_needed.as_ptr()), true);
             set_bool(ns_win, sel_registerName(sel_opaque.as_ptr()), false);
             set_bool(ns_win, sel_registerName(sel_shadow.as_ptr()), false);
-            // CanJoinAllSpaces (1<<0) | IgnoresCycle (1<<6) | FullScreenAuxiliary (1<<8)
+            // CanJoinAllSpaces (1<<0) | Stationary (1<<4) | IgnoresCycle (1<<6) | FullScreenAuxiliary (1<<8)
             set_usize(
                 ns_win,
                 sel_registerName(sel_behavior.as_ptr()),
-                (1 << 0) | (1 << 6) | (1 << 8),
+                (1 << 0) | (1 << 4) | (1 << 6) | (1 << 8),
             );
             // NSStatusWindowLevel = 25
             set_level(ns_win, sel_registerName(sel_level.as_ptr()), 25);
@@ -1153,6 +1170,7 @@ mod macos {
                 std::mem::transmute(objc_msgSend as *const ());
 
             set_usize(ns_win, sel_registerName(sel_style.as_ptr()), 1 << 7);
+            set_prevents_activation(ns_win);
             set_bool(ns_win, sel_registerName(sel_floating.as_ptr()), true);
             set_bool(ns_win, sel_registerName(sel_hides.as_ptr()), false);
             set_usize(
