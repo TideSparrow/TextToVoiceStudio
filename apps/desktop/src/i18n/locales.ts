@@ -288,6 +288,13 @@ export interface TranslationDict {
   subtitleCopySrt: string;
   subtitleCopyVtt: string;
   subtitleCopied: string;
+  mobileMenuLabel: string;
+  mobileVoiceControlsLabel: string;
+  mobilePlayerSheetTitle: string;
+  mobileEditorTab: string;
+  mobilePreviewTab: string;
+  mobileExpandPlayer: string;
+  mobileCollapsePlayer: string;
   subtitlePreviewLabel: string;
 }
 
@@ -518,6 +525,13 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     subtitleCopySrt: "Copy SRT",
     subtitleCopyVtt: "Copy VTT",
     subtitleCopied: "Copied!",
+    mobileMenuLabel: "Open navigation & documents",
+    mobileVoiceControlsLabel: "Voice & Audio",
+    mobilePlayerSheetTitle: "Player & Export",
+    mobileEditorTab: "Editor",
+    mobilePreviewTab: "Preview",
+    mobileExpandPlayer: "Expand player controls",
+    mobileCollapsePlayer: "Collapse player controls",
     subtitlePreviewLabel: "Live Preview",
   },
   "zh-CN": {
@@ -746,6 +760,13 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     subtitleCopySrt: "复制 SRT",
     subtitleCopyVtt: "复制 VTT",
     subtitleCopied: "已复制",
+    mobileMenuLabel: "打开导航与文档列表",
+    mobileVoiceControlsLabel: "音色与音频设置",
+    mobilePlayerSheetTitle: "播放器与快捷导出",
+    mobileEditorTab: "文稿编辑",
+    mobilePreviewTab: "朗读预览",
+    mobileExpandPlayer: "展开播放控制",
+    mobileCollapsePlayer: "收起播放控制",
     subtitlePreviewLabel: "实时预览",
   },
   ja: {
@@ -974,6 +995,13 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     subtitleCopySrt: "SRT をコピー",
     subtitleCopyVtt: "VTT をコピー",
     subtitleCopied: "コピーしました",
+    mobileMenuLabel: "ナビゲーションとドキュメントを開く",
+    mobileVoiceControlsLabel: "音声・オーディオ設定",
+    mobilePlayerSheetTitle: "プレーヤーと書き出し",
+    mobileEditorTab: "エディタ",
+    mobilePreviewTab: "プレビュー",
+    mobileExpandPlayer: "プレーヤーを展開",
+    mobileCollapsePlayer: "プレーヤーを折りたたむ",
     subtitlePreviewLabel: "ライブプレビュー",
   },
   ko: {
@@ -1202,6 +1230,13 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     subtitleCopySrt: "SRT 복사",
     subtitleCopyVtt: "VTT 복사",
     subtitleCopied: "복사됨!",
+    mobileMenuLabel: "탐색 및 문서 열기",
+    mobileVoiceControlsLabel: "음성 및 오디오 설정",
+    mobilePlayerSheetTitle: "플레이어 및 빠른 내보내기",
+    mobileEditorTab: "편집기",
+    mobilePreviewTab: "미리보기",
+    mobileExpandPlayer: "플레이어 펼치기",
+    mobileCollapsePlayer: "플레이어 접기",
     subtitlePreviewLabel: "실시간 미리보기",
   },
   es: {
@@ -1430,6 +1465,13 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     subtitleCopySrt: "Copiar SRT",
     subtitleCopyVtt: "Copiar VTT",
     subtitleCopied: "¡Copiado!",
+    mobileMenuLabel: "Abrir navegación y documentos",
+    mobileVoiceControlsLabel: "Voz y audio",
+    mobilePlayerSheetTitle: "Reproductor y exportación",
+    mobileEditorTab: "Editor",
+    mobilePreviewTab: "Vista previa",
+    mobileExpandPlayer: "Expandir reproductor",
+    mobileCollapsePlayer: "Contraer reproductor",
     subtitlePreviewLabel: "Vista previa",
   },
   fr: {
@@ -1658,6 +1700,13 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
     subtitleCopySrt: "Copier SRT",
     subtitleCopyVtt: "Copier VTT",
     subtitleCopied: "Copié !",
+    mobileMenuLabel: "Ouvrir la navigation et les documents",
+    mobileVoiceControlsLabel: "Voix et audio",
+    mobilePlayerSheetTitle: "Lecteur et export",
+    mobileEditorTab: "Éditeur",
+    mobilePreviewTab: "Aperçu",
+    mobileExpandPlayer: "Déplier le lecteur",
+    mobileCollapsePlayer: "Replier le lecteur",
     subtitlePreviewLabel: "Aperçu en direct",
   },
 };

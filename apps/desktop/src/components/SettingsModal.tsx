@@ -568,7 +568,7 @@ export function SettingsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm md:items-center md:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -577,16 +577,21 @@ export function SettingsModal({
         role="dialog"
         aria-modal="true"
         aria-label={t.navSettings}
-        className="flex h-[min(640px,84vh)] w-full max-w-4xl overflow-hidden rounded-2xl border shadow-2xl"
+        className="animate-sheet-up flex h-[90dvh] w-full flex-col overflow-hidden rounded-t-2xl border shadow-2xl md:h-[min(640px,84vh)] md:max-w-4xl md:flex-row md:rounded-2xl"
         style={{
           backgroundColor: "var(--bg-panel)",
           borderColor: "var(--border-ctrl)",
           color: "var(--text-primary)",
         }}
       >
-        {/* Left Settings Sidebar */}
+        {/* Mobile Bottom-Sheet Drag Handle */}
+        <div className="flex shrink-0 justify-center pb-1 pt-2.5 md:hidden">
+          <div className="h-1 w-10 rounded-full bg-[var(--border-ctrl)]" />
+        </div>
+
+        {/* Left Settings Sidebar (Desktop / Tablet) */}
         <aside
-          className="flex w-52 shrink-0 flex-col border-r"
+          className="hidden w-52 shrink-0 flex-col border-r md:flex"
           style={{
             backgroundColor: "var(--bg-sidebar)",
             borderColor: "var(--border-subtle)",
@@ -657,10 +662,10 @@ export function SettingsModal({
         </aside>
 
         {/* Right Content Pane */}
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {/* Modal Content Header */}
           <div
-            className={`flex items-center justify-between border-b px-6 py-4 ${dividerCls}`}
+            className={`flex shrink-0 items-center justify-between border-b px-4 py-3 md:px-6 md:py-4 ${dividerCls}`}
           >
             <h2 className="text-sm font-semibold tracking-tight">
               {activeTitle}
@@ -669,7 +674,7 @@ export function SettingsModal({
               type="button"
               onClick={onClose}
               aria-label="Close settings"
-              className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
+              className={`flex h-9 w-9 items-center justify-center rounded-lg transition md:h-7 md:w-7 ${
                 isDark
                   ? "text-slate-400 hover:bg-slate-800 hover:text-slate-100"
                   : "text-slate-500 hover:bg-slate-100 hover:text-slate-900"
@@ -679,8 +684,51 @@ export function SettingsModal({
             </button>
           </div>
 
+          {/* Mobile Horizontal Section Pill Bar */}
+          <nav
+            className={`no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto border-b px-3 py-2 md:hidden ${dividerCls}`}
+            style={{ backgroundColor: "var(--bg-sidebar)" }}
+          >
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = section === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSection(item.id)}
+                  className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition"
+                  style={{
+                    backgroundColor: active
+                      ? "var(--nav-active-bg)"
+                      : "var(--bg-ctrl)",
+                    borderColor: active
+                      ? "var(--border-focus)"
+                      : "var(--border-subtle)",
+                    color: active
+                      ? "var(--nav-active-text)"
+                      : "var(--text-secondary)",
+                  }}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span className="whitespace-nowrap">{item.label}</span>
+                  {item.id === "mcp" && !loadingInfo && mcpInfo && (
+                    <span
+                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                        isMcpReady ? "bg-emerald-400" : "bg-amber-400"
+                      }`}
+                    />
+                  )}
+                  {item.id === "about" && updateInfo && (
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-teal-400" />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
           {/* Scrollable Body */}
-          <div className="flex-1 overflow-y-auto px-6 py-5">
+          <div className="safe-bottom flex-1 overflow-y-auto px-4 py-4 md:px-6 md:py-5">
             {section === "pronunciation" && (
               <PronunciationRulesPanel
                 inTauri={inTauri}

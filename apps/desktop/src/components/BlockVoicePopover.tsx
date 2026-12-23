@@ -318,19 +318,39 @@ export function BlockVoicePopover({
     ? getVoiceDisplayMeta(defaultVoiceInfo, voiceAliases, locale).compactLabel
     : defaultVoice.replace("Neural", "");
 
+  const isCompactViewport =
+    typeof window !== "undefined" && window.innerWidth < 640;
+
   return createPortal(
-    <div
-      ref={popoverRef}
-      data-no-drag
-      className="fixed z-[120] w-80 overflow-hidden rounded-xl border shadow-2xl"
-      style={{
-        left: `${position.left}px`,
-        top: `${position.top}px`,
-        backgroundColor: "var(--bg-panel)",
-        borderColor: "var(--border-ctrl)",
-        color: "var(--text-primary)",
-      }}
-    >
+    <>
+      {isCompactViewport && (
+        <div
+          className="fixed inset-0 z-[115] bg-black/50 backdrop-blur-[2px]"
+          onClick={onClose}
+        />
+      )}
+      <div
+        ref={popoverRef}
+        data-no-drag
+        className={
+          isCompactViewport
+            ? "animate-sheet-up safe-bottom fixed inset-x-0 bottom-0 z-[120] flex max-h-[82dvh] flex-col overflow-hidden rounded-t-2xl border-t shadow-2xl"
+            : "fixed z-[120] w-80 overflow-hidden rounded-xl border shadow-2xl"
+        }
+        style={{
+          ...(isCompactViewport
+            ? {}
+            : { left: `${position.left}px`, top: `${position.top}px` }),
+          backgroundColor: "var(--bg-panel)",
+          borderColor: "var(--border-ctrl)",
+          color: "var(--text-primary)",
+        }}
+      >
+        {isCompactViewport && (
+          <div className="flex shrink-0 justify-center pb-1 pt-2.5">
+            <div className="h-1 w-10 rounded-full bg-[var(--border-ctrl)]" />
+          </div>
+        )}
       {/* Block context header */}
       <div
         className="flex items-center justify-between gap-2 border-b px-3 py-2"
@@ -611,7 +631,8 @@ export function BlockVoicePopover({
           })
         )}
       </div>
-    </div>,
+      </div>
+    </>,
     document.body
   );
 }

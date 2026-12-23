@@ -8,7 +8,7 @@
 2. **Check Edge TTS Health & Release CI**: Verify `.github/workflows/tts-health.yml` and the latest release workflow are green (catch upstream Microsoft Edge endpoint/DRM changes early).
 3. **Execute the Day's Milestone**: Build, test (`cargo test`, `pnpm typecheck`, `pnpm build`), update docs/i18n and `CHANGELOG.md` (with bilingual `### What's Changed` + `### 更新说明` under `## vX.Y.Z` so GitHub Release notes are populated automatically), commit, push, and tag the daily release.
 
-## Completed Milestones (Days 1–8 · `v0.1.0` → `v0.5.1`)
+## Completed Milestones (Days 1–10 · `v0.1.0` → `v0.7.0`)
 
 | Day | Date | Shipped Version | Completed Deliverables |
 | --- | --- | --- | --- |
@@ -21,13 +21,13 @@
 | **Day 7** | 2026-12-20 | `v0.5.0` | True Multi-Document Batch Queue: cooperative cancellation & per-block progress streaming in `tts-core` and Tauri (`start_batch_synthesis`, `cancel_batch_synthesis`, `synthesize_batch_document`); dedicated Batch Queue UI with multi-doc selection, `.md`/`.txt` import, overall + per-doc progress bars, cancellation, retry, one-click batch export (MP3, MP3+SRT+VTT, Web Bundles), collapsible SHA-256 block inspector across all 6 UI locales; auto-generated GitHub Release notes & Gitee tag sync fix. |
 | **Day 8** | 2026-12-21 | `v0.5.1` | Editor & Player Ergonomics: unified keyboard shortcuts (`⌘/Ctrl+Enter` synthesize, `Space`/`K` play/pause, `←`/`→`/`J`/`L` prev/next sentence, `Shift+←`/`→` seek ±5s, `-`/`+`/`0` speed, `?`/`⌘/` shortcuts help) in Desktop & `<edge-tts-player>`, Prev/Next sentence transport buttons & active-sentence auto-scroll; 60fps audio playhead sync & pointer-capture drag waveform scrubbing with hover/scrub timestamp & cue preview tooltip; subtitle export polish (`SubtitleOptions` in `tts-core` & Desktop Export UI with CJK-aware line wrapping, overlap clamping, `-->` sanitization, trailing punctuation strip, UTF-8 BOM, live SRT/VTT preview & one-click copy) across all 6 UI locales. |
 | **Day 9** | 2026-12-22 – 2026-12-23 | `v0.6.0` – `v0.6.4` | Offline Local Voice Cloning (`F5-TTS MLX` / `PyTorch` / Custom HTTP endpoint), Record My Voice 3-step studio, multi-engine mixing & Smart Block Splitting, Chinese number/date normalization & Custom Pronunciation Rules dictionary, Quick Read local voice routing & Header voice sync, and app-wide macOS click responsiveness & main-thread offloading. |
+| **Day 10** | 2026-12-23 | `v0.7.0` | Mobile / Android Responsive Polish: edge-to-edge `viewport-fit=cover` + `100dvh` safe-area layout, slide-over mobile Navigation & Document Drawer, portrait Editor/Preview segmented toggle, compact mobile player bar with collapsible Player & Quick Export Bottom Sheet, bottom-sheet modals/popovers (`Settings`, `VoicePicker`, `BlockVoice`, `RecordMyVoice`, `Help`) with 44px touch targets across all 6 UI locales. |
 
-## Remaining Daily Schedule (Days 10–15 · `v0.6.5` → `v1.0.0`)
+## Remaining Daily Schedule (Days 11–15 · `v0.7.5` → `v1.0.0`)
 
 | Day | Date | Target Version | Focus Area | Deliverables |
 | --- | --- | --- | --- | --- |
-| **Day 10** | 2026-12-23 | `v0.6.5` | **Mobile / Android Responsive Polish** | Optimize touch targets, collapsible bottom sheets, and compact player bar for Android portrait & tablet viewports. |
-| **Day 11** | 2026-12-24 | `v0.7.0` | **Pluggable TTS Engine Abstraction + BYOK Cloud** | Introduce `TtsEngine` trait in `tts-core` and add optional BYOK cloud providers (OpenAI TTS / MiniMax / Azure) configurable in Settings. |
+| **Day 11** | 2026-12-24 | `v0.7.5` | **Pluggable TTS Engine Abstraction + BYOK Cloud** | Introduce `TtsEngine` trait in `tts-core` and add optional BYOK cloud providers (OpenAI TTS / MiniMax / Azure) configurable in Settings. |
 | **Day 12** | 2026-12-25 | `v0.8.0` | **Cloudflare R2 / S3 One-Click Upload** | Add optional S3-compatible storage config in Settings; one-click upload MP3 + `cues.json` + `player.js` and auto-copy ready-to-embed `<edge-tts-player>` snippet. |
 | **Day 13** | 2026-12-26 | `v0.9.0` | **Reliability, Performance & Test Coverage** | Expand automated tests across `tts-core`, `tts-mcp`, and audio cache; audit large-document synthesis memory/latency and network retry recovery. |
 | **Day 14** | 2026-12-27 | `v0.9.5` | **6-Language i18n, Accessibility & Web Demo Sync** | Proofread all 6 UI locales, verify keyboard navigation/focus states, and sync `apps/web-demo` with the latest `<edge-tts-player>` features. |

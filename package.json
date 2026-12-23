@@ -1,7 +1,7 @@
 {
   "name": "edge-tts-studio",
   "private": true,
-  "version": "0.6.4",
+  "version": "0.7.0",
   "description": "VoxFoundry — Open-source, local-first AI voice workstation & synced desktop reader in Rust. Offline local voice cloning, 310+ neural voices, sentence-level subtitles, standalone web player, global quick-read orb, and MCP server.",
   "license": "MIT",
   "packageManager": "pnpm@12.4.2",

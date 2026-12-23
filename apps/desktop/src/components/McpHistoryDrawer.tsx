@@ -331,7 +331,7 @@ export function McpHistoryDrawer({
 
       {/* Drawer Panel */}
       <aside
-        className="relative z-10 flex h-full w-full max-w-[460px] flex-col border-l shadow-2xl"
+        className="safe-top safe-bottom relative z-10 flex h-full w-full max-w-[460px] flex-col border-l shadow-2xl"
         style={{
           backgroundColor: "var(--bg-panel)",
           borderColor: "var(--border-subtle)",

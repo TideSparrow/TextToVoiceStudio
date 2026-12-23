@@ -369,22 +369,26 @@ export function RecordMyVoiceModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        className="w-full max-w-2xl rounded-2xl border shadow-2xl overflow-hidden"
+        className="animate-sheet-up safe-bottom flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border shadow-2xl sm:rounded-2xl"
         style={{
           backgroundColor: "var(--bg-panel)",
           borderColor: "var(--border-ctrl)",
           color: "var(--text-primary)",
         }}
       >
+        {/* Mobile Drag Handle */}
+        <div className="flex shrink-0 justify-center pb-1 pt-2.5 sm:hidden">
+          <div className="h-1 w-10 rounded-full bg-[var(--border-ctrl)]" />
+        </div>
         {/* Header */}
         <div
-          className="flex items-start justify-between border-b px-6 py-4"
+          className="flex shrink-0 items-start justify-between border-b px-4 py-3 sm:px-6 sm:py-4"
           style={{ borderColor: "var(--border-subtle)" }}
         >
           <div>
@@ -400,7 +404,8 @@ export function RecordMyVoiceModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            aria-label="Close"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] sm:h-7 sm:w-7"
           >
             <X className="h-4 w-4" />
           </button>

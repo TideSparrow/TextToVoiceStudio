@@ -3,6 +3,26 @@
 All notable changes to **VoxFoundry** (formerly *Text to Voice Studio*) are documented here.
 The GitHub Release workflow automatically reads the matching `## vX.Y.Z` section from this file when publishing a release.
 
+## v0.7.0
+
+### What's Changed
+- **Mobile & Android Responsive Layout Overhaul**:
+  - Added edge-to-edge `viewport-fit=cover`, dynamic viewport height (`100dvh`), safe-area inset padding (`safe-top` / `safe-bottom`), and `touch-action: manipulation` across Android portrait and tablet viewports without altering desktop ergonomics.
+  - Replaced the fixed desktop sidebar on mobile (`< md`) with a slide-over Navigation & Document Drawer (`44px` touch targets) and a single-row compact top bar with quick access to **Voice & Audio** controls and **Synthesize**.
+  - Added a segmented **Editor / Preview** switcher on portrait & narrow tablet screens (`< lg`) so writing and synced reading each get full viewport height.
+- **Collapsible Bottom Sheets & Compact Player Bar**:
+  - Introduced a compact persistent mobile player bar (`44px` Play/Pause, inline progress & sentence counter, speed pill, expand handle) paired with a collapsible **Player & Quick Export Bottom Sheet** (touch-friendly waveform scrubber, large Prev/Play/Next transport controls, and one-tap MP3 / SRT / Web Bundle export).
+  - Converted **Settings**, **Voice Picker**, **Block Voice Popover**, **Record My Voice**, and **Help** modals into mobile bottom sheets with drag handles, horizontal scrollable Settings tabs on phones, and larger touch targets, localized across all 6 UI languages (`en`, `zh-CN`, `ja`, `ko`, `es`, `fr`).
+
+### 更新说明
+- **移动端与 Android 响应式布局全面升级**：
+  - 启用 `viewport-fit=cover`、`100dvh` 动态视口高度、安全区留白（`safe-top` / `safe-bottom`）与触控防双击缩放优化，完美适配 Android 全面屏竖屏及平板视口，桌面端体验零回归。
+  - 移动端（`< md`）将固定侧边栏升级为可滑出式「导航与文档列表」抽屉（44px 触控热区），顶栏精简为单行紧凑布局，一键唤起「音色与音频设置」与「开始合成」。
+  - 竖屏与窄平板（`< lg`）新增「文稿编辑 / 朗读预览」分段切换栏，编辑与逐句同步朗读均可独享全屏高度。
+- **可折叠底部抽屉与紧凑型播放栏**：
+  - 移动端底部升级为紧凑播放栏（44px 播放/暂停、进度与句数显示、倍速按钮、展开箭头），点击即可拉起「播放器与快捷导出」底部抽屉，提供大热区波形拖拽、上一句/下一句切句控制与 MP3 / SRT / 离线网页包一键导出。
+  - 将「设置」、「音色选择」、「段落音色切换」、「录制我的音色」与「使用帮助」全面适配为移动端底部抽屉（设置页在手机端自动切换为横向可滚动胶囊导航栏），完整覆盖 6 语种界面。
+
 ## v0.6.4
 
 ### What's Changed

@@ -32,7 +32,7 @@ export function HelpModal({ open, onClose, locale }: HelpModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -41,16 +41,20 @@ export function HelpModal({ open, onClose, locale }: HelpModalProps) {
         role="dialog"
         aria-modal="true"
         aria-label={isZh ? "帮助与额度说明" : "Help & Usage Limits"}
-        className="flex max-h-[84vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border shadow-2xl"
+        className="animate-sheet-up safe-bottom flex max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border shadow-2xl sm:max-h-[84vh] sm:rounded-2xl"
         style={{
           backgroundColor: "var(--bg-panel)",
           borderColor: "var(--border-ctrl)",
           color: "var(--text-primary)",
         }}
       >
+        {/* Mobile Drag Handle */}
+        <div className="flex shrink-0 justify-center pb-1 pt-2.5 sm:hidden">
+          <div className="h-1 w-10 rounded-full bg-[var(--border-ctrl)]" />
+        </div>
         {/* Header */}
         <div
-          className="flex items-center justify-between border-b px-5 py-4"
+          className="flex items-center justify-between border-b px-4 py-3 sm:px-5 sm:py-4"
           style={{ borderColor: "var(--border-subtle)" }}
         >
           <div className="flex items-center gap-2">
@@ -62,7 +66,8 @@ export function HelpModal({ open, onClose, locale }: HelpModalProps) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            aria-label="Close"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] sm:h-7 sm:w-7"
           >
             <X className="h-4 w-4" />
           </button>

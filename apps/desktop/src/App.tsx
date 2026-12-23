@@ -31,6 +31,7 @@ import {
   History,
   Layers,
   Loader2,
+  Menu,
   Mic,
   PanelLeftClose,
   PanelLeftOpen,
@@ -43,6 +44,7 @@ import {
   Share2,
   SkipBack,
   SkipForward,
+  SlidersHorizontal,
   Sparkles,
   Square,
   Star,
@@ -313,6 +315,10 @@ export default function App() {
   const [theme, setTheme] = useState<ThemeId>(() => loadSavedTheme());
   const isDark = isDarkTheme(theme);
   const [immersive, setImmersive] = useState<boolean>(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
+  const [mobileControlsOpen, setMobileControlsOpen] = useState<boolean>(false);
+  const [mobilePlayerExpanded, setMobilePlayerExpanded] = useState<boolean>(false);
+  const [mobileDocsPane, setMobileDocsPane] = useState<"editor" | "preview">("editor");
   const [isDragOver, setIsDragOver] = useState<boolean>(false);
 
   const [activeTab, setActiveTab] = useState<NavTab>("docs");
@@ -2225,7 +2231,7 @@ export default function App() {
       onDragOver={handleHtmlDragOver}
       onDragLeave={handleHtmlDragLeave}
       onDrop={(e) => void handleHtmlDrop(e)}
-      className="relative flex h-screen w-screen overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)] transition-colors duration-200"
+      className="relative flex h-dvh w-screen overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)] transition-colors duration-200"
     >
       {/* Hidden native audio element for real MP3 playback */}
       {synthesis?.audioUrl && (
@@ -2237,10 +2243,10 @@ export default function App() {
         />
       )}
 
-      {/* Left Sidebar (hidden in immersive focus mode) */}
+      {/* Left Sidebar (Desktop / Tablet, hidden on mobile phones and in immersive focus mode) */}
       {!immersive && (
         <aside
-          className={`flex w-64 shrink-0 flex-col border-r ${surfaceBorder} bg-[var(--bg-sidebar)]`}
+          className={`hidden w-64 shrink-0 flex-col border-r md:flex ${surfaceBorder} bg-[var(--bg-sidebar)]`}
         >
           {/* Integrated macOS Overlay Traffic-Light Drag Region */}
           <div
@@ -2567,10 +2573,62 @@ export default function App() {
 
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Integrated Immersive Top Bar */}
+        {/* Mobile Compact Top Bar (< md) */}
+        <header
+          className={`safe-top flex select-none items-center justify-between gap-2 border-b px-3 py-2 md:hidden ${surfaceBorder} ${panelBg}`}
+        >
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(true)}
+            aria-label={t.mobileMenuLabel}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--border-ctrl)] bg-[var(--bg-ctrl)] text-[var(--text-primary)] transition active:scale-95"
+          >
+            <Menu className="h-4 w-4" />
+          </button>
+
+          <input
+            type="text"
+            value={activeDoc.title}
+            onChange={(e) => updateActiveDoc({ title: e.target.value })}
+            aria-label="Document title"
+            className={`min-w-0 flex-1 truncate bg-transparent text-sm font-semibold outline-none focus:underline ${
+              isDark ? "text-slate-100" : "text-slate-900"
+            }`}
+          />
+
+          <button
+            type="button"
+            onClick={() => setMobileControlsOpen(true)}
+            aria-label={t.mobileVoiceControlsLabel}
+            title={t.mobileVoiceControlsLabel}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--border-ctrl)] bg-[var(--bg-ctrl)] text-[var(--text-secondary)] transition active:scale-95"
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleSynthesize()}
+            disabled={isSynthesizing}
+            className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition active:scale-95 disabled:opacity-60"
+            style={{
+              backgroundColor: "var(--cta-bg)",
+              color: "var(--cta-text)",
+            }}
+          >
+            {isSynthesizing ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5" />
+            )}
+            <span>{isSynthesizing ? t.synthesizing : t.synthesize}</span>
+          </button>
+        </header>
+
+        {/* Integrated Immersive Top Bar (Desktop / Tablet) */}
         <header
           onMouseDown={handleWindowDragMouseDown}
-          className={`flex select-none flex-wrap items-center justify-between gap-2.5 border-b ${surfaceBorder} ${panelBg} py-3 pr-5 ${
+          className={`hidden select-none flex-wrap items-center justify-between gap-2.5 border-b md:flex ${surfaceBorder} ${panelBg} py-3 pr-5 ${
             inTauri && immersive ? "pl-24" : "pl-5"
           }`}
         >
@@ -2841,13 +2899,80 @@ export default function App() {
         {/* Workspace Content */}
         <main className="min-h-0 flex-1 overflow-hidden">
           {activeTab === "docs" && (
-            <div
-              className={`grid h-full grid-cols-1 divide-y lg:grid-cols-2 lg:divide-x lg:divide-y-0 ${
-                isDark ? "divide-slate-800/80" : "divide-slate-200"
-              }`}
-            >
-              {/* Center: Markdown / Script Editor */}
-              <section className="flex min-h-0 flex-col overflow-hidden bg-[var(--bg-panel)]">
+            <div className="flex h-full flex-col overflow-hidden">
+              {/* Mobile / Portrait Segmented Switcher for Editor vs Live Preview (< lg) */}
+              <div
+                className={`flex shrink-0 items-center gap-1.5 border-b px-3 py-2 lg:hidden ${softBorder}`}
+                style={{ backgroundColor: "var(--bg-sidebar)" }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setMobileDocsPane("editor")}
+                  className="flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition"
+                  style={{
+                    backgroundColor:
+                      mobileDocsPane === "editor"
+                        ? "var(--nav-active-bg)"
+                        : "var(--bg-ctrl)",
+                    borderColor:
+                      mobileDocsPane === "editor"
+                        ? "var(--border-focus)"
+                        : "var(--border-subtle)",
+                    color:
+                      mobileDocsPane === "editor"
+                        ? "var(--nav-active-text)"
+                        : "var(--text-secondary)",
+                  }}
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  <span>{t.mobileEditorTab}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobileDocsPane("preview")}
+                  className="flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition"
+                  style={{
+                    backgroundColor:
+                      mobileDocsPane === "preview"
+                        ? "var(--nav-active-bg)"
+                        : "var(--bg-ctrl)",
+                    borderColor:
+                      mobileDocsPane === "preview"
+                        ? "var(--border-focus)"
+                        : "var(--border-subtle)",
+                    color:
+                      mobileDocsPane === "preview"
+                        ? "var(--nav-active-text)"
+                        : "var(--text-secondary)",
+                  }}
+                >
+                  <AudioLines className="h-3.5 w-3.5" />
+                  <span>{t.mobilePreviewTab}</span>
+                  {synthesis && synthesis.summary.cues.length > 0 && (
+                    <span
+                      className="rounded-full px-1.5 py-0.5 font-mono text-[10px]"
+                      style={{
+                        backgroundColor: "var(--badge-bg)",
+                        color: "var(--badge-text)",
+                      }}
+                    >
+                      {synthesis.summary.cues.length}
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              <div
+                className={`grid min-h-0 flex-1 grid-cols-1 divide-y lg:grid-cols-2 lg:divide-x lg:divide-y-0 ${
+                  isDark ? "divide-slate-800/80" : "divide-slate-200"
+                }`}
+              >
+                {/* Center: Markdown / Script Editor */}
+                <section
+                  className={`${
+                    mobileDocsPane === "editor" ? "flex" : "hidden lg:flex"
+                  } min-h-0 flex-col overflow-hidden bg-[var(--bg-panel)]`}
+                >
                 <div
                   className={`flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b ${softBorder} px-5 py-2.5`}
                 >
@@ -3384,7 +3509,11 @@ export default function App() {
               </section>
 
               {/* Right: Live Interactive Reader Preview */}
-              <section className="flex min-h-0 flex-col">
+              <section
+                className={`${
+                  mobileDocsPane === "preview" ? "flex" : "hidden lg:flex"
+                } min-h-0 flex-col`}
+              >
                 <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-5 py-2.5">
                   <div>
                     <span
@@ -3509,6 +3638,7 @@ export default function App() {
                   </article>
                 </div>
               </section>
+              </div>
             </div>
           )}
 
@@ -3607,7 +3737,7 @@ export default function App() {
                       value={voiceSearch}
                       onChange={(e) => setVoiceSearch(e.target.value)}
                       placeholder={t.voiceSearchPlaceholder}
-                      className={`w-64 ${controlCls}`}
+                      className={`w-full sm:w-64 ${controlCls}`}
                     />
                   </div>
                 </div>
@@ -4603,9 +4733,80 @@ export default function App() {
           )}
         </main>
 
-        {/* Bottom Waveform Player Bar */}
+        {/* Mobile Compact Player Bar (< md) */}
         <footer
-          className={`flex flex-wrap items-center gap-3 border-t ${surfaceBorder} ${panelBg} px-5 py-3`}
+          className={`safe-bottom flex items-center gap-2.5 border-t px-3 py-2 md:hidden ${surfaceBorder} ${panelBg}`}
+        >
+          <button
+            type="button"
+            onClick={handleTogglePlay}
+            disabled={isSynthesizing}
+            aria-label={isPlaying ? "Pause" : "Play"}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-70"
+            style={{
+              backgroundColor: "var(--play-bg)",
+              color: "var(--play-text)",
+            }}
+          >
+            {isSynthesizing ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : isPlaying ? (
+              <Pause className="h-4 w-4" />
+            ) : (
+              <Play className="ml-0.5 h-4 w-4" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobilePlayerExpanded(true)}
+            className="flex min-w-0 flex-1 flex-col gap-1.5 py-1 text-left"
+          >
+            <div
+              className="h-1.5 w-full overflow-hidden rounded-full"
+              style={{ backgroundColor: "var(--wave-idle)" }}
+            >
+              <div
+                className="h-full rounded-full transition-[width] duration-100"
+                style={{
+                  width: `${Math.max(0, Math.min(100, displayRatio * 100))}%`,
+                  backgroundColor: "var(--wave-played)",
+                }}
+              />
+            </div>
+            <div className="flex items-center justify-between font-mono text-[10px] text-[var(--text-muted)]">
+              <span>{formatClock(displayTime)}</span>
+              {synthesis && synthesis.summary.cues.length > 0 && (
+                <span>
+                  {activeCueIndex >= 0 ? activeCueIndex + 1 : 0} /{" "}
+                  {synthesis.summary.cues.length}
+                </span>
+              )}
+              <span>{formatClock(totalDuration)}</span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setPlaybackSpeedIdx((i) => (i + 1) % SPEEDS.length)}
+            className={`h-10 shrink-0 font-mono font-semibold ${controlCls}`}
+          >
+            {SPEEDS[playbackSpeedIdx]}x
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobilePlayerExpanded(true)}
+            aria-label={t.mobileExpandPlayer}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--border-ctrl)] bg-[var(--bg-ctrl)] text-[var(--text-secondary)] transition active:scale-95"
+          >
+            <ChevronUp className="h-4 w-4" />
+          </button>
+        </footer>
+
+        {/* Desktop / Tablet Bottom Waveform Player Bar */}
+        <footer
+          className={`hidden flex-wrap items-center gap-3 border-t md:flex ${surfaceBorder} ${panelBg} px-5 py-3`}
         >
           {/* Transport Controls: Prev Sentence / Play-Pause / Next Sentence */}
           <div className="flex shrink-0 items-center gap-1.5">
@@ -4778,6 +4979,639 @@ export default function App() {
           </div>
         </footer>
       </div>
+
+      {/* Mobile Slide-Over Navigation & Document Drawer (< md) */}
+      {mobileNavOpen && (
+        <div
+          className="fixed inset-0 z-50 flex md:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t.mobileMenuLabel}
+        >
+          <div
+            className="fixed inset-0 bg-black/55 backdrop-blur-[2px]"
+            onClick={() => setMobileNavOpen(false)}
+          />
+          <aside
+            className={`animate-drawer-in safe-top safe-bottom relative z-10 flex h-full w-[min(84vw,300px)] flex-col border-r shadow-2xl ${surfaceBorder} bg-[var(--bg-sidebar)]`}
+          >
+            {/* Brand & Close */}
+            <div
+              className={`flex items-center justify-between gap-2 border-b px-4 py-3 ${softBorder}`}
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <img
+                  src="/app-icon.png"
+                  alt="VoxFoundry"
+                  className="h-8 w-8 shrink-0 rounded-lg"
+                />
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-semibold tracking-tight text-[var(--text-primary)]">
+                    VoxFoundry
+                  </div>
+                  <div className="truncate text-[11px] text-[var(--text-muted)]">
+                    {t.appTagline}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(false)}
+                aria-label="Close"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Navigation */}
+            <nav className="space-y-1 px-2.5 py-2.5">
+              {(
+                [
+                  { id: "docs", label: t.navDocs, icon: FileText },
+                  { id: "batch", label: t.navBatch, icon: Layers },
+                  { id: "voices", label: t.navVoices, icon: Mic },
+                  { id: "export", label: t.navExport, icon: Share2 },
+                ] as const
+              ).map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      setMobileNavOpen(false);
+                    }}
+                    className="flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-xs font-medium transition hover:bg-[var(--bg-hover)]"
+                    style={{
+                      backgroundColor: active
+                        ? "var(--nav-active-bg)"
+                        : undefined,
+                      color: active
+                        ? "var(--nav-active-text)"
+                        : "var(--text-secondary)",
+                    }}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+
+            {/* Documents & Quick-Read Clippings */}
+            <div className={`flex-1 overflow-y-auto border-t px-3 py-3 ${softBorder}`}>
+              <div
+                className="mb-2.5 grid grid-cols-2 gap-1 rounded-lg border p-0.5 text-[11px]"
+                style={{
+                  backgroundColor: "var(--bg-ctrl)",
+                  borderColor: "var(--border-subtle)",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setDocLibraryTab("authored")}
+                  className="flex min-h-[34px] items-center justify-center gap-1 rounded-md px-2 py-1 font-medium transition"
+                  style={{
+                    backgroundColor:
+                      docLibraryTab === "authored"
+                        ? "var(--nav-active-bg)"
+                        : undefined,
+                    color:
+                      docLibraryTab === "authored"
+                        ? "var(--nav-active-text)"
+                        : "var(--text-muted)",
+                  }}
+                >
+                  <span className="truncate">
+                    {locale === "zh-CN" ? "我的文档" : t.documents}
+                  </span>
+                  <span className="font-mono text-[10px] opacity-70">
+                    {authoredDocs.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDocLibraryTab("quick-read")}
+                  className="flex min-h-[34px] items-center justify-center gap-1 rounded-md px-2 py-1 font-medium transition"
+                  style={{
+                    backgroundColor:
+                      docLibraryTab === "quick-read"
+                        ? "var(--nav-active-bg)"
+                        : undefined,
+                    color:
+                      docLibraryTab === "quick-read"
+                        ? "var(--nav-active-text)"
+                        : "var(--text-muted)",
+                  }}
+                >
+                  <AudioLines className="h-3 w-3 shrink-0" />
+                  <span className="truncate">
+                    {locale === "zh-CN" ? "划词摘录" : "Quick Reads"}
+                  </span>
+                  <span className="font-mono text-[10px] opacity-70">
+                    {quickReadDocs.length}
+                  </span>
+                </button>
+              </div>
+
+              <div className="mb-2 flex items-center justify-between px-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  {docLibraryTab === "quick-read"
+                    ? locale === "zh-CN"
+                      ? "划词朗读记录"
+                      : "Quick Read Clippings"
+                    : t.documents}
+                </span>
+                {docLibraryTab === "authored" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleNewDoc();
+                      setMobileNavOpen(false);
+                    }}
+                    className={`inline-flex min-h-[32px] items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition ${
+                      isDark
+                        ? "text-teal-400 hover:bg-teal-500/15"
+                        : "text-teal-700 hover:bg-teal-50"
+                    }`}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    {t.newDoc}
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-1">
+                {visibleSidebarDocs.map((doc) => {
+                  const selected = doc.id === activeDoc.id;
+                  const isQuickRead = doc.kind === "quick-read";
+                  const canDelete = isQuickRead || authoredDocs.length > 1;
+                  return (
+                    <div
+                      key={doc.id}
+                      className={`flex min-h-[44px] items-center gap-1 rounded-lg px-2.5 py-2 transition ${
+                        selected
+                          ? isDark
+                            ? "bg-slate-800/80 text-slate-50 ring-1 ring-slate-700/80"
+                            : "bg-slate-100 text-slate-900"
+                          : isDark
+                            ? "text-slate-400 hover:bg-slate-800/40 hover:text-slate-200"
+                            : "text-slate-600 hover:bg-slate-50"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveDocId(doc.id);
+                          setActiveTab("docs");
+                          if (doc.kind === "quick-read" && doc.sourceVoice) {
+                            setSelectedVoice(doc.sourceVoice);
+                          }
+                          setMobileNavOpen(false);
+                        }}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <div className="truncate text-xs font-medium">
+                          {doc.title}
+                        </div>
+                        <div className="mt-0.5 text-[10px] text-slate-500">
+                          {doc.updatedAt}
+                        </div>
+                      </button>
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteDoc(doc.id)}
+                          aria-label="Delete"
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-500 hover:text-rose-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Bottom Actions: Settings & Help */}
+            <div className={`flex items-center gap-2 border-t p-3 ${softBorder}`}>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  setSettingsOpen(true);
+                }}
+                className="flex min-h-[44px] min-w-0 flex-1 items-center justify-between rounded-lg border px-3 py-2 text-xs font-medium"
+                style={{
+                  backgroundColor: "var(--bg-ctrl)",
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                <span className="inline-flex min-w-0 items-center gap-2">
+                  <Settings className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{t.navSettings}</span>
+                </span>
+                <span className="font-mono text-[10px] opacity-70">
+                  v{appVersion}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  setHelpOpen(true);
+                }}
+                aria-label={t.helpLabel}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border"
+                style={{
+                  backgroundColor: "var(--bg-ctrl)",
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--text-secondary)",
+                }}
+              >
+                <HelpCircle className="h-4 w-4" />
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Mobile Voice & Audio Controls Collapsible Bottom Sheet (< md) */}
+      {mobileControlsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[2px] md:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t.mobileVoiceControlsLabel}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setMobileControlsOpen(false);
+          }}
+        >
+          <div
+            className="animate-sheet-up safe-bottom flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-2xl border-t shadow-2xl"
+            style={{
+              backgroundColor: "var(--bg-panel)",
+              borderColor: "var(--border-ctrl)",
+              color: "var(--text-primary)",
+            }}
+          >
+            <div className="flex shrink-0 justify-center pb-1 pt-2.5">
+              <div className="h-1 w-10 rounded-full bg-[var(--border-ctrl)]" />
+            </div>
+            <div
+              className="flex shrink-0 items-center justify-between border-b px-4 py-2.5"
+              style={{ borderColor: "var(--border-subtle)" }}
+            >
+              <span className="text-sm font-semibold">
+                {t.mobileVoiceControlsLabel}
+              </span>
+              <button
+                type="button"
+                onClick={() => setMobileControlsOpen(false)}
+                aria-label="Close"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4 overflow-y-auto px-4 py-4">
+              {/* Voice Picker */}
+              <div>
+                <VoicePickerDropdown
+                  fullWidth
+                  voices={allVoices}
+                  myVoices={myVoiceInfos}
+                  onOpenRecordMyVoice={
+                    inTauri
+                      ? () => {
+                          setMobileControlsOpen(false);
+                          setRecordMyVoiceOpen(true);
+                        }
+                      : undefined
+                  }
+                  favoriteVoices={favoriteVoices}
+                  favoriteVoiceIds={favoriteVoiceSet}
+                  recentVoices={recentVoices}
+                  recommendedVoices={recommendedVoices}
+                  otherVoices={otherVoices}
+                  voiceAliases={voiceAliases}
+                  locale={locale}
+                  selectedVoice={selectedVoice}
+                  onSelect={handleSelectVoice}
+                  onPreview={(v) => void handlePreviewVoice(v)}
+                  onToggleFavorite={toggleFavoriteVoice}
+                  loadingPreviewVoice={loadingPreviewVoice}
+                  playingPreviewVoice={playingPreviewVoice}
+                  favoritesLabel={t.favoriteVoicesGroup}
+                  favoritesTabLabel={t.favoriteVoicesFilter}
+                  recentTabLabel={t.voiceTabRecent}
+                  recommendedTabLabel={t.voiceTabRecommended}
+                  allTabLabel={t.voiceTabAll}
+                  emptyFavoritesHint={t.noFavoriteVoicesHint}
+                  starVoiceLabel={t.starVoice}
+                  unstarVoiceLabel={t.unstarVoice}
+                  recentLabel={t.recentVoicesGroup}
+                  recommendedLabel={t.recommendedGroup}
+                  allVoicesLabel={t.allVoicesGroup}
+                  searchPlaceholder={t.voiceSearchPlaceholder}
+                  isDark={isDark}
+                />
+              </div>
+
+              {/* Rate & Pitch */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <select
+                  value={rate}
+                  onChange={(e) => setRate(e.target.value)}
+                  aria-label={t.rateLabel}
+                  className={`min-h-[42px] w-full ${controlCls}`}
+                >
+                  <option value="-20%">{t.rateLabel} 0.8x</option>
+                  <option value="-10%">{t.rateLabel} 0.9x</option>
+                  <option value="+0%">{t.rateLabel} 1.0x</option>
+                  <option value="+15%">{t.rateLabel} 1.15x</option>
+                  <option value="+30%">{t.rateLabel} 1.3x</option>
+                </select>
+                <select
+                  value={pitch}
+                  onChange={(e) => setPitch(e.target.value)}
+                  aria-label={t.pitchLabel}
+                  className={`min-h-[42px] w-full ${controlCls}`}
+                >
+                  <option value="-4Hz">{t.pitchLabel} -4Hz</option>
+                  <option value="+0Hz">{t.pitchLabel} 0Hz</option>
+                  <option value="+4Hz">{t.pitchLabel} +4Hz</option>
+                </select>
+              </div>
+
+              {/* Language & Theme */}
+              <div className="flex items-center justify-between gap-2.5">
+                <div
+                  className={`inline-flex min-h-[42px] flex-1 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 ${
+                    isDark
+                      ? "border-slate-700/70 bg-[#0F1924] text-slate-200"
+                      : "border-slate-200 bg-slate-50 text-slate-700"
+                  }`}
+                >
+                  <Globe className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                  <select
+                    value={locale}
+                    onChange={(e) => setLocale(e.target.value as LocaleCode)}
+                    aria-label="Language"
+                    className="w-full bg-transparent text-xs font-medium outline-none"
+                  >
+                    {LOCALE_OPTIONS.map((opt) => (
+                      <option
+                        key={opt.code}
+                        value={opt.code}
+                        className={isDark ? "bg-[#0F1924] text-slate-100" : ""}
+                      >
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <ThemePickerDropdown theme={theme} onChange={setTheme} t={t} />
+              </div>
+
+              {/* Extra Actions: Regenerate & MCP History */}
+              <div className="flex flex-wrap items-center gap-2">
+                {synthesis && !isSynthesizing && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileControlsOpen(false);
+                      void handleSynthesize(false, true);
+                    }}
+                    className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-ctrl)] bg-[var(--bg-ctrl)] px-3 py-2 text-xs font-medium text-[var(--text-primary)]"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>{locale === "zh-CN" ? "重新生成" : "Regenerate"}</span>
+                  </button>
+                )}
+                {inTauri && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileControlsOpen(false);
+                      setMcpHistoryOpen(true);
+                    }}
+                    className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-ctrl)] bg-[var(--bg-ctrl)] px-3 py-2 text-xs font-medium text-[var(--text-primary)]"
+                  >
+                    <History className="h-3.5 w-3.5" />
+                    <span>{t.mcpOutputsButton}</span>
+                    {mcpHistoryCount > 0 && (
+                      <span
+                        className="rounded-full px-1.5 py-0.5 font-mono text-[10px]"
+                        style={{
+                          backgroundColor: "var(--badge-bg)",
+                          color: "var(--badge-text)",
+                        }}
+                      >
+                        {mcpHistoryCount}
+                      </span>
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Collapsible Player & Quick Export Bottom Sheet (< md) */}
+      {mobilePlayerExpanded && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-[2px] md:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t.mobilePlayerSheetTitle}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setMobilePlayerExpanded(false);
+          }}
+        >
+          <div
+            className="animate-sheet-up safe-bottom flex w-full flex-col overflow-hidden rounded-t-2xl border-t shadow-2xl"
+            style={{
+              backgroundColor: "var(--bg-panel)",
+              borderColor: "var(--border-ctrl)",
+              color: "var(--text-primary)",
+            }}
+          >
+            <div className="flex shrink-0 justify-center pb-1 pt-2.5">
+              <div className="h-1 w-10 rounded-full bg-[var(--border-ctrl)]" />
+            </div>
+            <div
+              className="flex items-center justify-between border-b px-4 py-2.5"
+              style={{ borderColor: "var(--border-subtle)" }}
+            >
+              <span className="truncate text-sm font-semibold">
+                {t.mobilePlayerSheetTitle}
+              </span>
+              <button
+                type="button"
+                onClick={() => setMobilePlayerExpanded(false)}
+                aria-label={t.mobileCollapsePlayer}
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              >
+                <ChevronDown className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4 px-4 py-4">
+              {/* Touch-Friendly Waveform Scrubber */}
+              <div className="space-y-1.5">
+                <div
+                  role="slider"
+                  tabIndex={0}
+                  aria-label="Audio timeline"
+                  aria-valuemin={0}
+                  aria-valuemax={Math.round(totalDuration)}
+                  aria-valuenow={Math.round(displayTime)}
+                  onClick={(e) => {
+                    if (totalDuration <= 0) return;
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const ratio = Math.max(
+                      0,
+                      Math.min(1, (e.clientX - rect.left) / rect.width)
+                    );
+                    handleSeek(ratio * totalDuration);
+                  }}
+                  className="relative flex h-10 touch-none select-none items-end gap-[3px]"
+                >
+                  {WAVEFORM_BARS.map((height, idx) => {
+                    const barRatio = (idx + 0.5) / WAVEFORM_BARS.length;
+                    const played = barRatio <= displayRatio;
+                    return (
+                      <div
+                        key={idx}
+                        style={{
+                          height: `${Math.max(22, height)}%`,
+                          backgroundColor: played
+                            ? "var(--wave-played)"
+                            : "var(--wave-idle)",
+                        }}
+                        className="flex-1 rounded-full"
+                      />
+                    );
+                  })}
+                  {totalDuration > 0 && (
+                    <div
+                      className="pointer-events-none absolute bottom-0 top-0 w-[2px] -translate-x-1/2 rounded-full"
+                      style={{
+                        left: `${Math.max(0, Math.min(100, displayRatio * 100))}%`,
+                        backgroundColor: "var(--accent-dot)",
+                      }}
+                    />
+                  )}
+                </div>
+                <div className="flex items-center justify-between font-mono text-xs text-[var(--text-muted)]">
+                  <span>{formatClock(displayTime)}</span>
+                  {synthesis && synthesis.summary.cues.length > 0 && (
+                    <span>
+                      {activeCueIndex >= 0 ? activeCueIndex + 1 : 0} /{" "}
+                      {synthesis.summary.cues.length}
+                    </span>
+                  )}
+                  <span>{formatClock(totalDuration)}</span>
+                </div>
+              </div>
+
+              {/* Large Touch Transport Controls */}
+              <div className="flex items-center justify-center gap-4">
+                <button
+                  type="button"
+                  onClick={() => handleStepSentence(-1)}
+                  disabled={!synthesis || synthesis.summary.cues.length === 0}
+                  aria-label={t.prevSentence}
+                  className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border-ctrl)] bg-[var(--bg-ctrl)] text-[var(--text-secondary)] disabled:opacity-40"
+                >
+                  <SkipBack className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleTogglePlay}
+                  disabled={isSynthesizing}
+                  aria-label={isPlaying ? "Pause" : "Play"}
+                  className="flex h-12 w-12 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-70"
+                  style={{
+                    backgroundColor: "var(--play-bg)",
+                    color: "var(--play-text)",
+                  }}
+                >
+                  {isSynthesizing ? (
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                  ) : isPlaying ? (
+                    <Pause className="h-5 w-5" />
+                  ) : (
+                    <Play className="ml-0.5 h-5 w-5" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleStepSentence(1)}
+                  disabled={!synthesis || synthesis.summary.cues.length === 0}
+                  aria-label={t.nextSentence}
+                  className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border-ctrl)] bg-[var(--bg-ctrl)] text-[var(--text-secondary)] disabled:opacity-40"
+                >
+                  <SkipForward className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPlaybackSpeedIdx((i) => (i + 1) % SPEEDS.length)
+                  }
+                  className={`h-11 min-w-[56px] font-mono font-semibold ${controlCls}`}
+                >
+                  {SPEEDS[playbackSpeedIdx]}x
+                </button>
+              </div>
+
+              {/* Quick Export Actions */}
+              <div className="grid grid-cols-3 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobilePlayerExpanded(false);
+                    handleExportFormat("mp3");
+                  }}
+                  className={`min-h-[44px] font-medium ${controlCls}`}
+                >
+                  {t.exportMp3}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobilePlayerExpanded(false);
+                    handleExportFormat("srt");
+                  }}
+                  className={`min-h-[44px] font-medium ${controlCls}`}
+                >
+                  {t.exportSrt}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobilePlayerExpanded(false);
+                    void handleExportWebBundle();
+                  }}
+                  disabled={!synthesis}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[var(--border-ctrl)] bg-[var(--nav-active-bg)] px-2.5 py-2 text-xs font-semibold text-[var(--nav-active-text)] disabled:opacity-50"
+                >
+                  <FolderDown className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{t.exportWebBundle}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Settings Modal with Side Navigation */}
       <SettingsModal

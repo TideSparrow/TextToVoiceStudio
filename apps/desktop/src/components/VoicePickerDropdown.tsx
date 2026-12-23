@@ -10,6 +10,7 @@ import {
   Square,
   Star,
   Volume2,
+  X,
 } from "lucide-react";
 import type { LocaleCode } from "../i18n/locales";
 import type { VoiceInfo } from "../lib/types";
@@ -330,7 +331,7 @@ export function VoicePickerDropdown({
             }}
             disabled={isLoading}
             title="Preview voice"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border transition disabled:opacity-60"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border transition disabled:opacity-60 sm:h-7 sm:w-7"
             style={{
               backgroundColor: isPlaying ? "var(--play-bg)" : "var(--bg-ctrl)",
               borderColor: isPlaying ? "transparent" : "var(--border-ctrl)",
@@ -378,33 +379,51 @@ export function VoicePickerDropdown({
       </button>
 
       {open && (
-        <div
-          className={`absolute z-50 w-80 overflow-hidden rounded-xl border shadow-2xl ${
-            align === "left" ? "left-0" : "right-0"
-          } ${placement === "top" ? "bottom-full mb-2" : "top-full mt-2"}`}
-          style={{
-            backgroundColor: "var(--bg-panel)",
-            borderColor: "var(--border-ctrl)",
-            color: "var(--text-primary)",
-          }}
-        >
-          {/* Search input */}
+        <>
           <div
-            className="flex items-center gap-2 border-b px-3 py-2.5"
-            style={{ borderColor: "var(--border-subtle)" }}
+            className="fixed inset-0 z-[105] bg-black/50 backdrop-blur-[2px] sm:hidden"
+            onClick={() => setOpen(false)}
+          />
+          <div
+            className={`animate-sheet-up safe-bottom fixed inset-x-0 bottom-0 z-[110] flex max-h-[82dvh] flex-col overflow-hidden rounded-t-2xl border-t shadow-2xl sm:animate-none sm:absolute sm:inset-auto sm:z-50 sm:block sm:max-h-none sm:w-80 sm:rounded-xl sm:border sm:pb-0 ${
+              align === "left" ? "sm:left-0" : "sm:right-0"
+            } ${placement === "top" ? "sm:bottom-full sm:mb-2" : "sm:top-full sm:mt-2"}`}
+            style={{
+              backgroundColor: "var(--bg-panel)",
+              borderColor: "var(--border-ctrl)",
+              color: "var(--text-primary)",
+            }}
           >
-            <Search className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={
-                searchPlaceholder ?? "Search alias, voice (zh-CN, Yunxi...)"
-              }
-              className="w-full bg-transparent text-xs text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)]"
-            />
-          </div>
+            {/* Mobile Drag Handle */}
+            <div className="flex shrink-0 justify-center pb-1 pt-2.5 sm:hidden">
+              <div className="h-1 w-10 rounded-full bg-[var(--border-ctrl)]" />
+            </div>
+
+            {/* Search input */}
+            <div
+              className="flex shrink-0 items-center gap-2 border-b px-3 py-2.5"
+              style={{ borderColor: "var(--border-subtle)" }}
+            >
+              <Search className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={
+                  searchPlaceholder ?? "Search alias, voice (zh-CN, Yunxi...)"
+                }
+                className="w-full bg-transparent text-xs text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)]"
+              />
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] sm:hidden"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
 
           {/* Category Tabs (hidden while actively searching) */}
           {!hasSearch && (
@@ -505,7 +524,7 @@ export function VoicePickerDropdown({
 
           {onOpenRecordMyVoice && (activeTab !== "myvoices" || myVoices.length > 0) && (
             <div
-              className="border-t px-2.5 py-2"
+              className="shrink-0 border-t px-2.5 py-2"
               style={{ borderColor: "var(--border-subtle)" }}
             >
               <button
@@ -514,7 +533,7 @@ export function VoicePickerDropdown({
                   setOpen(false);
                   onOpenRecordMyVoice();
                 }}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed px-2.5 py-1.5 text-[11px] font-medium text-teal-600 dark:text-teal-400 hover:bg-teal-500/10 transition"
+                className="flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-lg border border-dashed px-2.5 py-1.5 text-[11px] font-medium text-teal-600 transition hover:bg-teal-500/10 dark:text-teal-400 sm:min-h-0"
                 style={{ borderColor: "var(--border-ctrl)" }}
               >
                 <Mic className="h-3 w-3" />
@@ -523,6 +542,7 @@ export function VoicePickerDropdown({
             </div>
           )}
         </div>
+        </>
       )}
     </div>
   );
