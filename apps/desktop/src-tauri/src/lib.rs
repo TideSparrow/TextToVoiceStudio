@@ -1450,6 +1450,15 @@ fn quick_read_set_playing_state(
 }
 
 #[tauri::command]
+fn quick_read_orb_interacted(
+    app: tauri::AppHandle,
+    qr_state: State<'_, quick_read::QuickReadState>,
+) {
+    qr_state.mark_orb_interaction();
+    quick_read::keep_main_background_for_orb(&app, &qr_state, true);
+}
+
+#[tauri::command]
 fn quick_read_send_to_main(
     app: tauri::AppHandle,
     payload: quick_read::QuickReadClipPayload,
@@ -1847,8 +1856,36 @@ pub fn run() {
                         window.try_state::<quick_read::QuickReadState>()
                     {
                         match event {
-                            tauri::WindowEvent::Focused(focused) => {
-                                qr_state.main_focused.store(*focused, Ordering::Relaxed);
+                            tauri::WindowEvent::Focused(true) => {
+                                #[cfg(target_os = "macos")]
+                                {
+                                    if qr_state.allow_main_focus_once.swap(false, Ordering::SeqCst) {
+                                        qr_state.main_focused.store(true, Ordering::Relaxed);
+                                    } else if qr_state.orb_visible.load(Ordering::Relaxed)
+                                        && qr_state.orb_opened_from_external.load(Ordering::Relaxed)
+                                        && (qr_state.is_recent_orb_interaction(1000)
+                                            || quick_read::is_cursor_inside_orb(window.app_handle()))
+                                    {
+                                        // Clicking a button on the floating orb caused macOS to activate our app;
+                                        // keep main window in the background and return focus to the user's app.
+                                        qr_state.main_focused.store(false, Ordering::Relaxed);
+                                        quick_read::keep_main_background_for_orb(
+                                            window.app_handle(),
+                                            &qr_state,
+                                            true,
+                                        );
+                                    } else {
+                                        qr_state.orb_opened_from_external.store(false, Ordering::Relaxed);
+                                        qr_state.main_focused.store(true, Ordering::Relaxed);
+                                    }
+                                }
+                                #[cfg(not(target_os = "macos"))]
+                                {
+                                    qr_state.main_focused.store(true, Ordering::Relaxed);
+                                }
+                            }
+                            tauri::WindowEvent::Focused(false) => {
+                                qr_state.main_focused.store(false, Ordering::Relaxed);
                             }
                             tauri::WindowEvent::CloseRequested { api, .. } => {
                                 if qr_state.get_settings().close_to_tray {
@@ -1904,6 +1941,7 @@ pub fn run() {
             quick_read_resize_window,
             quick_read_hide_window,
             quick_read_set_playing_state,
+            quick_read_orb_interacted,
             quick_read_send_to_main,
             quick_read_synthesize,
             detect_local_hardware,

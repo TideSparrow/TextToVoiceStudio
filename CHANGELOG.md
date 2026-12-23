@@ -3,6 +3,14 @@
 All notable changes to **VoxFoundry** (formerly *Text to Voice Studio*) are documented here.
 The GitHub Release workflow automatically reads the matching `## vX.Y.Z` section from this file when publishing a release.
 
+## v0.7.1
+
+### What's Changed
+- **Fix macOS Floating Orb Surfacing Main Window on Button Clicks**: Hardened `show_orb_window_without_activating` to re-assert `NSWindowStyleMaskNonactivatingPanel` (`1 << 7`) & floating panel flags on every presentation, and restored a lock-free main-window focus guard (`previous_frontmost_pid`, `quick_read_orb_interacted`, and `WindowEvent::Focused(true)` interception) so clicking any Quick Read orb control (Play/Pause, Speed, More menu, Switch Voice, Close) keeps the main studio window strictly in the background and returns focus to the user's active app while preserving `v0.6.4`'s zero-blocking `CGEventTap` responsiveness. Explicit actions ("Send to Main", Save MP3/Markdown dialogs, Dock/Tray reopen) continue to focus the main window normally.
+
+### 更新说明
+- **修复 macOS 点击悬浮球按钮意外弹出主窗体的问题**：在每次展示悬浮球时重新加固 `NSWindowStyleMaskNonactivatingPanel` 与悬浮面板标记，并恢复无锁主窗体后台守卫（记录外部前台应用 PID、按钮 `onMouseDownCapture`/`onClickCapture` 即时通知与主窗体 `Focused(true)` 拦截置后），彻底避免点击悬浮球上的播放/暂停、倍速、更多菜单、切换音色、关闭等按钮时把后台主窗体拉到前台；同时保持 `CGEventTap` 零阻塞（不影响 `v0.6.4` 的点击流畅度），且「发送到主窗口」、保存文件对话框、Dock/托盘点击仍可正常唤起主窗体。
+
 ## v0.7.0
 
 ### What's Changed
