@@ -1345,6 +1345,7 @@ fn update_quick_read_settings(
 ) -> quick_read::QuickReadPermissionStatus {
     use tauri::Emitter;
 
+    let prev_enabled = qr_state.get_settings().enabled;
     qr_state.set_settings(settings.clone());
     quick_read::save_persisted_settings(&app, &settings);
 
@@ -1352,7 +1353,10 @@ fn update_quick_read_settings(
     {
         quick_read::sync_global_shortcut(&app, &qr_state);
         quick_read::maybe_start_selection_monitor(&app, &qr_state);
-        if !settings.enabled
+        // Only auto-hide the orb when the user explicitly toggles Quick Read off (true -> false),
+        // never when updating playback speed or voice while the orb is active.
+        if prev_enabled
+            && !settings.enabled
             && !qr_state
                 .orb_busy_playing
                 .load(std::sync::atomic::Ordering::Relaxed)
@@ -1420,10 +1424,9 @@ fn trigger_quick_read_demo(
 fn quick_read_resize_window(app: tauri::AppHandle, width: f64, height: f64) -> Result<(), String> {
     #[cfg(desktop)]
     {
-        use tauri::{LogicalSize, Manager};
+        use tauri::Manager;
         if let Some(win) = app.get_webview_window(quick_read::QUICK_READ_WINDOW_LABEL) {
-            win.set_size(LogicalSize::new(width, height))
-                .map_err(|e| format!("Failed to resize quick-read window: {e}"))?;
+            quick_read::resize_orb_window(&win, width, height)?;
         }
     }
     #[cfg(not(desktop))]

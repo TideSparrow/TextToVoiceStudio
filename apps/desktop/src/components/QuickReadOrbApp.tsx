@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { writeFile } from "@tauri-apps/plugin-fs";
 import {
   ArrowUpRight,
   AudioLines,
@@ -22,7 +22,6 @@ import {
   getQuickReadLatestSelectionBridge,
   getQuickReadSettingsBridge,
   quickReadHideWindowBridge,
-  quickReadOrbInteractedBridge,
   quickReadResizeWindowBridge,
   quickReadSendToMainBridge,
   quickReadSetPlayingStateBridge,
@@ -31,6 +30,7 @@ import {
   shortVoiceLabel,
   updateQuickReadSettingsBridge,
 } from "../lib/quickReadBridge";
+import { revealInFileManagerBridge } from "../lib/ttsBridge";
 import { listLocalVoicesBridge } from "../lib/localVoiceBridge";
 import type {
   QuickReadSelectionPayload,
@@ -512,19 +512,61 @@ export function QuickReadOrbApp() {
     handleClose();
   };
 
+  const writeExportViaRust = async (
+    defaultFileName: string,
+    filters: Array<{ name: string; extensions: string[] }>,
+    payload: { contentText?: string; contentBase64?: string }
+  ): Promise<string | null> => {
+    const defaultDir =
+      typeof window !== "undefined"
+        ? (window.localStorage.getItem("ets-default-export-dir") || "").trim()
+        : "";
+
+    let directory = defaultDir;
+    let fileName = defaultFileName;
+
+    if (!directory) {
+      const target = await saveDialog({
+        defaultPath: defaultFileName,
+        filters,
+      });
+      if (!target) return null;
+      const lastSep = Math.max(target.lastIndexOf("/"), target.lastIndexOf("\\"));
+      if (lastSep > 0) {
+        directory = target.slice(0, lastSep);
+        fileName = target.slice(lastSep + 1) || defaultFileName;
+      } else {
+        directory = ".";
+        fileName = target;
+      }
+    }
+
+    const exportedPath = await invoke<string>("export_file", {
+      input: {
+        directory,
+        fileName,
+        contentText: payload.contentText,
+        contentBase64: payload.contentBase64,
+      },
+    });
+    return exportedPath;
+  };
+
   const handleQuickSaveText = async () => {
     const cleaned = selectedText.trim();
     if (!cleaned) return;
     try {
-      const target = await saveDialog({
-        defaultPath: `quick-read-${detectedLang}.md`,
-        filters: [
+      const stamp = new Date().toISOString().slice(11, 19).replace(/:/g, "");
+      const exportedPath = await writeExportViaRust(
+        `quick-read-${detectedLang}-${stamp}.md`,
+        [
           { name: "Markdown", extensions: ["md"] },
           { name: "Text", extensions: ["txt"] },
         ],
-      });
-      if (target) {
-        await writeFile(target, new TextEncoder().encode(cleaned));
+        { contentText: cleaned }
+      );
+      if (exportedPath) {
+        void revealInFileManagerBridge(exportedPath);
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
@@ -547,14 +589,15 @@ export function QuickReadOrbApp() {
         b64 = res.audioBase64;
         audioBase64Ref.current = b64;
       }
-      const target = await saveDialog({
-        defaultPath: `quick-read-${detectedLang}.mp3`,
-        filters: [{ name: "MP3 Audio", extensions: ["mp3"] }],
-      });
-      if (target) {
-        await writeFile(target, base64ToBytes(b64));
+      const stamp = new Date().toISOString().slice(11, 19).replace(/:/g, "");
+      const exportedPath = await writeExportViaRust(
+        `quick-read-${detectedLang}-${stamp}.mp3`,
+        [{ name: "MP3 Audio", extensions: ["mp3"] }],
+        { contentBase64: b64 }
+      );
+      if (exportedPath) {
+        void revealInFileManagerBridge(exportedPath);
       }
-      handleClose();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
       setViewState("error");
@@ -597,18 +640,6 @@ export function QuickReadOrbApp() {
   return (
     <div
       className="flex h-full w-full items-start justify-start bg-transparent p-1.5 select-none"
-      onMouseDownCapture={(e) => {
-        const btn = (e.target as HTMLElement | null)?.closest("button");
-        if (btn && !btn.hasAttribute("data-allow-app-focus")) {
-          quickReadOrbInteractedBridge().catch(() => {});
-        }
-      }}
-      onClickCapture={(e) => {
-        const btn = (e.target as HTMLElement | null)?.closest("button");
-        if (btn && !btn.hasAttribute("data-allow-app-focus")) {
-          quickReadOrbInteractedBridge().catch(() => {});
-        }
-      }}
       onContextMenu={(e) => {
         e.preventDefault();
         if (viewState === "orb") void handleOpenMenu();

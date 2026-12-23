@@ -347,9 +347,7 @@ pub fn show_quick_read_orb(
     let payload_for_emit = payload.clone();
     let _ = app.run_on_main_thread(move || {
         if let Ok(win) = ensure_quick_read_window(&app_handle) {
-            let (tx, ty) = resolve_orb_logical_position(&win, cursor_x, cursor_y, init_w, init_h);
-            let _ = win.set_size(LogicalSize::new(init_w, init_h));
-            let _ = win.set_position(LogicalPosition::new(tx, ty));
+            position_and_size_orb(&win, cursor_x, cursor_y, init_w, init_h);
             show_window_without_activating(&win);
         }
         if let Some(qr_state) = app_handle.try_state::<QuickReadState>() {
@@ -384,9 +382,7 @@ pub fn show_quick_read_notice(
     let app_handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         if let Ok(win) = ensure_quick_read_window(&app_handle) {
-            let (tx, ty) = resolve_orb_logical_position(&win, cursor_x, cursor_y, 320.0, 56.0);
-            let _ = win.set_size(LogicalSize::new(320.0, 56.0));
-            let _ = win.set_position(LogicalPosition::new(tx, ty));
+            position_and_size_orb(&win, cursor_x, cursor_y, 320.0, 56.0);
             show_window_without_activating(&win);
         }
         if let Some(qr_state) = app_handle.try_state::<QuickReadState>() {
@@ -508,6 +504,37 @@ fn resolve_orb_logical_position(
     }
 
     (tx, ty)
+}
+
+#[cfg(desktop)]
+fn position_and_size_orb(
+    win: &WebviewWindow,
+    raw_cursor_x: f64,
+    raw_cursor_y: f64,
+    win_w: f64,
+    win_h: f64,
+) {
+    #[cfg(target_os = "macos")]
+    {
+        if macos::position_and_size_orb_near_cursor(win, raw_cursor_x, raw_cursor_y, win_w, win_h) {
+            return;
+        }
+    }
+    let (tx, ty) = resolve_orb_logical_position(win, raw_cursor_x, raw_cursor_y, win_w, win_h);
+    let _ = win.set_size(LogicalSize::new(win_w, win_h));
+    let _ = win.set_position(LogicalPosition::new(tx, ty));
+}
+
+#[cfg(desktop)]
+pub fn resize_orb_window(win: &WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        if macos::resize_orb_preserving_top_left(win, width, height) {
+            return Ok(());
+        }
+    }
+    win.set_size(LogicalSize::new(width, height))
+        .map_err(|e| format!("Failed to resize quick-read window: {e}"))
 }
 
 #[cfg(desktop)]
@@ -899,6 +926,20 @@ mod macos {
         y: f64,
     }
 
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug)]
+    struct CGSize {
+        width: f64,
+        height: f64,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug)]
+    struct CGRect {
+        origin: CGPoint,
+        size: CGSize,
+    }
+
     const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
     const K_CG_SESSION_EVENT_TAP: u32 = 1;
     const K_CG_HEAD_INSERT_EVENT_TAP: u32 = 0;
@@ -1023,6 +1064,197 @@ mod macos {
         fn object_setClass(obj: *mut c_void, cls: *mut c_void) -> *mut c_void;
         fn sel_registerName(name: *const c_char) -> *mut c_void;
         fn objc_msgSend();
+        #[cfg(target_arch = "x86_64")]
+        fn objc_msgSend_stret();
+    }
+
+    unsafe fn msg_send_rect(obj: *mut c_void, sel: *mut c_void) -> CGRect {
+        #[cfg(target_arch = "aarch64")]
+        {
+            let f: extern "C" fn(*mut c_void, *mut c_void) -> CGRect =
+                std::mem::transmute(objc_msgSend as *const ());
+            f(obj, sel)
+        }
+        #[cfg(target_arch = "x86_64")]
+        {
+            let mut out = CGRect {
+                origin: CGPoint { x: 0.0, y: 0.0 },
+                size: CGSize {
+                    width: 0.0,
+                    height: 0.0,
+                },
+            };
+            let f: extern "C" fn(*mut CGRect, *mut c_void, *mut c_void) =
+                std::mem::transmute(objc_msgSend_stret as *const ());
+            f(&mut out, obj, sel);
+            out
+        }
+    }
+
+    unsafe fn set_window_frame(ns_win: *mut c_void, rect: CGRect) {
+        let sel_set_frame = std::ffi::CString::new("setFrame:display:").unwrap();
+        let f: extern "C" fn(*mut c_void, *mut c_void, CGRect, bool) =
+            std::mem::transmute(objc_msgSend as *const ());
+        f(ns_win, sel_registerName(sel_set_frame.as_ptr()), rect, true);
+    }
+
+    /// Position and size the orb directly in native Cocoa screen coordinates using NSScreen.visibleFrame.
+    /// Avoids multi-monitor DPI scale mismatches and bottom-left anchor drift.
+    pub fn position_and_size_orb_near_cursor(
+        win: &WebviewWindow,
+        raw_cursor_x: f64,
+        raw_cursor_y: f64,
+        win_w: f64,
+        win_h: f64,
+    ) -> bool {
+        let Ok(ns_win) = win.ns_window() else {
+            return false;
+        };
+        if ns_win.is_null() {
+            return false;
+        }
+        unsafe {
+            let cls_screen = objc_getClass(std::ffi::CString::new("NSScreen").unwrap().as_ptr());
+            if cls_screen.is_null() {
+                return false;
+            }
+            let get_obj: extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void =
+                std::mem::transmute(objc_msgSend as *const ());
+            let get_count: extern "C" fn(*mut c_void, *mut c_void) -> usize =
+                std::mem::transmute(objc_msgSend as *const ());
+            let get_obj_at: extern "C" fn(*mut c_void, *mut c_void, usize) -> *mut c_void =
+                std::mem::transmute(objc_msgSend as *const ());
+
+            let sel_screens = std::ffi::CString::new("screens").unwrap();
+            let sel_count = std::ffi::CString::new("count").unwrap();
+            let sel_obj_at = std::ffi::CString::new("objectAtIndex:").unwrap();
+            let sel_frame = std::ffi::CString::new("frame").unwrap();
+            let sel_vis_frame = std::ffi::CString::new("visibleFrame").unwrap();
+
+            let screens = get_obj(cls_screen, sel_registerName(sel_screens.as_ptr()));
+            if screens.is_null() {
+                return false;
+            }
+            let count = get_count(screens, sel_registerName(sel_count.as_ptr()));
+            if count == 0 {
+                return false;
+            }
+
+            let primary = get_obj_at(screens, sel_registerName(sel_obj_at.as_ptr()), 0);
+            if primary.is_null() {
+                return false;
+            }
+            let primary_frame = msg_send_rect(primary, sel_registerName(sel_frame.as_ptr()));
+            let cocoa_x = raw_cursor_x;
+            let cocoa_y = primary_frame.size.height - raw_cursor_y;
+
+            // Find the NSScreen whose frame contains (cocoa_x, cocoa_y)
+            let mut target_vis = msg_send_rect(primary, sel_registerName(sel_vis_frame.as_ptr()));
+            for i in 0..count {
+                let s = get_obj_at(screens, sel_registerName(sel_obj_at.as_ptr()), i);
+                if s.is_null() {
+                    continue;
+                }
+                let f = msg_send_rect(s, sel_registerName(sel_frame.as_ptr()));
+                if cocoa_x >= f.origin.x
+                    && cocoa_x < f.origin.x + f.size.width
+                    && cocoa_y >= f.origin.y
+                    && cocoa_y < f.origin.y + f.size.height
+                {
+                    target_vis = msg_send_rect(s, sel_registerName(sel_vis_frame.as_ptr()));
+                    break;
+                }
+            }
+
+            let margin = 12.0;
+            let mut origin_x = cocoa_x + 12.0;
+            // Place 12pt above cursor by default; if that would clip above visibleFrame, place below cursor.
+            let mut origin_y = cocoa_y + 12.0;
+            if origin_y + win_h > target_vis.origin.y + target_vis.size.height - margin {
+                origin_y = cocoa_y - win_h - 16.0;
+            }
+
+            let min_x = target_vis.origin.x + margin;
+            let max_x = target_vis.origin.x + target_vis.size.width - win_w - margin;
+            let min_y = target_vis.origin.y + margin;
+            let max_y = target_vis.origin.y + target_vis.size.height - win_h - margin;
+
+            if max_x >= min_x {
+                origin_x = origin_x.clamp(min_x, max_x);
+            }
+            if max_y >= min_y {
+                origin_y = origin_y.clamp(min_y, max_y);
+            }
+
+            set_window_frame(
+                ns_win,
+                CGRect {
+                    origin: CGPoint {
+                        x: origin_x,
+                        y: origin_y,
+                    },
+                    size: CGSize {
+                        width: win_w,
+                        height: win_h,
+                    },
+                },
+            );
+            true
+        }
+    }
+
+    /// Resize the orb while anchoring its TOP-LEFT corner (Cocoa's default setContentSize
+    /// anchors bottom-left, causing upward drift whenever height changes) and clamping inside screen.
+    pub fn resize_orb_preserving_top_left(win: &WebviewWindow, new_w: f64, new_h: f64) -> bool {
+        let Ok(ns_win) = win.ns_window() else {
+            return false;
+        };
+        if ns_win.is_null() {
+            return false;
+        }
+        unsafe {
+            let sel_frame = std::ffi::CString::new("frame").unwrap();
+            let sel_screen = std::ffi::CString::new("screen").unwrap();
+            let sel_vis_frame = std::ffi::CString::new("visibleFrame").unwrap();
+
+            let old_frame = msg_send_rect(ns_win, sel_registerName(sel_frame.as_ptr()));
+            let top_y = old_frame.origin.y + old_frame.size.height;
+            let mut origin_x = old_frame.origin.x;
+            let mut origin_y = top_y - new_h;
+
+            let get_obj: extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void =
+                std::mem::transmute(objc_msgSend as *const ());
+            let screen = get_obj(ns_win, sel_registerName(sel_screen.as_ptr()));
+            if !screen.is_null() {
+                let vis = msg_send_rect(screen, sel_registerName(sel_vis_frame.as_ptr()));
+                let margin = 12.0;
+                let min_x = vis.origin.x + margin;
+                let max_x = vis.origin.x + vis.size.width - new_w - margin;
+                let min_y = vis.origin.y + margin;
+                let max_y = vis.origin.y + vis.size.height - new_h - margin;
+                if max_x >= min_x {
+                    origin_x = origin_x.clamp(min_x, max_x);
+                }
+                if max_y >= min_y {
+                    origin_y = origin_y.clamp(min_y, max_y);
+                }
+            }
+
+            set_window_frame(
+                ns_win,
+                CGRect {
+                    origin: CGPoint {
+                        x: origin_x,
+                        y: origin_y,
+                    },
+                    size: CGSize {
+                        width: new_w,
+                        height: new_h,
+                    },
+                },
+            );
+            true
+        }
     }
 
     extern "C" fn panel_return_no(_this: *mut c_void, _cmd: *mut c_void) -> bool {
@@ -1153,6 +1385,7 @@ mod macos {
             return false;
         }
         unsafe {
+            let sel_get_style = std::ffi::CString::new("styleMask").unwrap();
             let sel_style = std::ffi::CString::new("setStyleMask:").unwrap();
             let sel_floating = std::ffi::CString::new("setFloatingPanel:").unwrap();
             let sel_hides = std::ffi::CString::new("setHidesOnDeactivate:").unwrap();
@@ -1160,6 +1393,8 @@ mod macos {
             let sel_behavior = std::ffi::CString::new("setCollectionBehavior:").unwrap();
             let sel_order = std::ffi::CString::new("orderFrontRegardless").unwrap();
 
+            let get_usize: extern "C" fn(*mut c_void, *mut c_void) -> usize =
+                std::mem::transmute(objc_msgSend as *const ());
             let set_usize: extern "C" fn(*mut c_void, *mut c_void, usize) =
                 std::mem::transmute(objc_msgSend as *const ());
             let set_bool: extern "C" fn(*mut c_void, *mut c_void, bool) =
@@ -1169,7 +1404,12 @@ mod macos {
             let order_front: extern "C" fn(*mut c_void, *mut c_void) =
                 std::mem::transmute(objc_msgSend as *const ());
 
-            set_usize(ns_win, sel_registerName(sel_style.as_ptr()), 1 << 7);
+            // Only mutate styleMask if the NonactivatingPanel bit is missing; mutating styleMask
+            // on an already-visible NSPanel causes AppKit to re-configure/flicker the window.
+            let current_mask = get_usize(ns_win, sel_registerName(sel_get_style.as_ptr()));
+            if (current_mask & (1 << 7)) == 0 {
+                set_usize(ns_win, sel_registerName(sel_style.as_ptr()), 1 << 7);
+            }
             set_prevents_activation(ns_win);
             set_bool(ns_win, sel_registerName(sel_floating.as_ptr()), true);
             set_bool(ns_win, sel_registerName(sel_hides.as_ptr()), false);
