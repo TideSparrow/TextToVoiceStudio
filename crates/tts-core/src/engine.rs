@@ -2,11 +2,83 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
+use futures_util::future::BoxFuture;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 
-use crate::edge::{BoundaryEvent, BoundaryKind, RawSynthesisOutput, SynthesizeRequest};
+use crate::cloud::is_cloud_voice;
+use crate::edge::{BoundaryEvent, BoundaryKind, EdgeTtsClient, RawSynthesisOutput, SynthesizeRequest};
 use crate::error::{Result, TtsError};
+
+pub type EngineFuture<'a, T> = BoxFuture<'a, Result<T>>;
+
+/// Pluggable Text-to-Speech engine abstraction implemented by Edge Neural TTS,
+/// Local Voice Cloning engines, and BYOK cloud providers (OpenAI, MiniMax, Azure).
+pub trait TtsEngine: Send + Sync {
+    /// Unique engine identifier (e.g., `"edge"`, `"local"`, `"openai"`, `"minimax"`, `"azure"`).
+    fn id(&self) -> &'static str;
+
+    /// Human-readable engine display name.
+    fn display_name(&self) -> &'static str;
+
+    /// Whether this engine handles the given voice identifier.
+    fn supports_voice(&self, voice: &str) -> bool;
+
+    /// Synthesize a single request into MP3 audio bytes and optional timing boundaries.
+    fn synthesize<'a>(&'a self, req: &'a SynthesizeRequest) -> EngineFuture<'a, RawSynthesisOutput>;
+}
+
+impl TtsEngine for EdgeTtsClient {
+    fn id(&self) -> &'static str {
+        "edge"
+    }
+
+    fn display_name(&self) -> &'static str {
+        "Microsoft Edge Neural TTS"
+    }
+
+    fn supports_voice(&self, voice: &str) -> bool {
+        !is_local_voice(voice) && !is_cloud_voice(voice)
+    }
+
+    fn synthesize<'a>(&'a self, req: &'a SynthesizeRequest) -> EngineFuture<'a, RawSynthesisOutput> {
+        Box::pin(EdgeTtsClient::synthesize(self, req))
+    }
+}
+
+/// `TtsEngine` adapter pairing `LocalTtsClient` with a resolved `LocalSynthesisContext`.
+#[derive(Debug, Clone)]
+pub struct LocalTtsEngine {
+    client: LocalTtsClient,
+    ctx: LocalSynthesisContext,
+}
+
+impl LocalTtsEngine {
+    pub fn new(ctx: LocalSynthesisContext) -> Self {
+        Self {
+            client: LocalTtsClient::new(),
+            ctx,
+        }
+    }
+}
+
+impl TtsEngine for LocalTtsEngine {
+    fn id(&self) -> &'static str {
+        "local"
+    }
+
+    fn display_name(&self) -> &'static str {
+        "Local Voice Clone"
+    }
+
+    fn supports_voice(&self, voice: &str) -> bool {
+        is_local_voice(voice)
+    }
+
+    fn synthesize<'a>(&'a self, req: &'a SynthesizeRequest) -> EngineFuture<'a, RawSynthesisOutput> {
+        Box::pin(self.client.synthesize(&self.ctx, req))
+    }
+}
 
 pub const LOCAL_VOICE_PREFIX: &str = "local:";
 

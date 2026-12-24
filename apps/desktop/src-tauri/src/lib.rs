@@ -1,4 +1,5 @@
 mod audio_cache;
+mod cloud_tts;
 mod local_voice;
 mod quick_read;
 
@@ -21,6 +22,10 @@ use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 use tokio::sync::Mutex;
 use tts_core::{
+    cloud::{
+        cloud_voices_for_config, is_cloud_voice, synthesize_cloud_request, test_cloud_provider,
+        CloudProvider, CloudProviderTestResult, CloudTtsConfig,
+    },
     edge::{EdgeTtsClient, SynthesizeRequest, VoiceInfo},
     engine::{is_local_voice, LocalTtsClient, LocalVoiceProfile},
     mcp_history::{
@@ -33,7 +38,7 @@ use tts_core::{
     pronunciation::{
         apply_pronunciation_rules, compute_rules_fingerprint, PronunciationRule,
     },
-    synthesize_markdown_document_full, CachedBlockAudio,
+    synthesize_markdown_document_with_cloud, CachedBlockAudio,
     DocumentSynthesisSummary,
 };
 
@@ -211,6 +216,49 @@ async fn save_pronunciation_rules(
 }
 
 #[tauri::command]
+async fn get_cloud_tts_config(app: tauri::AppHandle) -> CloudTtsConfig {
+    tauri::async_runtime::spawn_blocking(move || cloud_tts::load_config(&app))
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn save_cloud_tts_config(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    config: CloudTtsConfig,
+) -> Result<CloudTtsConfig, String> {
+    let to_save = config.clone();
+    let app_clone = app.clone();
+    tauri::async_runtime::spawn_blocking(move || cloud_tts::save_config(&app_clone, &to_save))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))??;
+    state.cache.lock().await.clear();
+    state.preview_cache.lock().await.clear();
+    Ok(config)
+}
+
+#[tauri::command]
+async fn list_cloud_voices(app: tauri::AppHandle) -> Vec<VoiceInfo> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let cfg = cloud_tts::load_config(&app);
+        cloud_voices_for_config(&cfg)
+    })
+    .await
+    .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn test_cloud_tts_provider(
+    provider: String,
+    config: CloudTtsConfig,
+) -> Result<CloudProviderTestResult, String> {
+    let parsed = CloudProvider::from_id(&provider)
+        .ok_or_else(|| format!("Unknown cloud TTS provider: {provider}"))?;
+    Ok(test_cloud_provider(&config, parsed).await)
+}
+
+#[tauri::command]
 async fn preview_voice(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
@@ -239,6 +287,11 @@ async fn preview_voice(
         let ctx = local_voice::build_local_synthesis_context(&app, &state.local_voice).await?;
         LocalTtsClient::new()
             .synthesize(&ctx, &req)
+            .await
+            .map_err(|e| e.to_string())?
+    } else if is_cloud_voice(&voice) {
+        let cfg = cloud_tts::load_config(&app);
+        synthesize_cloud_request(&cfg, &req)
             .await
             .map_err(|e| e.to_string())?
     } else {
@@ -312,6 +365,7 @@ async fn synthesize_document(
 
     let parsed_blocks = parse_markdown_blocks(&input.markdown, &options);
     let uses_local = parsed_blocks.iter().any(|b| is_local_voice(&b.voice));
+    let uses_cloud = parsed_blocks.iter().any(|b| is_cloud_voice(&b.voice));
     let _local_guard = uses_local
         .then(|| local_voice::ActiveLocalRequestGuard::acquire(&state.local_voice));
     let local_ctx = if uses_local {
@@ -319,6 +373,7 @@ async fn synthesize_document(
     } else {
         None
     };
+    let cloud_cfg = uses_cloud.then(|| cloud_tts::load_config(&app));
 
     let mut cache_guard = state.cache.lock().await;
     if input.force_refresh {
@@ -326,9 +381,10 @@ async fn synthesize_document(
             cache_guard.remove(&blk.content_hash);
         }
     }
-    let result = synthesize_markdown_document_full(
+    let result = synthesize_markdown_document_with_cloud(
         &state.client,
         local_ctx.as_ref(),
+        cloud_cfg.as_ref(),
         &rules,
         &input.title,
         &input.markdown,
@@ -415,6 +471,7 @@ async fn synthesize_batch_document(
 
     let parsed_blocks = parse_markdown_blocks(&input.markdown, &options);
     let uses_local = parsed_blocks.iter().any(|b| is_local_voice(&b.voice));
+    let uses_cloud = parsed_blocks.iter().any(|b| is_cloud_voice(&b.voice));
     let _local_guard = uses_local
         .then(|| local_voice::ActiveLocalRequestGuard::acquire(&state.local_voice));
     let local_ctx = if uses_local {
@@ -422,13 +479,15 @@ async fn synthesize_batch_document(
     } else {
         None
     };
+    let cloud_cfg = uses_cloud.then(|| cloud_tts::load_config(&app));
 
     let mut cache_guard = state.cache.lock().await;
     let emit_app = app.clone();
     let emit_doc_id = doc_id_for_event.clone();
-    let result = synthesize_markdown_document_full(
+    let result = synthesize_markdown_document_with_cloud(
         &state.client,
         local_ctx.as_ref(),
+        cloud_cfg.as_ref(),
         &rules,
         &input.title,
         &input.markdown,
@@ -1531,6 +1590,8 @@ async fn quick_read_synthesize(
     let parsed_blocks = parse_markdown_blocks(trimmed, &options);
     let uses_local =
         is_local_voice(&voice) || parsed_blocks.iter().any(|b| is_local_voice(&b.voice));
+    let uses_cloud =
+        is_cloud_voice(&voice) || parsed_blocks.iter().any(|b| is_cloud_voice(&b.voice));
     let _local_guard = uses_local
         .then(|| local_voice::ActiveLocalRequestGuard::acquire(&state.local_voice));
     let local_ctx = if uses_local {
@@ -1538,11 +1599,13 @@ async fn quick_read_synthesize(
     } else {
         None
     };
+    let cloud_cfg = uses_cloud.then(|| cloud_tts::load_config(&app));
 
     let mut cache_guard = state.cache.lock().await;
-    let doc_result = synthesize_markdown_document_full(
+    let doc_result = synthesize_markdown_document_with_cloud(
         &state.client,
         local_ctx.as_ref(),
+        cloud_cfg.as_ref(),
         &rules,
         "Quick Read",
         trimmed,
@@ -1572,7 +1635,7 @@ async fn quick_read_synthesize(
                 duration_secs,
             });
         }
-        Err(err) if uses_local => {
+        Err(err) if uses_local || uses_cloud => {
             return Err(err.to_string());
         }
         Err(_) => {}
@@ -1966,7 +2029,11 @@ pub fn run() {
             start_mic_recording,
             stop_mic_recording,
             get_pronunciation_rules,
-            save_pronunciation_rules
+            save_pronunciation_rules,
+            get_cloud_tts_config,
+            save_cloud_tts_config,
+            list_cloud_voices,
+            test_cloud_tts_provider
         ])
         .build(tauri::generate_context!())
         .expect("error while building VoxFoundry")

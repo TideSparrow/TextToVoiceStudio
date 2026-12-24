@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Cloud,
   Coffee,
   Copy,
   Download,
@@ -44,6 +45,7 @@ import {
 } from "./ThemePicker";
 import { VoicePickerDropdown } from "./VoicePickerDropdown";
 import { LocalVoiceSettingsPanel } from "./LocalVoiceSettingsPanel";
+import { CloudTtsSettingsPanel } from "./CloudTtsSettingsPanel";
 import { PronunciationRulesPanel } from "./PronunciationRulesPanel";
 import {
   clearLocalModelCacheBridge,
@@ -93,6 +95,7 @@ export type SettingsSection =
   | "appearance"
   | "mcp"
   | "localvoice"
+  | "cloudtts"
   | "pronunciation"
   | "about";
 
@@ -136,6 +139,8 @@ interface SettingsModalProps {
   onRequestQuickReadPermission: () => Promise<QuickReadPermissionStatus | void>;
   onAudioCacheCleared?: () => void;
   onOpenRecordMyVoice?: () => void;
+  cloudVoicesCount?: number;
+  onCloudConfigChanged?: () => void;
 }
 
 type ConfigTab = "json" | "cli";
@@ -180,6 +185,8 @@ export function SettingsModal({
   onRequestQuickReadPermission,
   onAudioCacheCleared,
   onOpenRecordMyVoice,
+  cloudVoicesCount = 0,
+  onCloudConfigChanged,
 }: SettingsModalProps) {
   const [section, setSection] = useState<SettingsSection>(initialSection);
   const [mcpInfo, setMcpInfo] = useState<McpServerInfo | null>(null);
@@ -207,6 +214,7 @@ export function SettingsModal({
       voices.filter(
         (v) =>
           v.shortName.startsWith("local:") ||
+          v.locale === "multilingual" ||
           v.locale.toLowerCase().startsWith("zh")
       ),
     [voices]
@@ -216,6 +224,7 @@ export function SettingsModal({
       voices.filter(
         (v) =>
           v.shortName.startsWith("local:") ||
+          v.locale === "multilingual" ||
           v.locale.toLowerCase().startsWith("en")
       ),
     [voices]
@@ -538,6 +547,11 @@ export function SettingsModal({
       icon: Mic,
     },
     {
+      id: "cloudtts",
+      label: isZh ? "云端语音 (BYOK)" : "Cloud TTS (BYOK)",
+      icon: Cloud,
+    },
+    {
       id: "pronunciation",
       label: isZh ? "发音规则与词典" : "Pronunciation Rules",
       icon: BookOpenCheck,
@@ -560,7 +574,11 @@ export function SettingsModal({
               ? isZh
                 ? "本地语音与克隆"
                 : "Local Voice & Clone"
-              : section === "pronunciation"
+              : section === "cloudtts"
+                ? isZh
+                  ? "云端语音引擎（BYOK）"
+                  : "Cloud TTS Engines (BYOK)"
+                : section === "pronunciation"
                 ? isZh
                   ? "发音规则与词典"
                   : "Pronunciation Rules"
@@ -643,6 +661,9 @@ export function SettingsModal({
                       }`}
                     />
                   )}
+                  {item.id === "cloudtts" && cloudVoicesCount > 0 && (
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
+                  )}
                   {item.id === "about" && updateInfo && (
                     <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-teal-400" />
                   )}
@@ -719,6 +740,9 @@ export function SettingsModal({
                       }`}
                     />
                   )}
+                  {item.id === "cloudtts" && cloudVoicesCount > 0 && (
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
+                  )}
                   {item.id === "about" && updateInfo && (
                     <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-teal-400" />
                   )}
@@ -735,6 +759,15 @@ export function SettingsModal({
                 locale={locale}
                 isDark={isDark}
                 onRulesChanged={onAudioCacheCleared}
+              />
+            )}
+
+            {section === "cloudtts" && (
+              <CloudTtsSettingsPanel
+                inTauri={inTauri}
+                locale={locale}
+                isDark={isDark}
+                onConfigChanged={onCloudConfigChanged}
               />
             )}
 

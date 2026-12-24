@@ -258,3 +258,41 @@ export interface PronunciationRule {
   enabled: boolean;
   caseSensitive: boolean;
 }
+
+export type CloudProviderId = "openai" | "minimax" | "azure";
+
+export interface OpenAiTtsConfig {
+  enabled: boolean;
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+}
+
+export interface MiniMaxTtsConfig {
+  enabled: boolean;
+  apiKey: string;
+  groupId: string;
+  baseUrl: string;
+  model: string;
+}
+
+export interface AzureTtsConfig {
+  enabled: boolean;
+  apiKey: string;
+  region: string;
+  customEndpoint: string;
+}
+
+export interface CloudTtsConfig {
+  openai: OpenAiTtsConfig;
+  minimax: MiniMaxTtsConfig;
+  azure: AzureTtsConfig;
+}
+
+export interface CloudProviderTestResult {
+  ok: boolean;
+  provider: string;
+  latencyMs: number;
+  bytes: number;
+  error?: string | null;
+}

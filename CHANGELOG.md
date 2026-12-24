@@ -3,6 +3,28 @@
 All notable changes to **VoxFoundry** (formerly *Text to Voice Studio*) are documented here.
 The GitHub Release workflow automatically reads the matching `## vX.Y.Z` section from this file when publishing a release.
 
+## v0.8.0
+
+### What's Changed
+- **Pluggable `TtsEngine` Abstraction & BYOK Cloud TTS Providers**:
+  - Introduced the unified `TtsEngine` trait in `tts-core` implemented by Microsoft Edge Neural TTS, Local Voice Cloning, and three new Bring-Your-Own-Key (BYOK) commercial cloud providers: **OpenAI TTS** (`openai:*`, including OpenAI-compatible `/v1/audio/speech` endpoints), **MiniMax Speech** (`minimax:*` via `t2a_v2`), and **Azure Cognitive Services Speech** (`azure:*` via SSML REST API), all with sentence-aligned chunking and timing boundaries.
+  - Added a dedicated **Settings → Cloud TTS (BYOK)** configuration panel (localized across all 6 UI languages) with local-only API key storage, model/base-URL/region selectors, password masking, and one-click live **Test Connection** reporting latency and MP3 payload size.
+  - Integrated enabled cloud voices seamlessly into the **Voice Picker**, **Block Voice Popover** (new `Cloud` tab), **Batch Queue**, **Markdown `<!-- voice: ... -->` directives**, **Voice Preview**, and **Global Quick Read**.
+- **Quick Read Floating Orb Polish**:
+  - Fixed Quick Read orb audio export via native Rust command, speed-click dismiss behavior, and macOS multi-monitor orb positioning.
+- **CI Maintenance**:
+  - Removed the `Sync Release to Gitee` GitHub Actions workflow (`sync-gitee-release.yml`) which repeatedly timed out after 45 minutes on large release assets.
+
+### 更新说明
+- **可插拔 `TtsEngine` 引擎抽象与 BYOK 云端语音提供商**：
+  - 在 `tts-core` 中引入统一的 `TtsEngine` trait 抽象，覆盖微软 Edge 神经网络语音、本地语音克隆以及三家全新 BYOK 商业云端引擎：**OpenAI TTS**（`openai:*`，兼容各类 `/v1/audio/speech` 中转服务）、**MiniMax Speech**（`minimax:*`，接入 `t2a_v2` 接口）与 **Azure Speech**（`azure:*`，接入 SSML REST API），均支持长文本按句切片与时间轴对齐。
+  - 桌面端新增 **设置 → 云端语音 (BYOK)** 配置面板（完整覆盖 6 语种界面），API Key 仅保存在本机，支持模型/接口地址/区域配置、密钥遮罩切换以及一键「测试连接」（实时返回延迟与音频体积）。
+  - 启用并保存后，云端音色自动出现在 **音色选择器**、**段落音色切换弹窗**（新增「云端」分组）、**批量队列**、**Markdown 音色指令**、**试听** 以及 **全局划词朗读** 中。
+- **全局划词悬浮球体验修复**：
+  - 修复划词悬浮球通过 Rust 导出音频、快速点击关闭以及 macOS 多显示器定位问题。
+- **CI 流水线精简**：
+  - 移除因大体积附件同步频繁触及 45 分钟超时上限的 `Sync Release to Gitee`（`sync-gitee-release.yml`）工作流。
+
 ## v0.7.1
 
 ### What's Changed

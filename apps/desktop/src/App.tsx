@@ -67,6 +67,7 @@ import {
   listLocalVoicesBridge,
   localVoiceToVoiceInfo,
 } from "./lib/localVoiceBridge";
+import { listCloudVoicesBridge } from "./lib/cloudTtsBridge";
 import type { LocalVoiceProfile } from "./lib/types";
 import { BatchQueuePanel } from "./components/BatchQueuePanel";
 import { McpHistoryDrawer } from "./components/McpHistoryDrawer";
@@ -351,6 +352,7 @@ export default function App() {
 
   const [voices, setVoices] = useState<VoiceInfo[]>(FALLBACK_VOICES);
   const [localVoices, setLocalVoices] = useState<LocalVoiceProfile[]>([]);
+  const [cloudVoices, setCloudVoices] = useState<VoiceInfo[]>([]);
   const [recordMyVoiceOpen, setRecordMyVoiceOpen] = useState(false);
   const [settingsInitialSection, setSettingsInitialSection] =
     useState<SettingsSection>("general");
@@ -359,13 +361,21 @@ export default function App() {
     [localVoices]
   );
   const allVoices = useMemo(
-    () => [...myVoiceInfos, ...voices],
-    [myVoiceInfos, voices]
+    () => [...myVoiceInfos, ...cloudVoices, ...voices],
+    [myVoiceInfos, cloudVoices, voices]
   );
   const refreshLocalVoices = useCallback(async () => {
     try {
       const list = await listLocalVoicesBridge();
       setLocalVoices(list);
+    } catch {
+      // ignore on non-tauri
+    }
+  }, []);
+  const refreshCloudVoices = useCallback(async () => {
+    try {
+      const list = await listCloudVoicesBridge();
+      setCloudVoices(list);
     } catch {
       // ignore on non-tauri
     }
@@ -1116,6 +1126,7 @@ export default function App() {
   useEffect(() => {
     void fetchVoices().then(setVoices);
     void refreshLocalVoices();
+    void refreshCloudVoices();
     void getAppVersion().then(setAppVersion);
     void checkForAppUpdate().then((info) => {
       if (info) setUpdateInfo(info);
@@ -5663,6 +5674,11 @@ export default function App() {
           handleRequestQuickReadPermission()
         }
         onAudioCacheCleared={() => {
+          docSynthesisCacheRef.current.clear();
+        }}
+        cloudVoicesCount={cloudVoices.length}
+        onCloudConfigChanged={() => {
+          void refreshCloudVoices();
           docSynthesisCacheRef.current.clear();
         }}
       />

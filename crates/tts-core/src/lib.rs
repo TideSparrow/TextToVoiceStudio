@@ -1,4 +1,5 @@
 pub mod aligner;
+pub mod cloud;
 pub mod drm;
 pub mod edge;
 pub mod engine;
@@ -12,9 +13,11 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use aligner::{align_block_cues, Cue};
+use cloud::{is_cloud_voice, synthesize_cloud_request, CloudTtsConfig};
 use edge::{generate_mp3_silence, BoundaryEvent, EdgeTtsClient, SynthesizeRequest};
 use engine::{
     detect_local_unsupported_language, is_local_voice, LocalSynthesisContext, LocalTtsClient,
+    TtsEngine,
 };
 use error::{Result, TtsError};
 use export::{to_cues_json, to_srt, to_vtt, CuesManifest};
@@ -137,6 +140,39 @@ pub async fn synthesize_markdown_document_full<F>(
     options: &ParseOptions,
     cache: &mut HashMap<String, CachedBlockAudio>,
     cancel: Option<&AtomicBool>,
+    on_progress: F,
+) -> Result<DocumentSynthesisResult>
+where
+    F: FnMut(SynthesisProgress),
+{
+    synthesize_markdown_document_with_cloud(
+        client,
+        local_ctx,
+        None,
+        pronunciation_rules,
+        title,
+        markdown,
+        options,
+        cache,
+        cancel,
+        on_progress,
+    )
+    .await
+}
+
+/// Full Markdown synthesis pipeline supporting Edge Neural TTS, Local Voice Cloning,
+/// and BYOK Cloud TTS providers (OpenAI / MiniMax / Azure) via `TtsEngine`.
+#[allow(clippy::too_many_arguments)]
+pub async fn synthesize_markdown_document_with_cloud<F>(
+    client: &EdgeTtsClient,
+    local_ctx: Option<&LocalSynthesisContext>,
+    cloud_cfg: Option<&CloudTtsConfig>,
+    pronunciation_rules: &[PronunciationRule],
+    title: &str,
+    markdown: &str,
+    options: &ParseOptions,
+    cache: &mut HashMap<String, CachedBlockAudio>,
+    cancel: Option<&AtomicBool>,
     mut on_progress: F,
 ) -> Result<DocumentSynthesisResult>
 where
@@ -217,7 +253,7 @@ where
                     {
                         let mut fallback_req = req.clone();
                         fallback_req.voice = fallback_voice.to_string();
-                        client.synthesize(&fallback_req).await
+                        TtsEngine::synthesize(client, &fallback_req).await
                     } else {
                         match local_ctx {
                             Some(ctx) => local_client_ref.synthesize(ctx, &req).await,
@@ -227,9 +263,17 @@ where
                             ))),
                         }
                     }
+                } else if is_cloud_voice(&req.voice) {
+                    match cloud_cfg {
+                        Some(cfg) => synthesize_cloud_request(cfg, &req).await,
+                        None => Err(TtsError::InvalidRequest(format!(
+                            "Voice '{}' requires a Cloud TTS provider. Please configure it in Settings -> Cloud TTS.",
+                            req.voice
+                        ))),
+                    }
                 } else {
                     // `EdgeTtsClient::synthesize` handles automatic long-text chunking and per-chunk retries.
-                    client.synthesize(&req).await
+                    TtsEngine::synthesize(client, &req).await
                 };
                 (hash, res)
             });

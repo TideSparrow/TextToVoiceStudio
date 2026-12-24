@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import type { LocaleCode } from "../i18n/locales";
 import type { VoiceInfo } from "../lib/types";
+import { isCloudVoice } from "../lib/cloudTtsBridge";
 import {
   getVoiceDisplayMeta,
   type VoiceAliasMap,
@@ -54,7 +55,7 @@ interface VoicePickerDropdownProps {
   fullWidth?: boolean;
 }
 
-type VoicePickerTab = "myvoices" | "favorites" | "recent" | "recommended" | "all";
+type VoicePickerTab = "myvoices" | "cloud" | "favorites" | "recent" | "recommended" | "all";
 
 export function VoicePickerDropdown({
   voices,
@@ -167,17 +168,22 @@ export function VoicePickerDropdown({
       .slice(0, 80);
   }, [query, voices, voiceAliases, locale, favoriteVoiceIds]);
 
+  const cloudVoices = useMemo(
+    () => voices.filter((v) => isCloudVoice(v.shortName)),
+    [voices]
+  );
+
   const allTabVoices = useMemo(() => {
     const seen = new Set<string>();
     const ordered: VoiceInfo[] = [];
-    for (const v of [...favoriteVoices, ...recommendedVoices, ...otherVoices]) {
+    for (const v of [...cloudVoices, ...favoriteVoices, ...recommendedVoices, ...otherVoices]) {
       if (!seen.has(v.shortName)) {
         seen.add(v.shortName);
         ordered.push(v);
       }
     }
     return ordered.slice(0, 120);
-  }, [favoriteVoices, recommendedVoices, otherVoices]);
+  }, [cloudVoices, favoriteVoices, recommendedVoices, otherVoices]);
 
   const recommendedSet = useMemo(
     () => new Set(recommendedVoices.map((v) => v.shortName)),
@@ -191,6 +197,13 @@ export function VoicePickerDropdown({
         id: "myvoices",
         label: locale === "zh-CN" ? "我的声音" : "My Voices",
         count: myVoices.length,
+      });
+    }
+    if (cloudVoices.length > 0) {
+      tabs.push({
+        id: "cloud",
+        label: locale === "zh-CN" ? "云端" : "Cloud",
+        count: cloudVoices.length,
       });
     }
     if (onToggleFavorite || favoriteVoices.length > 0) {
@@ -221,6 +234,7 @@ export function VoicePickerDropdown({
   }, [
     onOpenRecordMyVoice,
     myVoices.length,
+    cloudVoices.length,
     locale,
     onToggleFavorite,
     favoriteVoices.length,
@@ -238,11 +252,12 @@ export function VoicePickerDropdown({
 
   const currentTabVoices = useMemo(() => {
     if (activeTab === "myvoices") return myVoices;
+    if (activeTab === "cloud") return cloudVoices;
     if (activeTab === "favorites") return favoriteVoices;
     if (activeTab === "recent") return recentVoices;
     if (activeTab === "recommended") return recommendedVoices;
     return allTabVoices;
-  }, [activeTab, myVoices, favoriteVoices, recentVoices, recommendedVoices, allTabVoices]);
+  }, [activeTab, myVoices, cloudVoices, favoriteVoices, recentVoices, recommendedVoices, allTabVoices]);
 
   function renderVoiceRow(v: VoiceInfo, isRecommended: boolean) {
     const isSelected = v.shortName === selectedVoice;

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import type { LocaleCode } from "../i18n/locales";
 import type { DocumentBlock, VoiceInfo } from "../lib/types";
+import { isCloudVoice } from "../lib/cloudTtsBridge";
 import {
   getVoiceDisplayMeta,
   type VoiceAliasMap,
@@ -49,7 +50,7 @@ interface BlockVoicePopoverProps {
   resetToDefaultLabel: string;
 }
 
-type VoiceTab = "myvoices" | "favorites" | "recent" | "recommended" | "all";
+type VoiceTab = "myvoices" | "cloud" | "favorites" | "recent" | "recommended" | "all";
 type QuickFilter = "all" | "zh" | "en" | "ja" | "ko" | "female" | "male";
 
 function detectBlockLanguage(text: string): "ja" | "ko" | "zh" | "en" | null {
@@ -188,6 +189,11 @@ export function BlockVoicePopover({
       .slice(0, 16);
   }, [detectedLang, recommendedVoices, otherVoices]);
 
+  const cloudVoices = useMemo(
+    () => voices.filter((v) => isCloudVoice(v.shortName)),
+    [voices]
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const match = (v: VoiceInfo) => {
@@ -222,13 +228,15 @@ export function BlockVoicePopover({
     };
     return {
       myvoices: myVoices.filter(match),
+      cloud: cloudVoices.filter(match),
       favorites: favoriteVoices.filter(match),
       recent: recentVoices.filter(match),
       recommended: blockRecommendedVoices.filter(match),
-      all: [...myVoices, ...recommendedVoices, ...otherVoices].filter(match),
+      all: [...myVoices, ...cloudVoices, ...recommendedVoices, ...otherVoices].filter(match),
     };
   }, [
     myVoices,
+    cloudVoices,
     favoriteVoices,
     recentVoices,
     blockRecommendedVoices,
@@ -246,6 +254,7 @@ export function BlockVoicePopover({
       const out: VoiceInfo[] = [];
       for (const v of [
         ...filtered.myvoices,
+        ...filtered.cloud,
         ...filtered.favorites,
         ...filtered.recent,
         ...filtered.recommended,
@@ -261,6 +270,8 @@ export function BlockVoicePopover({
     switch (activeTab) {
       case "myvoices":
         return filtered.myvoices;
+      case "cloud":
+        return filtered.cloud;
       case "favorites":
         return filtered.favorites;
       case "recent":
@@ -296,6 +307,15 @@ export function BlockVoicePopover({
             id: "myvoices" as const,
             label: locale === "zh-CN" ? "我的" : "Mine",
             count: myVoices.length,
+          },
+        ]
+      : []),
+    ...(cloudVoices.length > 0
+      ? [
+          {
+            id: "cloud" as const,
+            label: locale === "zh-CN" ? "云端" : "Cloud",
+            count: cloudVoices.length,
           },
         ]
       : []),
