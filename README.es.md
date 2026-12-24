@@ -28,7 +28,7 @@ Desarrollada en Rust (~5.3 MB). Clona tu propia voz sin conexión con MLX/PyTorc
 
 ## Video demostrativo
 
-https://github.com/user-attachments/assets/ec633687-83c0-4c79-9210-607d5c73da13
+https://github.com/user-attachments/assets/3f2bd4ff-aeb6-4acc-9474-1aea0c467be1
 
 [Abrir MP4 directamente](docs/videos/promo-es.mp4) · Narración y subtítulos generados en vivo mediante nuestro servidor MCP integrado.
 

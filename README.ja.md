@@ -28,7 +28,7 @@
 
 ## 紹介動画
 
-https://github.com/user-attachments/assets/add1c501-b5bf-4649-95f5-4cdd6a8298d0
+https://github.com/user-attachments/assets/dc9ec48f-c0b5-4253-9e17-8f999175675c
 
 [MP4 を直接開く](docs/videos/promo-ja.mp4) · ナレーションと字幕はすべて内蔵 MCP サーバーでライブ生成。
 

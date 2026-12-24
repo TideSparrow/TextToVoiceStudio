@@ -28,7 +28,7 @@ Conçue en Rust (~5,3 Mo). Clonez votre propre voix hors ligne via MLX/PyTorch, 
 
 ## Vidéo de démonstration
 
-https://github.com/user-attachments/assets/614b7d96-62b7-4ab3-ba62-32ca3350aa3c
+https://github.com/user-attachments/assets/bd67e078-3cba-4b0e-8f1f-df80ee04b4bd
 
 [Ouvrir le MP4 directement](docs/videos/promo-fr.mp4) · Voix off et sous-titres générés en direct via notre serveur MCP intégré.
 

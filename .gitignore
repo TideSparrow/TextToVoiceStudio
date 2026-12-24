@@ -24,5 +24,6 @@ Thumbs.db
 *.srt
 *.vtt
 
-# OpenFilm working project (rendered outputs live in docs/videos/)
+# Promo film working projects (rendered outputs live in docs/videos/)
 promo-film/
+promo-v08/

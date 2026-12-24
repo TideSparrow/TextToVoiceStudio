@@ -28,7 +28,7 @@ Built in Rust (~5.3 MB native app). Clone your own voice offline via MLX/PyTorch
 
 ## Video Walkthrough
 
-https://github.com/user-attachments/assets/49270434-dd3e-4945-ab35-c2d1e9cf87c7
+https://github.com/user-attachments/assets/8121cac6-0b09-4518-be19-e00f696253ef
 
 [Direct MP4](docs/videos/promo-en.mp4) · Voice-over & subtitles generated live via our built-in MCP server.
 

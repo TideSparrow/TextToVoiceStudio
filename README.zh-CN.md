@@ -28,7 +28,7 @@
 
 ## 视频简介
 
-https://github.com/user-attachments/assets/d487f977-71c1-4636-9a5e-4788ebc7af54
+https://github.com/user-attachments/assets/5642ef42-5501-4df9-b4a8-b3b1afb4c2e2
 
 [直接打开 MP4](docs/videos/promo-zh-CN.mp4) · 全片配音与字幕均由本软件内置 MCP 服务现场生成。
 

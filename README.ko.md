@@ -28,7 +28,7 @@
 
 ## 소개 영상
 
-https://github.com/user-attachments/assets/e290ea26-de61-41fc-9b49-e7204ef806cc
+https://github.com/user-attachments/assets/7f361102-dfcb-4b4a-a39c-1e696418b895
 
 [MP4 직접 열기](docs/videos/promo-ko.mp4) · 모든 내레이션과 자막은 내장 MCP 서버로 실시간 생성되었습니다.
 
