@@ -32,3 +32,7 @@
 | **Day 13** | 2026-12-26 | `v0.9.0` | **Reliability, Performance & Test Coverage** | Expand automated tests across `tts-core`, `tts-mcp`, and audio cache; audit large-document synthesis memory/latency and network retry recovery. |
 | **Day 14** | 2026-12-27 | `v0.9.5` | **6-Language i18n, Accessibility & Web Demo Sync** | Proofread all 6 UI locales, verify keyboard navigation/focus states, and sync `apps/web-demo` with the latest `<edge-tts-player>` features. |
 | **Day 15** | 2026-12-28 | **`v1.0.0`** | **Official v1.0.0 Launch** | Finalize documentation, showcase assets, release notes, and publish stable `v1.0.0` across macOS, Windows, Linux, Android, and MCP. |
+
+## Next Phase (Route 2 · `v1.1.0` → `v2.0.0`)
+
+Once **`v1.0.0`** is shipped, continue daily iterations with **[ROADMAP_SCENARIOS.md](./ROADMAP_SCENARIOS.md)** (Days 16–30 · 10 Scenario-Specific Studios with dedicated UI mockups in `docs/mockups/scenarios/`).
