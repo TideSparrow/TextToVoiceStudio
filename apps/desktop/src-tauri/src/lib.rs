@@ -2,6 +2,7 @@ mod audio_cache;
 mod cloud_tts;
 mod local_voice;
 mod quick_read;
+mod s3_storage;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -256,6 +257,47 @@ async fn test_cloud_tts_provider(
     let parsed = CloudProvider::from_id(&provider)
         .ok_or_else(|| format!("Unknown cloud TTS provider: {provider}"))?;
     Ok(test_cloud_provider(&config, parsed).await)
+}
+
+#[tauri::command]
+async fn get_s3_storage_config(app: tauri::AppHandle) -> s3_storage::S3StorageConfig {
+    tauri::async_runtime::spawn_blocking(move || s3_storage::load_config(&app))
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn save_s3_storage_config(
+    app: tauri::AppHandle,
+    config: s3_storage::S3StorageConfig,
+) -> Result<s3_storage::S3StorageConfig, String> {
+    let to_save = config.clone();
+    let app_clone = app.clone();
+    tauri::async_runtime::spawn_blocking(move || s3_storage::save_config(&app_clone, &to_save))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))??;
+    Ok(config)
+}
+
+#[tauri::command]
+async fn test_s3_storage_connection(
+    config: s3_storage::S3StorageConfig,
+) -> s3_storage::S3TestResult {
+    s3_storage::test_connection(&config).await
+}
+
+#[tauri::command]
+async fn upload_web_bundle_to_s3(
+    app: tauri::AppHandle,
+    input: s3_storage::S3UploadBundleInput,
+) -> Result<s3_storage::S3UploadBundleResult, String> {
+    let config = tauri::async_runtime::spawn_blocking(move || s3_storage::load_config(&app))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))?;
+    if !config.enabled {
+        return Err("Cloudflare R2 / S3 upload is disabled in Settings.".to_string());
+    }
+    s3_storage::upload_web_bundle(&config, &input).await
 }
 
 #[tauri::command]
@@ -2033,7 +2075,11 @@ pub fn run() {
             get_cloud_tts_config,
             save_cloud_tts_config,
             list_cloud_voices,
-            test_cloud_tts_provider
+            test_cloud_tts_provider,
+            get_s3_storage_config,
+            save_s3_storage_config,
+            test_s3_storage_connection,
+            upload_web_bundle_to_s3
         ])
         .build(tauri::generate_context!())
         .expect("error while building VoxFoundry")

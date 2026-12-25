@@ -14,6 +14,7 @@ import {
   ExternalLink,
   FolderOpen,
   Globe,
+  HardDriveUpload,
   Info,
   Keyboard,
   Loader2,
@@ -46,6 +47,7 @@ import {
 import { VoicePickerDropdown } from "./VoicePickerDropdown";
 import { LocalVoiceSettingsPanel } from "./LocalVoiceSettingsPanel";
 import { CloudTtsSettingsPanel } from "./CloudTtsSettingsPanel";
+import { S3StorageSettingsPanel } from "./S3StorageSettingsPanel";
 import { PronunciationRulesPanel } from "./PronunciationRulesPanel";
 import {
   clearLocalModelCacheBridge,
@@ -96,6 +98,7 @@ export type SettingsSection =
   | "mcp"
   | "localvoice"
   | "cloudtts"
+  | "storage"
   | "pronunciation"
   | "about";
 
@@ -141,6 +144,8 @@ interface SettingsModalProps {
   onOpenRecordMyVoice?: () => void;
   cloudVoicesCount?: number;
   onCloudConfigChanged?: () => void;
+  s3StorageReady?: boolean;
+  onS3ConfigChanged?: () => void;
 }
 
 type ConfigTab = "json" | "cli";
@@ -187,6 +192,8 @@ export function SettingsModal({
   onOpenRecordMyVoice,
   cloudVoicesCount = 0,
   onCloudConfigChanged,
+  s3StorageReady = false,
+  onS3ConfigChanged,
 }: SettingsModalProps) {
   const [section, setSection] = useState<SettingsSection>(initialSection);
   const [mcpInfo, setMcpInfo] = useState<McpServerInfo | null>(null);
@@ -552,6 +559,22 @@ export function SettingsModal({
       icon: Cloud,
     },
     {
+      id: "storage",
+      label:
+        locale === "zh-CN"
+          ? "云端存储 (R2 / S3)"
+          : locale === "ja"
+            ? "クラウド保存 (R2/S3)"
+            : locale === "ko"
+              ? "클라우드 저장소 (R2/S3)"
+              : locale === "es"
+                ? "Almacenamiento R2 / S3"
+                : locale === "fr"
+                  ? "Stockage R2 / S3"
+                  : "Cloud Storage (R2/S3)",
+      icon: HardDriveUpload,
+    },
+    {
       id: "pronunciation",
       label: isZh ? "发音规则与词典" : "Pronunciation Rules",
       icon: BookOpenCheck,
@@ -578,7 +601,11 @@ export function SettingsModal({
                 ? isZh
                   ? "云端语音引擎（BYOK）"
                   : "Cloud TTS Engines (BYOK)"
-                : section === "pronunciation"
+                : section === "storage"
+                  ? isZh
+                    ? "Cloudflare R2 / S3 一键上传配置"
+                    : "Cloudflare R2 / S3 One-Click Upload"
+                  : section === "pronunciation"
                 ? isZh
                   ? "发音规则与词典"
                   : "Pronunciation Rules"
@@ -664,6 +691,9 @@ export function SettingsModal({
                   {item.id === "cloudtts" && cloudVoicesCount > 0 && (
                     <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
                   )}
+                  {item.id === "storage" && s3StorageReady && (
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
+                  )}
                   {item.id === "about" && updateInfo && (
                     <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-teal-400" />
                   )}
@@ -743,6 +773,9 @@ export function SettingsModal({
                   {item.id === "cloudtts" && cloudVoicesCount > 0 && (
                     <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
                   )}
+                  {item.id === "storage" && s3StorageReady && (
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
+                  )}
                   {item.id === "about" && updateInfo && (
                     <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-teal-400" />
                   )}
@@ -768,6 +801,15 @@ export function SettingsModal({
                 locale={locale}
                 isDark={isDark}
                 onConfigChanged={onCloudConfigChanged}
+              />
+            )}
+
+            {section === "storage" && (
+              <S3StorageSettingsPanel
+                inTauri={inTauri}
+                locale={locale}
+                isDark={isDark}
+                onConfigChanged={onS3ConfigChanged}
               />
             )}
 

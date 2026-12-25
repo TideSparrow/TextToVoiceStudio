@@ -3,6 +3,20 @@
 All notable changes to **VoxFoundry** (formerly *Text to Voice Studio*) are documented here.
 The GitHub Release workflow automatically reads the matching `## vX.Y.Z` section from this file when publishing a release.
 
+## v0.8.5
+
+### What's Changed
+- **Cloudflare R2 / S3 One-Click Upload & Embed Publish**:
+  - Added a zero-dependency Rust AWS Signature Version 4 (`AWS4-HMAC-SHA256`) S3-compatible uploader (`s3_storage.rs`) supporting **Cloudflare R2**, **AWS S3**, **MinIO**, and any S3-compatible object storage (both path-style and virtual-hosted-style URLs) without increasing binary size.
+  - Added **Settings → Cloud Storage (R2 / S3)** across all 6 UI languages (`en`, `zh-CN`, `ja`, `ko`, `es`, `fr`) with provider quick presets, local-only credential storage (`s3-storage-config.json`), Secret Access Key masking, configurable folder prefix & Public Base URL, optional `voxfoundry-player.js` bundling, and live **Test Connection** (`HeadBucket`) with latency and HTTP status reporting.
+  - Added **One-Click Upload to R2 / S3 & Copy Embed** in the **Export** view: uploads `<slug>.mp3`, `<slug>.cues.json` (with `audioUrl` automatically patched to the public MP3 URL), and `voxfoundry-player.js`, automatically updates the Embed Base URL, copies the ready-to-embed `<voxfoundry-player>` HTML snippet to the clipboard, and displays clickable public file URLs.
+
+### 更新说明
+- **Cloudflare R2 / S3 一键云端上传与嵌入发布**：
+  - 在 Rust 后端新增零额外依赖的 AWS SigV4（`AWS4-HMAC-SHA256`）S3 兼容上传模块（`s3_storage.rs`），完整支持 **Cloudflare R2**、**AWS S3**、**MinIO** 及各类 S3 兼容对象存储（同时兼容 Path-Style 与 Virtual-Hosted 路径风格），保持客户端轻量体积。
+  - 桌面端新增 **设置 → 云端存储 (R2 / S3)** 配置面板（完整覆盖 6 语种界面），支持一键切换 R2 / AWS S3 / MinIO 预设、密钥仅保存在本机（`s3-storage-config.json`）、Secret Key 遮罩开关、自定义目录前缀与公网域名、可选同步上传 `voxfoundry-player.js`，以及一键「测试连接」（返回延迟与 HTTP 状态码）。
+  - 在「导出」页面上线 **一键上传至 R2 / S3 并复制嵌入码** 功能：自动上传 `<slug>.mp3`、已重写公网 `audioUrl` 的 `<slug>.cues.json` 与 `voxfoundry-player.js`，自动刷新嵌入代码基础地址并复制 `<voxfoundry-player>` 片段到剪贴板，同时展示可点击访问的公网文件链接。
+
 ## v0.8.0
 
 ### What's Changed

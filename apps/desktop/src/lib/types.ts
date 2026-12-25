@@ -259,7 +259,7 @@ export interface PronunciationRule {
   caseSensitive: boolean;
 }
 
-export type CloudProviderId = "openai" | "minimax" | "azure";
+export type CloudProviderId = "openai" | "minimax" | "azure" | "fish";
 
 export interface OpenAiTtsConfig {
   enabled: boolean;
@@ -281,12 +281,28 @@ export interface AzureTtsConfig {
   apiKey: string;
   region: string;
   customEndpoint: string;
+  defaultStyle: string;
+  styleDegree: number;
+}
+
+export interface FishAudioVoiceEntry {
+  name: string;
+  referenceId: string;
+}
+
+export interface FishAudioTtsConfig {
+  enabled: boolean;
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+  customVoices: FishAudioVoiceEntry[];
 }
 
 export interface CloudTtsConfig {
   openai: OpenAiTtsConfig;
   minimax: MiniMaxTtsConfig;
   azure: AzureTtsConfig;
+  fish: FishAudioTtsConfig;
 }
 
 export interface CloudProviderTestResult {
@@ -295,4 +311,43 @@ export interface CloudProviderTestResult {
   latencyMs: number;
   bytes: number;
   error?: string | null;
+}
+
+export type S3ProviderPreset = "r2" | "s3" | "minio" | "custom";
+
+export interface S3StorageConfig {
+  enabled: boolean;
+  providerPreset: S3ProviderPreset | string;
+  endpoint: string;
+  region: string;
+  bucket: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  keyPrefix: string;
+  publicBaseUrl: string;
+  forcePathStyle: boolean;
+  uploadPlayerJs: boolean;
+}
+
+export interface S3TestResult {
+  ok: boolean;
+  statusCode: number;
+  latencyMs: number;
+  error?: string | null;
+}
+
+export interface S3UploadedFile {
+  key: string;
+  url: string;
+  sizeBytes: number;
+  contentType: string;
+}
+
+export interface S3UploadBundleResult {
+  publicDirUrl: string;
+  mp3Url: string;
+  cuesUrl: string;
+  playerJsUrl?: string | null;
+  uploadedFiles: S3UploadedFile[];
+  latencyMs: number;
 }

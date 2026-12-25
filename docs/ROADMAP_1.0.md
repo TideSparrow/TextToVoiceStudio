@@ -8,7 +8,7 @@
 2. **Check Edge TTS Health & Release CI**: Verify `.github/workflows/tts-health.yml` and the latest release workflow are green (catch upstream Microsoft Edge endpoint/DRM changes early).
 3. **Execute the Day's Milestone**: Build, test (`cargo test`, `pnpm typecheck`, `pnpm build`), update docs/i18n and `CHANGELOG.md` (with bilingual `### What's Changed` + `### 更新说明` under `## vX.Y.Z` so GitHub Release notes are populated automatically), commit, push, and tag the daily release.
 
-## Completed Milestones (Days 1–11 · `v0.1.0` → `v0.8.0`)
+## Completed Milestones (Days 1–12 · `v0.1.0` → `v0.8.5`)
 
 | Day | Date | Shipped Version | Completed Deliverables |
 | --- | --- | --- | --- |
@@ -23,12 +23,12 @@
 | **Day 9** | 2026-12-22 – 2026-12-23 | `v0.6.0` – `v0.6.4` | Offline Local Voice Cloning (`F5-TTS MLX` / `PyTorch` / Custom HTTP endpoint), Record My Voice 3-step studio, multi-engine mixing & Smart Block Splitting, Chinese number/date normalization & Custom Pronunciation Rules dictionary, Quick Read local voice routing & Header voice sync, and app-wide macOS click responsiveness & main-thread offloading. |
 | **Day 10** | 2026-12-23 | `v0.7.0` – `v0.7.1` | Mobile / Android Responsive Polish: edge-to-edge `viewport-fit=cover` + `100dvh` safe-area layout, slide-over mobile Navigation & Document Drawer, portrait Editor/Preview segmented toggle, compact mobile player bar with collapsible Player & Quick Export Bottom Sheet, bottom-sheet modals/popovers (`Settings`, `VoicePicker`, `BlockVoice`, `RecordMyVoice`, `Help`) with 44px touch targets across all 6 UI locales; plus macOS Quick Read floating orb non-activating focus guard fix (`v0.7.1`). |
 | **Day 11** | 2026-12-24 | `v0.8.0` | Pluggable `TtsEngine` trait abstraction in `tts-core` + BYOK Cloud TTS providers (OpenAI TTS, MiniMax Speech `t2a_v2`, Azure Speech SSML) with local-only key storage, live connection testing, `Settings → Cloud TTS (BYOK)` across 6 UI locales, Cloud voice tab in Voice Picker / Block Voice Popover / Quick Read; plus Quick Read orb Rust export & multi-monitor fixes and removal of flaky `sync-gitee-release.yml`. |
+| **Day 12** | 2026-12-25 | `v0.8.5` | Cloudflare R2 / S3 One-Click Upload: zero-dependency Rust AWS SigV4 S3/R2 uploader (`s3_storage.rs`), `Settings → Cloud Storage (R2 / S3)` with R2/S3/MinIO presets & live `HeadBucket` connection testing across all 6 UI locales, and one-click Export upload of `MP3 + cues.json + voxfoundry-player.js` with auto-copied `<voxfoundry-player>` embed snippet. |
 
-## Remaining Daily Schedule (Days 12–15 · `v0.8.5` → `v1.0.0`)
+## Remaining Daily Schedule (Days 13–15 · `v0.9.0` → `v1.0.0`)
 
 | Day | Date | Target Version | Focus Area | Deliverables |
 | --- | --- | --- | --- | --- |
-| **Day 12** | 2026-12-25 | `v0.8.5` | **Cloudflare R2 / S3 One-Click Upload** | Add optional S3-compatible storage config in Settings; one-click upload MP3 + `cues.json` + `player.js` and auto-copy ready-to-embed `<edge-tts-player>` snippet. |
 | **Day 13** | 2026-12-26 | `v0.9.0` | **Reliability, Performance & Test Coverage** | Expand automated tests across `tts-core`, `tts-mcp`, and audio cache; audit large-document synthesis memory/latency and network retry recovery. |
 | **Day 14** | 2026-12-27 | `v0.9.5` | **6-Language i18n, Accessibility & Web Demo Sync** | Proofread all 6 UI locales, verify keyboard navigation/focus states, and sync `apps/web-demo` with the latest `<edge-tts-player>` features. |
 | **Day 15** | 2026-12-28 | **`v1.0.0`** | **Official v1.0.0 Launch** | Finalize documentation, showcase assets, release notes, and publish stable `v1.0.0` across macOS, Windows, Linux, Android, and MCP. |

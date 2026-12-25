@@ -27,6 +27,7 @@ import {
   FolderDown,
   FolderOpen,
   Globe,
+  HardDriveUpload,
   HelpCircle,
   History,
   Layers,
@@ -67,8 +68,28 @@ import {
   listLocalVoicesBridge,
   localVoiceToVoiceInfo,
 } from "./lib/localVoiceBridge";
-import { listCloudVoicesBridge } from "./lib/cloudTtsBridge";
-import type { LocalVoiceProfile } from "./lib/types";
+import {
+  AZURE_STYLE_OPTIONS,
+  defaultCloudTtsConfig,
+  FISH_EMOTION_PRESETS,
+  getCloudTtsConfigBridge,
+  isAzureCloudVoice,
+  isFishAudioVoice,
+  listCloudVoicesBridge,
+  saveCloudTtsConfigBridge,
+  stripEmotionTags,
+} from "./lib/cloudTtsBridge";
+import {
+  defaultS3StorageConfig,
+  getS3StorageConfigBridge,
+  isS3StorageReady,
+  uploadWebBundleToS3Bridge,
+} from "./lib/s3StorageBridge";
+import type {
+  LocalVoiceProfile,
+  S3StorageConfig,
+  S3UploadBundleResult,
+} from "./lib/types";
 import { BatchQueuePanel } from "./components/BatchQueuePanel";
 import { McpHistoryDrawer } from "./components/McpHistoryDrawer";
 import { HelpModal } from "./components/HelpModal";
@@ -353,6 +374,18 @@ export default function App() {
   const [voices, setVoices] = useState<VoiceInfo[]>(FALLBACK_VOICES);
   const [localVoices, setLocalVoices] = useState<LocalVoiceProfile[]>([]);
   const [cloudVoices, setCloudVoices] = useState<VoiceInfo[]>([]);
+  const [cloudTtsConfig, setCloudTtsConfig] = useState(defaultCloudTtsConfig);
+  const [s3StorageConfig, setS3StorageConfig] = useState<S3StorageConfig>(
+    defaultS3StorageConfig
+  );
+  const [uploadingToS3, setUploadingToS3] = useState<boolean>(false);
+  const [lastS3Upload, setLastS3Upload] =
+    useState<S3UploadBundleResult | null>(null);
+  const [s3UploadError, setS3UploadError] = useState<string | null>(null);
+  const s3Ready = useMemo(
+    () => isS3StorageReady(s3StorageConfig),
+    [s3StorageConfig]
+  );
   const [recordMyVoiceOpen, setRecordMyVoiceOpen] = useState(false);
   const [settingsInitialSection, setSettingsInitialSection] =
     useState<SettingsSection>("general");
@@ -374,8 +407,58 @@ export default function App() {
   }, []);
   const refreshCloudVoices = useCallback(async () => {
     try {
-      const list = await listCloudVoicesBridge();
+      const [list, cfg] = await Promise.all([
+        listCloudVoicesBridge(),
+        getCloudTtsConfigBridge(),
+      ]);
       setCloudVoices(list);
+      setCloudTtsConfig(cfg);
+    } catch {
+      // ignore on non-tauri
+    }
+  }, []);
+
+  const handleQuickAzureStyleChange = useCallback(
+    async (newStyle: string) => {
+      const next = {
+        ...cloudTtsConfig,
+        azure: { ...cloudTtsConfig.azure, defaultStyle: newStyle },
+      };
+      setCloudTtsConfig(next);
+      try {
+        await saveCloudTtsConfigBridge(next);
+      } catch {
+        // ignore on non-tauri
+      }
+    },
+    [cloudTtsConfig]
+  );
+
+  const handleInsertFishEmotionTag = useCallback(
+    (tag: string) => {
+      const el = editorTextareaRef.current;
+      const current = activeDoc.markdown;
+      const insertStr = `${tag} `;
+      if (!el) {
+        updateActiveDoc({ markdown: `${insertStr}${current}` });
+        return;
+      }
+      const start = el.selectionStart ?? current.length;
+      const end = el.selectionEnd ?? current.length;
+      const nextMd = current.slice(0, start) + insertStr + current.slice(end);
+      updateActiveDoc({ markdown: nextMd });
+      window.requestAnimationFrame(() => {
+        el.focus();
+        const pos = start + insertStr.length;
+        el.setSelectionRange(pos, pos);
+      });
+    },
+    [activeDoc.markdown, updateActiveDoc]
+  );
+  const refreshS3StorageConfig = useCallback(async () => {
+    try {
+      const cfg = await getS3StorageConfigBridge();
+      setS3StorageConfig(cfg);
     } catch {
       // ignore on non-tauri
     }
@@ -1127,6 +1210,7 @@ export default function App() {
     void fetchVoices().then(setVoices);
     void refreshLocalVoices();
     void refreshCloudVoices();
+    void refreshS3StorageConfig();
     void getAppVersion().then(setAppVersion);
     void checkForAppUpdate().then((info) => {
       if (info) setUpdateInfo(info);
@@ -1976,6 +2060,47 @@ export default function App() {
     window.setTimeout(() => setCopiedEmbed(false), 2000);
   }
 
+  async function handleUploadToS3() {
+    if (!synthesis || !inTauri) return;
+    if (!s3Ready) {
+      setSettingsInitialSection("storage");
+      setSettingsOpen(true);
+      return;
+    }
+    setUploadingToS3(true);
+    setS3UploadError(null);
+    try {
+      const baseName = slugifyTitle(activeDoc.title);
+      const res = await uploadWebBundleToS3Bridge({
+        baseName,
+        audioBase64: synthesis.audioBase64,
+        cuesJson: synthesis.summary.cuesJson,
+        playerJs: getBundledPlayerJs(),
+      });
+      setLastS3Upload(res);
+      const nextHosting: EmbedHostingMode = res.playerJsUrl
+        ? "self-hosted"
+        : "cdn";
+      setEmbedBaseUrl(res.publicDirUrl);
+      setEmbedHostingMode(nextHosting);
+      const snippet = buildEmbedSnippet({
+        title: activeDoc.title,
+        baseName,
+        baseUrl: res.publicDirUrl,
+        hostingMode: nextHosting,
+        theme: embedTheme,
+      });
+      await navigator.clipboard.writeText(snippet);
+      setCopiedEmbed(true);
+      triggerExportToast("R2 / S3 + <voxfoundry-player>");
+      window.setTimeout(() => setCopiedEmbed(false), 2500);
+    } catch (err) {
+      setS3UploadError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setUploadingToS3(false);
+    }
+  }
+
   async function handleManualUpdateCheck() {
     setCheckingUpdate(true);
     setUpdateError(null);
@@ -2711,6 +2836,24 @@ export default function App() {
               searchPlaceholder={t.voiceSearchPlaceholder}
               isDark={isDark}
             />
+
+            {/* Azure BYOK progressive emotion style pill */}
+            {isAzureCloudVoice(selectedVoice) && (
+              <select
+                value={cloudTtsConfig.azure.defaultStyle ?? ""}
+                onChange={(e) => void handleQuickAzureStyleChange(e.target.value)}
+                aria-label={locale === "zh-CN" ? "Azure 情绪风格" : "Azure Emotion Style"}
+                className={controlCls}
+              >
+                {AZURE_STYLE_OPTIONS.map((opt) => (
+                  <option key={opt.value || "default"} value={opt.value}>
+                    {locale === "zh-CN"
+                      ? `语气 · ${opt.labelZh.split(" ")[0]}`
+                      : `Style · ${opt.labelEn}`}
+                  </option>
+                ))}
+              </select>
+            )}
 
             {/* Rate & Pitch */}
             <select
@@ -3508,6 +3651,35 @@ export default function App() {
                   </div>
                 )}
 
+                {/* Fish Audio progressive inline emotion toolbar */}
+                {(isFishAudioVoice(selectedVoice) ||
+                  parsedBlocks.some((b) => isFishAudioVoice(b.voice))) && (
+                  <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]/70 px-5 py-1.5 text-[11px]">
+                    <span className="text-[var(--text-muted)]">
+                      {locale === "zh-CN" ? "插入情绪：" : "Emotion:"}
+                    </span>
+                    {FISH_EMOTION_PRESETS.map((preset) => (
+                      <button
+                        key={preset.tag}
+                        type="button"
+                        onClick={() => handleInsertFishEmotionTag(preset.tag)}
+                        className={`cursor-pointer rounded-md border px-2 py-0.5 text-[11px] transition ${
+                          isDark
+                            ? "border-teal-500/30 bg-teal-500/10 text-teal-300 hover:bg-teal-500/20"
+                            : "border-teal-600/25 bg-teal-50 text-teal-700 hover:bg-teal-100"
+                        }`}
+                      >
+                        {locale === "zh-CN" ? preset.labelZh : preset.labelEn}
+                      </button>
+                    ))}
+                    <span className="ml-auto hidden text-[10px] text-[var(--text-muted)] sm:inline">
+                      {locale === "zh-CN"
+                        ? "字幕导出自动去标签"
+                        : "Auto-stripped in subtitles"}
+                    </span>
+                  </div>
+                )}
+
                 <textarea
                   ref={editorTextareaRef}
                   value={activeDoc.markdown}
@@ -3636,7 +3808,7 @@ export default function App() {
                                   : ""
                               }`}
                             >
-                              {blk.plainText}
+                              {stripEmotionTags(blk.plainText)}
                             </div>
                           );
                         })}
@@ -4351,6 +4523,27 @@ export default function App() {
                       <FolderDown className="h-4 w-4" />
                       <span>{t.exportWebBundle}</span>
                     </button>
+                    {inTauri && s3Ready && (
+                      <button
+                        type="button"
+                        onClick={() => void handleUploadToS3()}
+                        disabled={!synthesis || uploadingToS3}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition disabled:opacity-50 ${
+                          isDark
+                            ? "border-teal-400/50 bg-teal-500/15 text-teal-200 hover:bg-teal-500/25"
+                            : "border-teal-600/40 bg-teal-50 text-teal-800 hover:bg-teal-100"
+                        }`}
+                      >
+                        {uploadingToS3 ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <HardDriveUpload className="h-4 w-4" />
+                        )}
+                        <span>
+                          {uploadingToS3 ? t.r2Uploading : t.r2UploadBtn}
+                        </span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -4730,14 +4923,143 @@ export default function App() {
                   </div>
                 </div>
 
+                {/* Cloudflare R2 / S3 One-Click Publish Card */}
                 <div
-                  className={`rounded-xl border border-dashed p-4 text-xs ${
-                    isDark
-                      ? "border-slate-800 bg-slate-900/40 text-slate-500"
-                      : "border-slate-300 bg-slate-50 text-slate-500"
+                  className={`space-y-3 rounded-xl border p-4 ${surfaceBorder} ${
+                    isDark ? "bg-[#0D1520]/90" : "bg-white"
                   }`}
                 >
-                  {t.r2ComingSoon}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <HardDriveUpload
+                        className={`h-4 w-4 ${
+                          isDark ? "text-teal-400" : "text-teal-700"
+                        }`}
+                      />
+                      <span
+                        className={`text-xs font-semibold ${
+                          isDark ? "text-slate-100" : "text-slate-800"
+                        }`}
+                      >
+                        {t.r2CardTitle}
+                      </span>
+                      {s3Ready && (
+                        <span
+                          className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-medium ${
+                            isDark
+                              ? "bg-emerald-500/15 text-emerald-300"
+                              : "bg-emerald-50 text-emerald-700"
+                          }`}
+                        >
+                          {s3StorageConfig.bucket}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSettingsInitialSection("storage");
+                          setSettingsOpen(true);
+                        }}
+                        className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-medium transition ${
+                          isDark
+                            ? "border-slate-700 bg-slate-900 text-slate-300 hover:border-teal-400 hover:text-teal-200"
+                            : "border-slate-200 bg-slate-50 text-slate-700 hover:border-teal-600 hover:text-teal-700"
+                        }`}
+                      >
+                        <Settings className="h-3 w-3" />
+                        <span>
+                          {s3Ready ? t.r2OpenSettingsBtn : t.r2ConfigureBtn}
+                        </span>
+                      </button>
+                      {inTauri && s3Ready && (
+                        <button
+                          type="button"
+                          onClick={() => void handleUploadToS3()}
+                          disabled={!synthesis || uploadingToS3}
+                          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-[11px] font-semibold transition disabled:opacity-50 ${
+                            isDark
+                              ? "bg-teal-500 text-slate-950 hover:bg-teal-400"
+                              : "bg-teal-700 text-white hover:bg-teal-800"
+                          }`}
+                        >
+                          {uploadingToS3 ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <HardDriveUpload className="h-3.5 w-3.5" />
+                          )}
+                          <span>
+                            {uploadingToS3 ? t.r2Uploading : t.r2UploadBtn}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <p
+                    className={`text-[11px] leading-5 ${
+                      isDark ? "text-slate-400" : "text-slate-600"
+                    }`}
+                  >
+                    {t.r2CardDesc}
+                  </p>
+
+                  {s3UploadError && (
+                    <div
+                      className={`rounded-lg border px-3 py-2 text-xs ${
+                        isDark
+                          ? "border-rose-500/30 bg-rose-500/10 text-rose-300"
+                          : "border-rose-200 bg-rose-50 text-rose-700"
+                      }`}
+                    >
+                      {s3UploadError}
+                    </div>
+                  )}
+
+                  {lastS3Upload && (
+                    <div
+                      className={`space-y-2 rounded-lg border px-3 py-2.5 text-xs ${
+                        isDark
+                          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
+                          : "border-emerald-200 bg-emerald-50 text-emerald-900"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Check className="h-3.5 w-3.5" />
+                          <span>{t.r2UploadSuccess}</span>
+                        </span>
+                        <span className="font-mono text-[10px] opacity-80">
+                          {lastS3Upload.uploadedFiles.length} files ·{" "}
+                          {lastS3Upload.latencyMs} ms
+                        </span>
+                      </div>
+                      <p className="text-[11px] opacity-85">
+                        {t.r2UploadCopiedHint}
+                      </p>
+                      <div className="space-y-1 pt-0.5">
+                        {lastS3Upload.uploadedFiles.map((f) => (
+                          <div
+                            key={f.key}
+                            className="flex items-center justify-between gap-2 font-mono text-[10px]"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => void openExternalUrl(f.url)}
+                              className="truncate text-left underline decoration-dotted hover:opacity-80"
+                              title={f.url}
+                            >
+                              {f.url}
+                            </button>
+                            <span className="shrink-0 opacity-75">
+                              {Math.max(1, Math.round(f.sizeBytes / 1024))} KB
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -5335,7 +5657,25 @@ export default function App() {
                 />
               </div>
 
-              {/* Rate & Pitch */}
+              {/* Azure BYOK progressive emotion style pill */}
+            {isAzureCloudVoice(selectedVoice) && (
+              <select
+                value={cloudTtsConfig.azure.defaultStyle ?? ""}
+                onChange={(e) => void handleQuickAzureStyleChange(e.target.value)}
+                aria-label={locale === "zh-CN" ? "Azure 情绪风格" : "Azure Emotion Style"}
+                className={controlCls}
+              >
+                {AZURE_STYLE_OPTIONS.map((opt) => (
+                  <option key={opt.value || "default"} value={opt.value}>
+                    {locale === "zh-CN"
+                      ? `语气 · ${opt.labelZh.split(" ")[0]}`
+                      : `Style · ${opt.labelEn}`}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {/* Rate & Pitch */}
               <div className="grid grid-cols-2 gap-2.5">
                 <select
                   value={rate}
@@ -5680,6 +6020,10 @@ export default function App() {
         onCloudConfigChanged={() => {
           void refreshCloudVoices();
           docSynthesisCacheRef.current.clear();
+        }}
+        s3StorageReady={s3Ready}
+        onS3ConfigChanged={() => {
+          void refreshS3StorageConfig();
         }}
       />
 
