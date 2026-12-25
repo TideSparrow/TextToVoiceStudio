@@ -433,28 +433,6 @@ export default function App() {
     },
     [cloudTtsConfig]
   );
-
-  const handleInsertFishEmotionTag = useCallback(
-    (tag: string) => {
-      const el = editorTextareaRef.current;
-      const current = activeDoc.markdown;
-      const insertStr = `${tag} `;
-      if (!el) {
-        updateActiveDoc({ markdown: `${insertStr}${current}` });
-        return;
-      }
-      const start = el.selectionStart ?? current.length;
-      const end = el.selectionEnd ?? current.length;
-      const nextMd = current.slice(0, start) + insertStr + current.slice(end);
-      updateActiveDoc({ markdown: nextMd });
-      window.requestAnimationFrame(() => {
-        el.focus();
-        const pos = start + insertStr.length;
-        el.setSelectionRange(pos, pos);
-      });
-    },
-    [activeDoc.markdown, updateActiveDoc]
-  );
   const refreshS3StorageConfig = useCallback(async () => {
     try {
       const cfg = await getS3StorageConfigBridge();
@@ -749,6 +727,28 @@ export default function App() {
   const activeDoc = useMemo(
     () => docs.find((d) => d.id === activeDocId) ?? docs[0],
     [docs, activeDocId]
+  );
+
+  const handleInsertFishEmotionTag = useCallback(
+    (tag: string) => {
+      const el = editorTextareaRef.current;
+      const current = activeDoc.markdown;
+      const insertStr = `${tag} `;
+      if (!el) {
+        updateActiveDoc({ markdown: `${insertStr}${current}` });
+        return;
+      }
+      const start = el.selectionStart ?? current.length;
+      const end = el.selectionEnd ?? current.length;
+      const nextMd = current.slice(0, start) + insertStr + current.slice(end);
+      updateActiveDoc({ markdown: nextMd });
+      window.requestAnimationFrame(() => {
+        el.focus();
+        const pos = start + insertStr.length;
+        el.setSelectionRange(pos, pos);
+      });
+    },
+    [activeDoc.markdown, updateActiveDoc]
   );
 
   const authoredDocs = useMemo(

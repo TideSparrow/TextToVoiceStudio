@@ -8,10 +8,13 @@ import {
   EyeOff,
   Loader2,
   PlugZap,
+  Plus,
   Save,
+  Trash2,
 } from "lucide-react";
 import type { LocaleCode } from "../i18n/locales";
 import {
+  AZURE_STYLE_OPTIONS,
   defaultCloudTtsConfig,
   getCloudTtsConfigBridge,
   saveCloudTtsConfigBridge,
@@ -46,6 +49,16 @@ interface CloudCopy {
   openaiSub: string;
   minimaxSub: string;
   azureSub: string;
+  fishSub: string;
+  fishEmotionBadge: string;
+  azureStyleBadge: string;
+  azureDefaultStyle: string;
+  azureStyleDegree: string;
+  fishCustomVoices: string;
+  fishAddVoice: string;
+  fishVoiceNamePlaceholder: string;
+  fishRefIdPlaceholder: string;
+  fishEmptyVoicesHint: string;
   testBtn: string;
   testing: string;
   saveBtn: string;
@@ -72,6 +85,16 @@ const CLOUD_COPY: Record<LocaleCode, CloudCopy> = {
     openaiSub: "OpenAI & OpenAI-compatible /v1/audio/speech endpoints",
     minimaxSub: "MiniMax Speech t2a_v2 (China & Global endpoints)",
     azureSub: "Microsoft Azure Cognitive Services Speech SSML API",
+    fishSub: "Supports [whispering] [sigh] [laughs] inline emotion tags & custom reference_id voices",
+    fishEmotionBadge: "Inline Emotions",
+    azureStyleBadge: "SSML Styles",
+    azureDefaultStyle: "Default Emotion Style",
+    azureStyleDegree: "Emotion Intensity",
+    fishCustomVoices: "Custom Voice IDs (reference_id)",
+    fishAddVoice: "+ Add Voice",
+    fishVoiceNamePlaceholder: "Display name",
+    fishRefIdPlaceholder: "Paste Fish Audio reference_id",
+    fishEmptyVoicesHint: "Optional: leave empty to use Fish Audio default voice, or add community/cloned reference IDs.",
     testBtn: "Test",
     testing: "Testing...",
     saveBtn: "Save Cloud Settings",
@@ -96,7 +119,17 @@ const CLOUD_COPY: Record<LocaleCode, CloudCopy> = {
     customEndpointPlaceholder: "留空则自动使用对应区域的官方端点",
     openaiSub: "支持 OpenAI 官方及兼容 /v1/audio/speech 的中转服务",
     minimaxSub: "支持 MiniMax Speech t2a_v2（国内版 / 国际版端点）",
-    azureSub: "微软 Azure 语音服务（SSML REST API）",
+    azureSub: "微软 Azure 语音服务（支持 SSML 情绪风格与强度）",
+    fishSub: "支持 [温柔缓慢] [sigh] [whispering] [laughs] 行内情绪标签与社区克隆音色",
+    fishEmotionBadge: "支持行内情绪",
+    azureStyleBadge: "SSML 情绪风格",
+    azureDefaultStyle: "默认情绪风格",
+    azureStyleDegree: "情绪强度",
+    fishCustomVoices: "自定义音色 ID（reference_id）",
+    fishAddVoice: "+ 添加音色",
+    fishVoiceNamePlaceholder: "显示名称（如：磁性深夜电台）",
+    fishRefIdPlaceholder: "粘贴 Fish Audio reference_id",
+    fishEmptyVoicesHint: "可选：留空将使用 Fish Audio 默认音色，也可以添加任意社区或自己克隆的音色 ID。",
     testBtn: "测试连接",
     testing: "测试中...",
     saveBtn: "保存云端配置",
@@ -122,6 +155,16 @@ const CLOUD_COPY: Record<LocaleCode, CloudCopy> = {
     openaiSub: "OpenAI 公式および互換 /v1/audio/speech エンドポイント",
     minimaxSub: "MiniMax Speech t2a_v2",
     azureSub: "Microsoft Azure Cognitive Services Speech SSML API",
+    fishSub: "[sigh] や [whispering] などの感情タグとカスタム音声 ID に対応",
+    fishEmotionBadge: "感情タグ対応",
+    azureStyleBadge: "SSML スタイル",
+    azureDefaultStyle: "デフォルト感情スタイル",
+    azureStyleDegree: "感情の強さ",
+    fishCustomVoices: "カスタム音声 ID (reference_id)",
+    fishAddVoice: "+ 音声を追加",
+    fishVoiceNamePlaceholder: "表示名",
+    fishRefIdPlaceholder: "Fish Audio reference_id",
+    fishEmptyVoicesHint: "空欄の場合はデフォルト音声を使用します。",
     testBtn: "接続テスト",
     testing: "テスト中...",
     saveBtn: "クラウド設定を保存",
@@ -147,6 +190,16 @@ const CLOUD_COPY: Record<LocaleCode, CloudCopy> = {
     openaiSub: "OpenAI 및 OpenAI 호환 /v1/audio/speech 엔드포인트",
     minimaxSub: "MiniMax Speech t2a_v2",
     azureSub: "Microsoft Azure Cognitive Services Speech SSML API",
+    fishSub: "[sigh], [whispering] 등 인라인 감정 태그 및 커스텀 음성 ID 지원",
+    fishEmotionBadge: "감정 태그 지원",
+    azureStyleBadge: "SSML 스타일",
+    azureDefaultStyle: "기본 감정 스타일",
+    azureStyleDegree: "감정 강도",
+    fishCustomVoices: "커스텀 음성 ID (reference_id)",
+    fishAddVoice: "+ 음성 추가",
+    fishVoiceNamePlaceholder: "표시 이름",
+    fishRefIdPlaceholder: "Fish Audio reference_id",
+    fishEmptyVoicesHint: "비워두면 기본 음성을 사용합니다.",
     testBtn: "연결 테스트",
     testing: "테스트 중...",
     saveBtn: "클라우드 설정 저장",
@@ -172,6 +225,16 @@ const CLOUD_COPY: Record<LocaleCode, CloudCopy> = {
     openaiSub: "OpenAI y endpoints compatibles /v1/audio/speech",
     minimaxSub: "MiniMax Speech t2a_v2",
     azureSub: "Microsoft Azure Cognitive Services Speech SSML API",
+    fishSub: "Soporta etiquetas de emoción [sigh] [whispering] e IDs de voz personalizados",
+    fishEmotionBadge: "Emociones en línea",
+    azureStyleBadge: "Estilos SSML",
+    azureDefaultStyle: "Estilo de emoción predeterminado",
+    azureStyleDegree: "Intensidad de emoción",
+    fishCustomVoices: "IDs de voz personalizados (reference_id)",
+    fishAddVoice: "+ Añadir voz",
+    fishVoiceNamePlaceholder: "Nombre visible",
+    fishRefIdPlaceholder: "reference_id de Fish Audio",
+    fishEmptyVoicesHint: "Déjalo vacío para usar la voz predeterminada de Fish Audio.",
     testBtn: "Probar",
     testing: "Probando...",
     saveBtn: "Guardar configuración",
@@ -197,6 +260,16 @@ const CLOUD_COPY: Record<LocaleCode, CloudCopy> = {
     openaiSub: "OpenAI et endpoints compatibles /v1/audio/speech",
     minimaxSub: "MiniMax Speech t2a_v2",
     azureSub: "Microsoft Azure Cognitive Services Speech SSML API",
+    fishSub: "Prend en charge les balises d'émotion [sigh] [whispering] et les voix reference_id",
+    fishEmotionBadge: "Émotions en ligne",
+    azureStyleBadge: "Styles SSML",
+    azureDefaultStyle: "Style d'émotion par défaut",
+    azureStyleDegree: "Intensité",
+    fishCustomVoices: "IDs de voix personnalisés (reference_id)",
+    fishAddVoice: "+ Ajouter une voix",
+    fishVoiceNamePlaceholder: "Nom affiché",
+    fishRefIdPlaceholder: "reference_id Fish Audio",
+    fishEmptyVoicesHint: "Laissez vide pour utiliser la voix par défaut de Fish Audio.",
     testBtn: "Tester",
     testing: "Test...",
     saveBtn: "Enregistrer",
@@ -223,6 +296,7 @@ export function CloudTtsSettingsPanel({
     openai: false,
     minimax: false,
     azure: false,
+    fish: false,
   });
   const [testingProvider, setTestingProvider] =
     useState<CloudProviderId | null>(null);
@@ -238,7 +312,19 @@ export function CloudTtsSettingsPanel({
     let mounted = true;
     void getCloudTtsConfigBridge()
       .then((loaded) => {
-        if (mounted) setConfig(loaded);
+        if (mounted) {
+          const def = defaultCloudTtsConfig();
+          setConfig({
+            openai: { ...def.openai, ...loaded.openai },
+            minimax: { ...def.minimax, ...loaded.minimax },
+            azure: { ...def.azure, ...loaded.azure },
+            fish: {
+              ...def.fish,
+              ...(loaded.fish ?? {}),
+              customVoices: loaded.fish?.customVoices ?? [],
+            },
+          });
+        }
       })
       .finally(() => {
         if (mounted) setLoading(false);
@@ -392,6 +478,8 @@ export function CloudTtsSettingsPanel({
           </div>
         </div>
 
+        {config.openai.enabled && (
+        <>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <label className="mb-1 block text-[11px] text-[var(--text-muted)]">
@@ -466,6 +554,8 @@ export function CloudTtsSettingsPanel({
           </div>
         </div>
         {renderTestFeedback("openai")}
+        </>
+        )}
       </div>
 
       {/* 2. MiniMax Speech */}
@@ -515,6 +605,8 @@ export function CloudTtsSettingsPanel({
           </div>
         </div>
 
+        {config.minimax.enabled && (
+        <>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <label className="mb-1 block text-[11px] text-[var(--text-muted)]">
@@ -608,16 +700,254 @@ export function CloudTtsSettingsPanel({
           </div>
         </div>
         {renderTestFeedback("minimax")}
+        </>
+        )}
       </div>
 
-      {/* 3. Azure Speech */}
+      {/* 3. Fish Audio */}
       <div className={cardCls}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold">Fish Audio</span>
+              <span className="rounded bg-teal-500/15 px-1.5 py-0.5 font-mono text-[10px] text-teal-400">
+                fish:*
+              </span>
+              <span className="rounded bg-teal-500/10 px-1.5 py-0.5 text-[10px] text-teal-400">
+                {c.fishEmotionBadge}
+              </span>
+            </div>
+            <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+              {c.fishSub}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {config.fish.enabled && (
+              <button
+                type="button"
+                onClick={() => void handleTest("fish")}
+                disabled={testingProvider !== null || !config.fish.apiKey.trim()}
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-ctrl)] bg-[var(--bg-ctrl)] px-2.5 py-1 text-[11px] font-medium transition hover:bg-[var(--bg-hover)] disabled:opacity-50"
+              >
+                {testingProvider === "fish" ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <PlugZap className="h-3 w-3" />
+                )}
+                <span>{testingProvider === "fish" ? c.testing : c.testBtn}</span>
+              </button>
+            )}
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium">
+              <input
+                type="checkbox"
+                checked={config.fish.enabled}
+                onChange={(e) =>
+                  setConfig((prev) => ({
+                    ...prev,
+                    fish: { ...prev.fish, enabled: e.target.checked },
+                  }))
+                }
+                className="h-3.5 w-3.5 accent-teal-500"
+              />
+              <span>{c.enabled}</span>
+            </label>
+          </div>
+        </div>
+
+        {config.fish.enabled && (
+          <>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-[11px] text-[var(--text-muted)]">
+                  {c.apiKey}
+                </label>
+                <div className="relative">
+                  <input
+                    type={showKey.fish ? "text" : "password"}
+                    value={config.fish.apiKey}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        fish: { ...prev.fish, apiKey: e.target.value },
+                      }))
+                    }
+                    placeholder={c.apiKeyPlaceholder}
+                    className={`${inputCls} pr-8 font-mono`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowKey((p) => ({ ...p, fish: !p.fish }))}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+                    aria-label="Toggle key visibility"
+                  >
+                    {showKey.fish ? (
+                      <EyeOff className="h-3.5 w-3.5" />
+                    ) : (
+                      <Eye className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] text-[var(--text-muted)]">
+                  {c.model}
+                </label>
+                <select
+                  value={config.fish.model}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      fish: { ...prev.fish, model: e.target.value },
+                    }))
+                  }
+                  className={inputCls}
+                >
+                  <option value="s1">s1</option>
+                  <option value="s3-pro">s3-pro</option>
+                  <option value="s2-pro">s2-pro</option>
+                  <option value="speech-1.6">speech-1.6</option>
+                  <option value="speech-1.5">speech-1.5</option>
+                </select>
+              </div>
+
+              <div className="sm:col-span-3">
+                <label className="mb-1 block text-[11px] text-[var(--text-muted)]">
+                  {c.baseUrl}
+                </label>
+                <input
+                  type="text"
+                  value={config.fish.baseUrl}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      fish: { ...prev.fish, baseUrl: e.target.value },
+                    }))
+                  }
+                  placeholder="https://api.fish.audio"
+                  className={`${inputCls} font-mono`}
+                />
+              </div>
+
+              <div className="sm:col-span-3">
+                <div className="rounded-lg border border-[var(--border-ctrl)]/70 bg-[var(--bg-ctrl)]/40 p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+                      {c.fishCustomVoices}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          fish: {
+                            ...prev.fish,
+                            customVoices: [
+                              ...prev.fish.customVoices,
+                              { name: "", referenceId: "" },
+                            ],
+                          },
+                        }))
+                      }
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-teal-400 hover:text-teal-300"
+                    >
+                      <Plus className="h-3 w-3" />
+                      <span>{c.fishAddVoice.replace(/^\+\s*/, "")}</span>
+                    </button>
+                  </div>
+
+                  {config.fish.customVoices.length === 0 ? (
+                    <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
+                      {c.fishEmptyVoicesHint}
+                    </p>
+                  ) : (
+                    <div className="mt-2 space-y-1.5">
+                      {config.fish.customVoices.map((entry, idx) => (
+                        <div
+                          key={idx}
+                          className="grid grid-cols-12 items-center gap-1.5"
+                        >
+                          <input
+                            type="text"
+                            value={entry.name}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setConfig((prev) => ({
+                                ...prev,
+                                fish: {
+                                  ...prev.fish,
+                                  customVoices: prev.fish.customVoices.map(
+                                    (item, i) =>
+                                      i === idx ? { ...item, name: val } : item
+                                  ),
+                                },
+                              }));
+                            }}
+                            placeholder={c.fishVoiceNamePlaceholder}
+                            className={`${inputCls} col-span-4`}
+                          />
+                          <input
+                            type="text"
+                            value={entry.referenceId}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setConfig((prev) => ({
+                                ...prev,
+                                fish: {
+                                  ...prev.fish,
+                                  customVoices: prev.fish.customVoices.map(
+                                    (item, i) =>
+                                      i === idx
+                                        ? { ...item, referenceId: val }
+                                        : item
+                                  ),
+                                },
+                              }));
+                            }}
+                            placeholder={c.fishRefIdPlaceholder}
+                            className={`${inputCls} col-span-7 font-mono`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfig((prev) => ({
+                                ...prev,
+                                fish: {
+                                  ...prev.fish,
+                                  customVoices: prev.fish.customVoices.filter(
+                                    (_, i) => i !== idx
+                                  ),
+                                },
+                              }))
+                            }
+                            className="col-span-1 inline-flex items-center justify-center rounded p-1 text-slate-400 hover:bg-rose-500/10 hover:text-rose-400"
+                            aria-label="Remove voice"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+            {renderTestFeedback("fish")}
+          </>
+        )}
+      </div>
+
+      {/* 4. Azure Speech */}
+      <div className={cardCls}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold">Azure Speech</span>
               <span className="rounded bg-sky-500/15 px-1.5 py-0.5 font-mono text-[10px] text-sky-400">
                 azure:*
+              </span>
+              <span className="rounded bg-sky-500/10 px-1.5 py-0.5 text-[10px] text-sky-400">
+                {c.azureStyleBadge}
               </span>
             </div>
             <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
@@ -655,6 +985,8 @@ export function CloudTtsSettingsPanel({
           </div>
         </div>
 
+        {config.azure.enabled && (
+        <>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <label className="mb-1 block text-[11px] text-[var(--text-muted)]">
@@ -723,8 +1055,58 @@ export function CloudTtsSettingsPanel({
               className={`${inputCls} font-mono`}
             />
           </div>
+
+          <div>
+            <label className="mb-1 block text-[11px] text-[var(--text-muted)]">
+              {c.azureDefaultStyle}
+            </label>
+            <select
+              value={config.azure.defaultStyle ?? ""}
+              onChange={(e) =>
+                setConfig((prev) => ({
+                  ...prev,
+                  azure: { ...prev.azure, defaultStyle: e.target.value },
+                }))
+              }
+              className={inputCls}
+            >
+              {AZURE_STYLE_OPTIONS.map((opt) => (
+                <option key={opt.value || "default"} value={opt.value}>
+                  {locale === "zh-CN" ? opt.labelZh : opt.labelEn}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <div className="mb-1 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+              <label>{c.azureStyleDegree}</label>
+              <span className="font-mono text-[var(--text-secondary)]">
+                {(config.azure.styleDegree ?? 1.0).toFixed(1)}
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0.5}
+              max={2.0}
+              step={0.1}
+              value={config.azure.styleDegree ?? 1.0}
+              onChange={(e) =>
+                setConfig((prev) => ({
+                  ...prev,
+                  azure: {
+                    ...prev.azure,
+                    styleDegree: Number(e.target.value),
+                  },
+                }))
+              }
+              className="mt-1.5 w-full accent-teal-500"
+            />
+          </div>
         </div>
         {renderTestFeedback("azure")}
+        </>
+        )}
       </div>
 
       {saveError && (

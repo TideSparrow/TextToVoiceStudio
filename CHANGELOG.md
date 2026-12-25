@@ -10,12 +10,24 @@ The GitHub Release workflow automatically reads the matching `## vX.Y.Z` section
   - Added a zero-dependency Rust AWS Signature Version 4 (`AWS4-HMAC-SHA256`) S3-compatible uploader (`s3_storage.rs`) supporting **Cloudflare R2**, **AWS S3**, **MinIO**, and any S3-compatible object storage (both path-style and virtual-hosted-style URLs) without increasing binary size.
   - Added **Settings → Cloud Storage (R2 / S3)** across all 6 UI languages (`en`, `zh-CN`, `ja`, `ko`, `es`, `fr`) with provider quick presets, local-only credential storage (`s3-storage-config.json`), Secret Access Key masking, configurable folder prefix & Public Base URL, optional `voxfoundry-player.js` bundling, and live **Test Connection** (`HeadBucket`) with latency and HTTP status reporting.
   - Added **One-Click Upload to R2 / S3 & Copy Embed** in the **Export** view: uploads `<slug>.mp3`, `<slug>.cues.json` (with `audioUrl` automatically patched to the public MP3 URL), and `voxfoundry-player.js`, automatically updates the Embed Base URL, copies the ready-to-embed `<voxfoundry-player>` HTML snippet to the clipboard, and displays clickable public file URLs.
+- **Fish Audio BYOK Cloud TTS & Inline Emotion Tags**:
+  - Added **Fish Audio** (`fish:*`) as a first-class BYOK cloud TTS provider in `tts-core` and **Settings → Cloud TTS (BYOK)** across all 6 UI languages, supporting custom `reference_id` community/cloned voices, model selection (`s1`), and live connection testing.
+  - Added one-click inline emotion tag insertion (`[温柔缓慢]`, `[sigh]`, `[whispering]`, `[laughs]`, `[excited]`, `[sad]`) in the editor when using Fish Audio voices, while automatically stripping inline emotion tags for non-Fish engines and exported subtitles/preview text so transcripts stay clean.
+- **Azure Speech SSML Emotion Styles & Intensity**:
+  - Added configurable **Default Emotion Style** (`<mstts:express-as style="...">` such as `gentle`, `calm`, `cheerful`, `sad`, `angry`, `affectionate`, `narration-relaxed`, `serious`, `depressed`) and **Emotion Intensity** (`styledegree`) in Settings and the editor toolbar for Azure cloud voices.
+  - Added per-provider cloud configuration cache fingerprinting in `tts-core` so changing Azure emotion styles or Fish Audio settings automatically invalidates only affected cloud blocks without wiping unrelated cache entries.
 
 ### 更新说明
 - **Cloudflare R2 / S3 一键云端上传与嵌入发布**：
   - 在 Rust 后端新增零额外依赖的 AWS SigV4（`AWS4-HMAC-SHA256`）S3 兼容上传模块（`s3_storage.rs`），完整支持 **Cloudflare R2**、**AWS S3**、**MinIO** 及各类 S3 兼容对象存储（同时兼容 Path-Style 与 Virtual-Hosted 路径风格），保持客户端轻量体积。
   - 桌面端新增 **设置 → 云端存储 (R2 / S3)** 配置面板（完整覆盖 6 语种界面），支持一键切换 R2 / AWS S3 / MinIO 预设、密钥仅保存在本机（`s3-storage-config.json`）、Secret Key 遮罩开关、自定义目录前缀与公网域名、可选同步上传 `voxfoundry-player.js`，以及一键「测试连接」（返回延迟与 HTTP 状态码）。
   - 在「导出」页面上线 **一键上传至 R2 / S3 并复制嵌入码** 功能：自动上传 `<slug>.mp3`、已重写公网 `audioUrl` 的 `<slug>.cues.json` 与 `voxfoundry-player.js`，自动刷新嵌入代码基础地址并复制 `<voxfoundry-player>` 片段到剪贴板，同时展示可点击访问的公网文件链接。
+- **新增 Fish Audio 云端语音引擎与行内情绪标签**：
+  - 在 `tts-core` 与 **设置 → 云端语音 (BYOK)** 中新增 **Fish Audio**（`fish:*`，完整支持 6 语种界面），支持自定义添加社区/克隆音色 `reference_id`、模型配置（`s1`）与一键连接测试。
+  - 使用 Fish Audio 音色时，编辑器支持快捷插入行内情绪标签（`[温柔缓慢]`、`[sigh]`、`[whispering]`、`[laughs]`、`[excited]`、`[sad]`）；切换至其他引擎或导出字幕/预览文本时自动剥离情绪标签，避免误读并保持字幕整洁。
+- **Azure 语音新增 SSML 情绪风格与情绪强度**：
+  - 为 Azure 云端音色新增 **默认情绪风格**（`gentle`、`calm`、`cheerful`、`sad`、`angry`、`affectionate`、`narration-relaxed`、`serious`、`depressed`）与 **情绪强度（`styledegree`）** 控制，并在编辑器中支持快捷切换。
+  - 在 `tts-core` 中引入按云端引擎区分的缓存指纹机制，修改 Azure 情绪风格或 Fish Audio 配置后仅刷新受影响的云端段落缓存。
 
 ## v0.8.0
 

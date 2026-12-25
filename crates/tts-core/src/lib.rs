@@ -13,7 +13,10 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use aligner::{align_block_cues, Cue};
-use cloud::{is_cloud_voice, synthesize_cloud_request, CloudTtsConfig};
+use cloud::{
+    detect_cloud_provider, is_cloud_voice, is_fish_audio_voice, strip_emotion_tags,
+    synthesize_cloud_request, CloudTtsConfig,
+};
 use edge::{generate_mp3_silence, BoundaryEvent, EdgeTtsClient, SynthesizeRequest};
 use engine::{
     detect_local_unsupported_language, is_local_voice, LocalSynthesisContext, LocalTtsClient,
@@ -200,12 +203,21 @@ where
     let mut hash_block_counts: HashMap<String, usize> = HashMap::new();
     let mut initial_cached_blocks = 0usize;
 
+    let block_cache_key = |block: &DocumentBlock| -> String {
+        if let (Some(cfg), Some((provider, _))) = (cloud_cfg, detect_cloud_provider(&block.voice)) {
+            format!("{}|{}", block.content_hash, cfg.cache_fingerprint(provider))
+        } else {
+            block.content_hash.clone()
+        }
+    };
+
     for (idx, block) in blocks.iter().enumerate() {
-        if cache.contains_key(&block.content_hash) {
+        let key = block_cache_key(block);
+        if cache.contains_key(&key) {
             initial_cached_blocks += 1;
         } else {
-            *hash_block_counts.entry(block.content_hash.clone()).or_insert(0) += 1;
-            if seen_missing_hashes.insert(block.content_hash.clone()) {
+            *hash_block_counts.entry(key.clone()).or_insert(0) += 1;
+            if seen_missing_hashes.insert(key) {
                 missing_indices.push(idx);
             }
         }
@@ -226,7 +238,12 @@ where
 
         for idx in missing_indices {
             let block = &blocks[idx];
-            let spoken_text = apply_pronunciation_rules(&block.plain_text, pronunciation_rules);
+            let base_text = if is_fish_audio_voice(&block.voice) {
+                block.plain_text.clone()
+            } else {
+                strip_emotion_tags(&block.plain_text)
+            };
+            let spoken_text = apply_pronunciation_rules(&base_text, pronunciation_rules);
             let req = SynthesizeRequest {
                 text: spoken_text,
                 voice: block.voice.clone(),
@@ -234,7 +251,7 @@ where
                 pitch: block.pitch.clone(),
                 volume: "+0%".to_string(),
             };
-            let hash = block.content_hash.clone();
+            let hash = block_cache_key(block);
             let permit_sem = if is_local_voice(&req.voice) {
                 local_sem.clone()
             } else {
@@ -315,10 +332,11 @@ where
     }
 
     for block in &blocks {
-        let Some(entry) = cache.get(&block.content_hash) else {
+        let key = block_cache_key(block);
+        let Some(entry) = cache.get(&key) else {
             continue;
         };
-        if !seen_missing_hashes.contains(&block.content_hash) {
+        if !seen_missing_hashes.contains(&key) {
             cache_hits += 1;
         }
 
@@ -329,9 +347,10 @@ where
         }
 
         combined_mp3.extend_from_slice(&entry.audio_mp3);
+        let display_text = strip_emotion_tags(&block.plain_text);
         let block_cues = align_block_cues(
             &block.id,
-            &block.plain_text,
+            &display_text,
             &entry.boundaries,
             cursor_secs,
             entry.duration_secs,
