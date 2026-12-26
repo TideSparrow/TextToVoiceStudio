@@ -6297,8 +6297,23 @@ export default function App() {
               <WeChatDialogueStudio
                 locale={locale}
                 t={t}
+                isDark={isDark}
                 inTauri={inTauri}
                 allVoices={allVoices}
+                myVoices={myVoiceInfos}
+                favoriteVoices={favoriteVoices}
+                favoriteVoiceIds={favoriteVoiceSet}
+                recentVoices={recentVoices}
+                recommendedVoices={recommendedVoices}
+                otherVoices={otherVoices}
+                voiceAliases={voiceAliases}
+                loadingPreviewVoice={loadingPreviewVoice}
+                playingPreviewVoice={playingPreviewVoice}
+                onPreviewVoice={(v) => void handlePreviewVoice(v)}
+                onToggleFavoriteVoice={toggleFavoriteVoice}
+                onOpenRecordMyVoice={
+                  inTauri ? () => setRecordMyVoiceOpen(true) : undefined
+                }
                 defaultVoice={selectedVoice}
                 defaultRate={rate}
                 defaultPitch={pitch}

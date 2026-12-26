@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { check as checkUpdater } from "@tauri-apps/plugin-updater";
 import playerJsRaw from "../../../../packages/player/dist/voxfoundry-player.umd.cjs?raw";
@@ -1396,6 +1396,52 @@ export async function exportSingleFileBridge(params: {
       exportedDir: targetDir,
       fileName: params.fileName,
     };
+  }
+
+  if (params.base64) {
+    downloadBase64Mp3(params.fileName, params.base64);
+  } else {
+    downloadTextFile(params.fileName, params.text ?? "", params.mime);
+  }
+  return { fileName: params.fileName };
+}
+
+/**
+ * Always opens the native OS "Save As..." dialog (letting the user pick Downloads / Movies / any folder
+ * and edit the file name) before writing the exported file.
+ */
+export async function saveSingleFileWithDialogBridge(params: {
+  fileName: string;
+  text?: string;
+  base64?: string;
+  mime?: string;
+  filterName?: string;
+  extensions?: string[];
+}): Promise<{ exportedPath?: string; fileName: string } | null> {
+  if (isTauriRuntime()) {
+    const selected = await saveDialog({
+      defaultPath: params.fileName,
+      filters:
+        params.extensions && params.extensions.length > 0
+          ? [{ name: params.filterName || "File", extensions: params.extensions }]
+          : undefined,
+    });
+    if (!selected) return null;
+
+    const normalized = selected.replace(/\\/g, "/");
+    const lastSlash = normalized.lastIndexOf("/");
+    const directory = lastSlash >= 0 ? selected.slice(0, lastSlash) : "";
+    const fileName = lastSlash >= 0 ? selected.slice(lastSlash + 1) : selected;
+
+    const exportedPath = await invoke<string>("export_file", {
+      input: {
+        directory,
+        fileName,
+        contentText: params.base64 ? undefined : (params.text ?? ""),
+        contentBase64: params.base64 ?? undefined,
+      },
+    });
+    return { exportedPath, fileName };
   }
 
   if (params.base64) {

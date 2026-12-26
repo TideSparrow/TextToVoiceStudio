@@ -34,6 +34,62 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
 }
 
 /**
+ * Builds a standard 2-byte ISO 14496-3 AudioSpecificConfig for AAC-LC (objectType = 2)
+ * so QuickTime, macOS Preview, iOS, and browsers always decode the MP4 audio track cleanly.
+ */
+function buildAacAudioSpecificConfig(
+  sampleRate: number,
+  channels: number,
+): Uint8Array {
+  const freqTable = [
+    96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025,
+    8000, 7350,
+  ];
+  let freqIdx = freqTable.indexOf(sampleRate);
+  if (freqIdx < 0) freqIdx = 3; // fallback 48000 Hz
+  const audioObjectType = 2; // AAC-LC
+  const byte0 = (audioObjectType << 3) | (freqIdx >> 1);
+  const byte1 = ((freqIdx & 1) << 7) | ((channels & 0x0f) << 3);
+  return new Uint8Array([byte0, byte1]);
+}
+
+/**
+ * Decodes MP3 bytes and resamples to 48kHz stereo PCM via OfflineAudioContext
+ * for maximum hardware AAC encoder & QuickTime/iOS compatibility.
+ */
+async function decodeTo48kStereo(audioBase64: string): Promise<AudioBuffer> {
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext: typeof AudioContext })
+      .webkitAudioContext;
+  const tempCtx = new AudioCtx();
+  let decoded: AudioBuffer;
+  try {
+    const mp3Buf = base64ToArrayBuffer(audioBase64);
+    decoded = await tempCtx.decodeAudioData(mp3Buf.slice(0));
+  } finally {
+    await tempCtx.close().catch(() => {});
+  }
+
+  const targetSampleRate = 48000;
+  const targetChannels = 2;
+  const targetLength = Math.max(
+    1,
+    Math.ceil(decoded.duration * targetSampleRate),
+  );
+  const offline = new OfflineAudioContext(
+    targetChannels,
+    targetLength,
+    targetSampleRate,
+  );
+  const src = offline.createBufferSource();
+  src.buffer = decoded;
+  src.connect(offline.destination);
+  src.start(0);
+  return offline.startRendering();
+}
+
+/**
  * Encodes rendered 9:16 chat Canvas frames + MP3 audio into a standard H.264 + AAC `.mp4`
  * 100% in-app using WebCodecs + `mp4-muxer` (zero external FFmpeg required).
  */
@@ -42,7 +98,9 @@ export async function encodeDialogueMp4BuiltIn(params: {
   audioBase64: string;
 }): Promise<string> {
   if (!isBuiltInMp4Supported()) {
-    throw new Error("WebCodecs VideoEncoder/AudioEncoder is not available in this WebView.");
+    throw new Error(
+      "WebCodecs VideoEncoder/AudioEncoder is not available in this WebView.",
+    );
   }
   const { frames, audioBase64 } = params;
   if (frames.length === 0) {
@@ -52,22 +110,11 @@ export async function encodeDialogueMp4BuiltIn(params: {
   const width = frames[0].canvas.width;
   const height = frames[0].canvas.height;
 
-  // 1. Decode MP3 into PCM AudioBuffer
-  const AudioCtx =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext: typeof AudioContext })
-      .webkitAudioContext;
-  const audioCtx = new AudioCtx();
-  let audioBuffer: AudioBuffer;
-  try {
-    const mp3Buf = base64ToArrayBuffer(audioBase64);
-    audioBuffer = await audioCtx.decodeAudioData(mp3Buf.slice(0));
-  } finally {
-    await audioCtx.close().catch(() => {});
-  }
-
+  // 1. Decode MP3 & normalize to 48kHz stereo PCM
+  const audioBuffer = await decodeTo48kStereo(audioBase64);
   const sampleRate = audioBuffer.sampleRate;
-  const numberOfChannels = Math.min(2, Math.max(1, audioBuffer.numberOfChannels));
+  const numberOfChannels = audioBuffer.numberOfChannels;
+  const aacDesc = buildAacAudioSpecificConfig(sampleRate, numberOfChannels);
 
   // 2. Setup MP4 Muxer (fastStart in-memory for instant playback everywhere)
   const target = new ArrayBufferTarget();
@@ -126,23 +173,74 @@ export async function encodeDialogueMp4BuiltIn(params: {
     framerate: 30,
   });
 
-  // 4. Configure AudioEncoder (AAC-LC)
+  // 4. Configure AudioEncoder (AAC-LC raw frames)
   let audioError: Error | null = null;
+  let audioChunkCount = 0;
+  let audioMetaSent = false;
+
   const audioEncoder = new AudioEncoder({
-    output: (chunk, meta) => {
-      muxer.addAudioChunk(chunk, meta);
+    output: (chunk, _meta) => {
+      audioChunkCount += 1;
+      // Copy raw chunk bytes so we can strip any unexpected 7-byte ADTS header (macOS WKWebView quirk)
+      const raw = new Uint8Array(chunk.byteLength);
+      chunk.copyTo(raw);
+
+      let payload = raw;
+      if (
+        raw.length > 7 &&
+        raw[0] === 0xff &&
+        (raw[1] & 0xf0) === 0xf0
+      ) {
+        const hasCrc = (raw[1] & 0x01) === 0;
+        const headerLen = hasCrc ? 9 : 7;
+        if (raw.length > headerLen) {
+          payload = raw.subarray(headerLen);
+        }
+      }
+
+      // Always inject our clean 2-byte ISO 14496-3 AudioSpecificConfig (`0x11 0x90` for 48kHz stereo AAC-LC).
+      // macOS WKWebView's AudioEncoder often returns a wrapped CoreAudio esds cookie whose leading bytes
+      // start with 0x00, causing mp4-muxer to write "Audio object type 0 / 0 channels" (silent audio).
+      let fixedMeta: EncodedAudioChunkMetadata | undefined;
+      if (!audioMetaSent) {
+        audioMetaSent = true;
+        fixedMeta = {
+          decoderConfig: {
+            codec: "mp4a.40.2",
+            numberOfChannels,
+            sampleRate,
+            description: aacDesc,
+          },
+        };
+      }
+
+      muxer.addAudioChunkRaw(
+        payload,
+        chunk.type,
+        chunk.timestamp,
+        chunk.duration ?? Math.round((1024 / sampleRate) * 1_000_000),
+        fixedMeta,
+      );
     },
     error: (err) => {
       audioError = err instanceof Error ? err : new Error(String(err));
     },
   });
 
-  audioEncoder.configure({
+  const audioCfg = {
     codec: "mp4a.40.2",
     numberOfChannels,
     sampleRate,
     bitrate: 128_000,
-  });
+    aac: { format: "aac" as const },
+  };
+  const audioSupport = await AudioEncoder.isConfigSupported(audioCfg).catch(
+    () => ({ supported: false }),
+  );
+  if (!audioSupport.supported) {
+    throw new Error("Built-in AAC AudioEncoder is not supported on this system.");
+  }
+  audioEncoder.configure(audioCfg);
 
   // 5. Encode video frames (emit a frame every 0.25s during each bubble hold for smooth seeking & playback)
   let cursorUs = 0;
@@ -167,7 +265,7 @@ export async function encodeDialogueMp4BuiltIn(params: {
     }
   }
 
-  // 6. Encode PCM AudioBuffer in planar Float32 chunks
+  // 6. Encode PCM AudioBuffer in planar Float32 chunks (1024-frame multiples for clean AAC framing)
   const chunkFrames = 4096;
   const totalAudioFrames = audioBuffer.length;
   for (let offset = 0; offset < totalAudioFrames; offset += chunkFrames) {
@@ -200,6 +298,9 @@ export async function encodeDialogueMp4BuiltIn(params: {
 
   if (videoError) throw videoError;
   if (audioError) throw audioError;
+  if (audioChunkCount === 0) {
+    throw new Error("Built-in AudioEncoder produced 0 audio chunks.");
+  }
 
   muxer.finalize();
   return uint8ArrayToBase64(new Uint8Array(target.buffer));

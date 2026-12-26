@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Check,
   ChevronDown,
@@ -97,7 +98,57 @@ export function VoicePickerDropdown({
     favoriteVoices.length > 0 ? "favorites" : "recommended"
   );
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const [popoverStyle, setPopoverStyle] = useState<React.CSSProperties>({});
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const updatePosition = () => {
+      if (window.innerWidth < 640) {
+        setPopoverStyle({});
+        return;
+      }
+      const rect = rootRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const popoverW = 360;
+      const estimatedH = 420;
+      const margin = 12;
+
+      let left = align === "left" ? rect.left : rect.right - popoverW;
+      left = Math.max(margin, Math.min(left, window.innerWidth - popoverW - margin));
+
+      const spaceBelow = window.innerHeight - rect.bottom - margin;
+      const spaceAbove = rect.top - margin;
+      const openUpward =
+        placement === "top" || (spaceBelow < estimatedH && spaceAbove > spaceBelow);
+
+      if (openUpward) {
+        setPopoverStyle({
+          position: "fixed",
+          left,
+          bottom: window.innerHeight - rect.top + 8,
+          width: popoverW,
+          maxHeight: Math.min(460, Math.max(240, spaceAbove - 8)),
+        });
+      } else {
+        setPopoverStyle({
+          position: "fixed",
+          left,
+          top: rect.bottom + 8,
+          width: popoverW,
+          maxHeight: Math.min(460, Math.max(240, spaceBelow - 8)),
+        });
+      }
+    };
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [open, align, placement]);
 
   const activeVoice = useMemo(
     () => voices.find((v) => v.shortName === selectedVoice) ?? voices[0],
@@ -130,7 +181,12 @@ export function VoicePickerDropdown({
     );
 
     function handleOutsideClick(e: globalThis.MouseEvent) {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        rootRef.current &&
+        !rootRef.current.contains(target) &&
+        (!popoverRef.current || !popoverRef.current.contains(target))
+      ) {
         setOpen(false);
       }
     }
@@ -393,22 +449,23 @@ export function VoicePickerDropdown({
         />
       </button>
 
-      {open && (
-        <>
-          <div
-            className="fixed inset-0 z-[105] bg-black/50 backdrop-blur-[2px] sm:hidden"
-            onClick={() => setOpen(false)}
-          />
-          <div
-            className={`animate-sheet-up safe-bottom fixed inset-x-0 bottom-0 z-[110] flex max-h-[82dvh] flex-col overflow-hidden rounded-t-2xl border-t shadow-2xl sm:animate-none sm:absolute sm:inset-auto sm:z-50 sm:block sm:max-h-none sm:w-80 sm:rounded-xl sm:border sm:pb-0 ${
-              align === "left" ? "sm:left-0" : "sm:right-0"
-            } ${placement === "top" ? "sm:bottom-full sm:mb-2" : "sm:top-full sm:mt-2"}`}
-            style={{
-              backgroundColor: "var(--bg-panel)",
-              borderColor: "var(--border-ctrl)",
-              color: "var(--text-primary)",
-            }}
-          >
+      {open &&
+        createPortal(
+          <>
+            <div
+              className="fixed inset-0 z-[105] bg-black/50 backdrop-blur-[2px] sm:hidden"
+              onClick={() => setOpen(false)}
+            />
+            <div
+              ref={popoverRef}
+              className="animate-sheet-up safe-bottom fixed inset-x-0 bottom-0 z-[110] flex max-h-[82dvh] flex-col overflow-hidden rounded-t-2xl border-t shadow-2xl sm:animate-none sm:inset-auto sm:rounded-xl sm:border sm:pb-0"
+              style={{
+                backgroundColor: "var(--bg-panel)",
+                borderColor: "var(--border-ctrl)",
+                color: "var(--text-primary)",
+                ...popoverStyle,
+              }}
+            >
             {/* Mobile Drag Handle */}
             <div className="flex shrink-0 justify-center pb-1 pt-2.5 sm:hidden">
               <div className="h-1 w-10 rounded-full bg-[var(--border-ctrl)]" />
@@ -443,7 +500,7 @@ export function VoicePickerDropdown({
           {/* Category Tabs (hidden while actively searching) */}
           {!hasSearch && (
             <div
-              className="flex items-center gap-1 border-b px-2 py-1.5"
+              className="flex shrink-0 items-center gap-1 overflow-x-auto border-b px-2 py-1.5 no-scrollbar"
               style={{ borderColor: "var(--border-subtle)" }}
             >
               {visibleTabs.map((tab) => {
@@ -557,7 +614,8 @@ export function VoicePickerDropdown({
             </div>
           )}
         </div>
-        </>
+        </>,
+        document.body
       )}
     </div>
   );

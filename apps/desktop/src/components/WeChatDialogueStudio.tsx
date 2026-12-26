@@ -11,6 +11,7 @@ import {
   FilePlus2,
   FileText,
   Film,
+  FolderOpen,
   Loader2,
   MessageSquarePlus,
   Palette,
@@ -37,6 +38,7 @@ import {
   deleteScenarioProject,
   exportDialogueMp4Bridge,
   getScenarioProject,
+  getScenariosDirBridge,
   listScenarioProjects,
   saveScenarioProject,
   type DialogueMp4Frame,
@@ -46,14 +48,17 @@ import {
   type ScenarioVoiceCast,
 } from "../lib/scenariosBridge";
 import {
-  exportSingleFileBridge,
+  openLocalPathBridge,
   revealInFileManagerBridge,
+  saveSingleFileWithDialogBridge,
   synthesizeDocumentBridge,
 } from "../lib/ttsBridge";
 import {
   encodeDialogueMp4BuiltIn,
   isBuiltInMp4Supported,
 } from "../lib/dialogueMp4Encoder";
+import { VoicePickerDropdown } from "./VoicePickerDropdown";
+import type { VoiceAliasMap } from "../lib/voiceAliases";
 
 export type ChatSkinId =
   | "wechat-dark"
@@ -274,7 +279,7 @@ const AVATAR_COLORS = [
 ];
 
 const PAUSE_PRESETS = [0, 200, 350, 600, 1000];
-const RATE_PRESETS = ["-20%", "-10%", "+0%", "+10%", "+20%", "+30%"];
+const RATE_PRESETS = ["-20%", "-10%", "+0%", "+15%", "+30%"];
 
 function extractSkinFromProfile(exportProfile: string): ChatSkinId {
   if (exportProfile.startsWith("dialogue:")) {
@@ -395,13 +400,14 @@ function renderDialogueFrameCanvas(params: {
     return { ...it, lines, boxW, boxH, totalH };
   });
 
-  const availH = H - headerH - 64;
+  const footerH = 112;
+  const availH = H - headerH - footerH - 48;
   const contentH = measured.reduce((sum, m) => sum + m.totalH, 0);
   const scrollOffset = contentH > availH ? contentH - availH : 0;
 
   ctx.save();
   ctx.beginPath();
-  ctx.rect(0, headerH, W, H - headerH);
+  ctx.rect(0, headerH, W, H - headerH - footerH);
   ctx.clip();
 
   let y = headerH + 34 - scrollOffset;
@@ -461,6 +467,42 @@ function renderDialogueFrameCanvas(params: {
   });
 
   ctx.restore();
+
+  // Authentic Bottom Chat Input Bar + iOS Home Indicator (anchors the full 9:16 phone frame visually)
+  const footerY = H - footerH;
+  ctx.fillStyle = skin.composerBg;
+  ctx.fillRect(0, footerY, W, footerH);
+  ctx.fillStyle = "rgba(128,128,128,0.22)";
+  ctx.fillRect(0, footerY, W, 1);
+
+  // Input pill
+  const inputX = 32;
+  const inputY = footerY + 18;
+  const inputW = W - 132;
+  const inputH = 54;
+  drawRoundRect(inputX, inputY, inputW, inputH, 27);
+  ctx.fillStyle = skin.composerInputBg;
+  ctx.fill();
+
+  // Send accent button
+  const btnX = W - 84;
+  const btnY = footerY + 21;
+  drawRoundRect(btnX, btnY, 48, 48, 24);
+  ctx.fillStyle = skin.accentColor;
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = '600 22px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("↑", btnX + 24, btnY + 24);
+
+  // Home indicator pill at bottom
+  drawRoundRect(W / 2 - 110, H - 20, 220, 8, 4);
+  ctx.fillStyle = skin.mutedText;
+  ctx.globalAlpha = 0.45;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
   return canvas;
 }
 
@@ -600,8 +642,21 @@ function createStarterDialogueProject(
 interface WeChatDialogueStudioProps {
   locale: LocaleCode;
   t: TranslationDict;
+  isDark: boolean;
   inTauri: boolean;
   allVoices: VoiceInfo[];
+  myVoices: VoiceInfo[];
+  favoriteVoices: VoiceInfo[];
+  favoriteVoiceIds: Set<string>;
+  recentVoices: VoiceInfo[];
+  recommendedVoices: VoiceInfo[];
+  otherVoices: VoiceInfo[];
+  voiceAliases: VoiceAliasMap;
+  loadingPreviewVoice: string | null;
+  playingPreviewVoice: string | null;
+  onPreviewVoice: (voice: VoiceInfo) => void;
+  onToggleFavoriteVoice: (shortName: string) => void;
+  onOpenRecordMyVoice?: () => void;
   defaultVoice: string;
   defaultRate: string;
   defaultPitch: string;
@@ -615,8 +670,21 @@ interface WeChatDialogueStudioProps {
 export const WeChatDialogueStudio: React.FC<WeChatDialogueStudioProps> = ({
   locale,
   t,
+  isDark,
   inTauri: _inTauri,
   allVoices,
+  myVoices,
+  favoriteVoices,
+  favoriteVoiceIds,
+  recentVoices,
+  recommendedVoices,
+  otherVoices,
+  voiceAliases,
+  loadingPreviewVoice,
+  playingPreviewVoice,
+  onPreviewVoice,
+  onToggleFavoriteVoice,
+  onOpenRecordMyVoice,
   defaultVoice,
   defaultRate,
   defaultPitch,
@@ -666,6 +734,7 @@ export const WeChatDialogueStudio: React.FC<WeChatDialogueStudioProps> = ({
   const [revealInSync, setRevealInSync] = useState<boolean>(true);
   const [previewLiveEdit, setPreviewLiveEdit] = useState<boolean>(true);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const previewScrollRef = useRef<HTMLDivElement | null>(null);
 
   const skin = useMemo(
     () => CHAT_SKINS.find((s) => s.id === skinId) ?? CHAT_SKINS[0],
@@ -739,6 +808,34 @@ export const WeChatDialogueStudio: React.FC<WeChatDialogueStudioProps> = ({
     [roleMap, defaultVoice, defaultRate],
   );
 
+  // 60fps playhead sync while full preview audio is playing so even very short messages always pop up on time
+  useEffect(() => {
+    if (!fullPlaying) return;
+    let rafId = 0;
+    const tick = () => {
+      const audio = fullAudioRef.current;
+      if (audio && !audio.paused) {
+        setFullTime(audio.currentTime);
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [fullPlaying]);
+
+  // Map each project item index -> spoken block index (skipping blank items so indices never drift)
+  const itemToBlockIdx = useMemo(() => {
+    const map = new Map<number, number>();
+    let spokenIdx = 0;
+    project.items.forEach((it, idx) => {
+      if (it.text.trim().length > 0) {
+        map.set(idx, spokenIdx);
+        spokenIdx += 1;
+      }
+    });
+    return map;
+  }, [project.items]);
+
   // Determine which bubble is currently speaking & how far progressive reveal has reached (monotonic, never flickers during inter-turn pauses)
   const { activeFullBlockIdx, revealedBlockIdx } = useMemo(() => {
     if (!fullResult?.summary.cues?.length) {
@@ -755,11 +852,11 @@ export const WeChatDialogueStudio: React.FC<WeChatDialogueStudioProps> = ({
       ? blocks.findIndex((b) => b.id === activeCue.blockId)
       : -1;
 
-    // Monotonic revealed index: last cue whose start <= fullTime + 0.05s (holds steady across pauses!)
+    // Monotonic revealed index: last cue whose start <= fullTime + 0.08s (holds steady across pauses!)
     let lastStartedIdx = fullPlaying ? 0 : -1;
     if (fullPlaying) {
       for (const c of cues) {
-        if (c.start <= fullTime + 0.05) {
+        if (c.start <= fullTime + 0.08) {
           const bIdx = blocks.findIndex((b) => b.id === c.blockId);
           if (bIdx > lastStartedIdx) lastStartedIdx = bIdx;
         }
@@ -768,7 +865,7 @@ export const WeChatDialogueStudio: React.FC<WeChatDialogueStudioProps> = ({
     return { activeFullBlockIdx: activeIdx, revealedBlockIdx: lastStartedIdx };
   }, [fullPlaying, fullResult, fullTime]);
 
-  // Trigger subtle send/receive chime & auto-scroll as each bubble reveals during Preview playback
+  // Trigger subtle send/receive chime & reliable inner-container auto-scroll as each bubble reveals during Preview playback
   useEffect(() => {
     if (viewMode !== "preview" || !fullPlaying) {
       if (!fullPlaying) lastPreviewBlockRef.current = -1;
@@ -790,17 +887,40 @@ export const WeChatDialogueStudio: React.FC<WeChatDialogueStudioProps> = ({
           playChatSfx(isRight ? "send" : "receive");
         }
       }
-      if (revealInSync) {
-        window.setTimeout(() => {
-          chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-        }, 30);
-      }
+      window.requestAnimationFrame(() => {
+        const el = previewScrollRef.current;
+        if (el) {
+          el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+        }
+      });
     }
-  }, [viewMode, fullPlaying, revealedBlockIdx, sfxEnabled, revealInSync, project.items, project.voiceCast, roleMap]);
+  }, [viewMode, fullPlaying, revealedBlockIdx, sfxEnabled, project.items, project.voiceCast, roleMap]);
+
+  // Also auto-scroll preview container when switching into preview or adding a new item
+  useEffect(() => {
+    if (viewMode !== "preview") return;
+    window.requestAnimationFrame(() => {
+      const el = previewScrollRef.current;
+      if (el) {
+        el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      }
+    });
+  }, [viewMode, project.items.length]);
 
   const handleSelectSkin = (nextSkin: ChatSkinId) => {
     setSkinId(nextSkin);
     setProject((prev) => ({ ...prev, exportProfile: `dialogue:${nextSkin}` }));
+  };
+
+  const handleOpenScenariosFolder = async () => {
+    try {
+      const dir = await getScenariosDirBridge("wechat-dialogue");
+      if (dir) {
+        await openLocalPathBridge(dir);
+      }
+    } catch (err) {
+      showToast(String(err));
+    }
   };
 
   const handleSave = async () => {
@@ -812,7 +932,22 @@ export const WeChatDialogueStudio: React.FC<WeChatDialogueStudioProps> = ({
       });
       setProject(saved);
       void refreshProjects();
-      showToast(t.chatSavedToast);
+
+      const safeName =
+        saved.title.trim().replace(/[\\/:*?"<>|]/g, "-") || "dialogue-project";
+      const exported = await saveSingleFileWithDialogBridge({
+        fileName: `${safeName}.json`,
+        text: JSON.stringify(saved, null, 2),
+        mime: "application/json;charset=utf-8",
+        filterName: "VoxFoundry Scenario Project",
+        extensions: ["json"],
+      });
+      if (exported) {
+        showToast(`${t.chatSavedToast}: ${exported.fileName}`);
+        if (exported.exportedPath) {
+          void revealInFileManagerBridge(exported.exportedPath);
+        }
+      }
     } finally {
       setSaving(false);
     }
@@ -1042,13 +1177,17 @@ export const WeChatDialogueStudio: React.FC<WeChatDialogueStudioProps> = ({
     }
     if (!res.audioBase64) return;
     const safeName = project.title.trim().replace(/[\\/:*?"<>|]/g, "-") || "dialogue";
-    const savedPath = await exportSingleFileBridge({
+    const saved = await saveSingleFileWithDialogBridge({
       fileName: `${safeName}.mp3`,
       base64: res.audioBase64,
       mime: "audio/mpeg",
-      defaultExportDir,
+      filterName: "MP3 Audio",
+      extensions: ["mp3"],
     });
-    if (savedPath) showToast(`${t.chatExported}: ${safeName}.mp3`);
+    if (saved) {
+      showToast(`${t.chatExported}: ${saved.fileName}`);
+      if (saved.exportedPath) void revealInFileManagerBridge(saved.exportedPath);
+    }
   };
 
   const handleExportSrt = async () => {
@@ -1057,13 +1196,17 @@ export const WeChatDialogueStudio: React.FC<WeChatDialogueStudioProps> = ({
       return;
     }
     const safeName = project.title.trim().replace(/[\\/:*?"<>|]/g, "-") || "dialogue";
-    const savedPath = await exportSingleFileBridge({
+    const saved = await saveSingleFileWithDialogBridge({
       fileName: `${safeName}.srt`,
       text: fullResult.summary.srt,
       mime: "text/plain;charset=utf-8",
-      defaultExportDir,
+      filterName: "SRT Subtitles",
+      extensions: ["srt"],
     });
-    if (savedPath) showToast(`${t.chatExported}: ${safeName}.srt`);
+    if (saved) {
+      showToast(`${t.chatExported}: ${saved.fileName}`);
+      if (saved.exportedPath) void revealInFileManagerBridge(saved.exportedPath);
+    }
   };
 
   const handleExportMp4 = async () => {
@@ -1148,16 +1291,17 @@ export const WeChatDialogueStudio: React.FC<WeChatDialogueStudioProps> = ({
             frames: canvasFrames,
             audioBase64: res.audioBase64,
           });
-          const savedPath = await exportSingleFileBridge({
+          const saved = await saveSingleFileWithDialogBridge({
             fileName: `${safeName}.mp4`,
             base64: mp4Base64,
             mime: "video/mp4",
-            defaultExportDir,
+            filterName: "MP4 Video",
+            extensions: ["mp4"],
           });
-          if (savedPath) {
-            showToast(`${t.chatExported}: ${safeName}.mp4`);
-            if (typeof savedPath === "string") {
-              void revealInFileManagerBridge(savedPath);
+          if (saved) {
+            showToast(`${t.chatExported}: ${saved.fileName}`);
+            if (saved.exportedPath) {
+              void revealInFileManagerBridge(saved.exportedPath);
             }
           }
           return;
@@ -1278,7 +1422,8 @@ export const WeChatDialogueStudio: React.FC<WeChatDialogueStudioProps> = ({
 <style>
   *{box-sizing:border-box;margin:0;padding:0}
   body{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#090a0d;color:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Inter,sans-serif}
-  .frame{width:100%;max-width:${skin.layout === "thread" ? "640px" : "420px"};border-radius:24px;overflow:hidden;border:1px solid rgba(255,255,255,.12);box-shadow:0 24px 60px rgba(0,0,0,.55);background:${skin.stageBg};display:flex;flex-direction:column;max-height:88vh}
+  .frame{width:100%;max-width:${skin.layout === "thread" ? "640px" : "420px"};height:min(760px,88vh);min-height:540px;border-radius:28px;overflow:hidden;border:1px solid rgba(255,255,255,.14);box-shadow:0 24px 60px rgba(0,0,0,.55);background:${skin.stageBg};display:flex;flex-direction:column}
+  .status{padding:10px 22px 4px;background:${skin.headerBg};color:${skin.headerText};font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:space-between}
   .hdr{padding:14px 18px;background:${skin.headerBg};border-bottom:1px solid ${skin.headerBorder};color:${skin.headerText};font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:space-between}
   .msgs{flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:14px}
   .row{display:flex;gap:10px;align-items:flex-start;transition:opacity .25s,transform .25s}
@@ -1298,6 +1443,7 @@ export const WeChatDialogueStudio: React.FC<WeChatDialogueStudioProps> = ({
 </head>
 <body>
 <div class="frame">
+  ${skin.layout === "bubbles" ? `<div class="status"><span>9:41</span><span style="opacity:.7">5G · 100%</span></div>` : ""}
   <div class="hdr"><span>${esc(skin.layout === "thread" ? `# ${project.title}` : project.title)}</span><span style="font-size:11px;opacity:.6">VoxFoundry</span></div>
   <div class="msgs" id="msgs"></div>
   <div class="bar">
@@ -1346,13 +1492,17 @@ seek.oninput = () => { audio.currentTime = Number(seek.value); };
 
     const safeName =
       project.title.trim().replace(/[\\/:*?"<>|]/g, "-") || "dialogue-share";
-    const savedPath = await exportSingleFileBridge({
+    const saved = await saveSingleFileWithDialogBridge({
       fileName: `${safeName}.html`,
       text: html,
       mime: "text/html;charset=utf-8",
-      defaultExportDir,
+      filterName: "Standalone HTML",
+      extensions: ["html"],
     });
-    if (savedPath) showToast(`${t.chatExported}: ${safeName}.html`);
+    if (saved) {
+      showToast(`${t.chatExported}: ${saved.fileName}`);
+      if (saved.exportedPath) void revealInFileManagerBridge(saved.exportedPath);
+    }
   };
 
   const updateCharacter = (id: string, patch: Partial<ScenarioVoiceCast>) => {
@@ -1534,12 +1684,6 @@ seek.oninput = () => { audio.currentTime = Number(seek.value); };
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5" data-no-drag>
-          {toast && (
-            <span className="mr-1 rounded-md bg-emerald-500/15 px-2 py-1 text-[11px] font-medium whitespace-nowrap text-emerald-400">
-              {toast}
-            </span>
-          )}
-
           <button
             type="button"
             onClick={() => void handleSave()}
@@ -1632,6 +1776,16 @@ seek.oninput = () => { audio.currentTime = Number(seek.value); };
         </div>
       </header>
 
+      {/* Floating Center Pill Toast Bubble (never shifts top bar buttons) */}
+      {toast && (
+        <div className="pointer-events-none absolute top-14 left-1/2 z-30 -translate-x-1/2 animate-sheet-up">
+          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-[#0d1814]/90 px-4 py-1.5 text-xs font-medium text-emerald-300 shadow-xl backdrop-blur-md">
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+            <span>{toast}</span>
+          </div>
+        </div>
+      )}
+
       {/* Horizontal Dialogue Project Tabs Bar (above Edit & Preview workspace) */}
       <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-1.5 no-scrollbar">
         {projects.map((p) => {
@@ -1675,6 +1829,16 @@ seek.oninput = () => { audio.currentTime = Number(seek.value); };
         >
           <Plus className="h-3 w-3" />
           <span>{t.chatNewBtn}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => void handleOpenScenariosFolder()}
+          title={locale === "zh-CN" ? "在访达/资源管理器中打开工程目录" : "Open projects folder"}
+          className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-ctrl)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-focus)] hover:text-[var(--text-primary)]"
+        >
+          <FolderOpen className="h-3 w-3" />
+          <span>{locale === "zh-CN" ? "打开工程目录" : "Open Folder"}</span>
         </button>
       </div>
 
@@ -1768,7 +1932,10 @@ seek.oninput = () => { audio.currentTime = Number(seek.value); };
             </div>
 
             {/* Audience Messages (Supports Live WYSIWYG Editing when previewLiveEdit is enabled) */}
-            <div className="flex-1 space-y-3.5 overflow-y-auto px-4 py-4">
+            <div
+              ref={previewScrollRef}
+              className="flex-1 space-y-3.5 overflow-y-auto px-4 py-4"
+            >
               {project.items.map((item, idx) => {
                 const role =
                   (item.roleId && roleMap.get(item.roleId)) ||
@@ -1782,13 +1949,14 @@ seek.oninput = () => { audio.currentTime = Number(seek.value); };
                   (item.label === "right" || (!item.label && roleIdx % 2 === 1));
                 const avatarBg =
                   role?.color || AVATAR_COLORS[roleIdx % AVATAR_COLORS.length];
+                const spokenIdx = itemToBlockIdx.get(idx) ?? idx;
                 const isSpeaking =
-                  activeFullBlockIdx === idx || playingBubbleId === item.id;
+                  activeFullBlockIdx === spokenIdx || playingBubbleId === item.id;
                 const hiddenByReveal =
                   revealInSync &&
                   fullPlaying &&
                   revealedBlockIdx >= 0 &&
-                  idx > revealedBlockIdx;
+                  spokenIdx > revealedBlockIdx;
 
                 if (hiddenByReveal) return null;
 
@@ -1833,15 +2001,24 @@ seek.oninput = () => { audio.currentTime = Number(seek.value); };
                       </span>
                       <div className="flex items-center gap-1.5">
                         {previewLiveEdit && isRight && (
-                          <button
-                            type="button"
-                            onClick={() => void playBubble(item)}
-                            className="rounded-full p-1 opacity-0 transition hover:bg-white/10 group-hover:opacity-100"
-                            style={{ color: skin.mutedText }}
-                            title={t.chatAudition}
-                          >
-                            <Play className="h-3 w-3" />
-                          </button>
+                          loadingBubbleId === item.id ? (
+                            <span
+                              className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px]"
+                              style={{ color: skin.accentColor }}
+                            >
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => void playBubble(item)}
+                              className="rounded-full p-1 opacity-0 transition hover:bg-white/10 group-hover:opacity-100"
+                              style={{ color: skin.mutedText }}
+                              title={t.chatAudition}
+                            >
+                              <Play className="h-3 w-3" />
+                            </button>
+                          )
                         )}
                         <div
                           onClick={() => {
@@ -1888,15 +2065,24 @@ seek.oninput = () => { audio.currentTime = Number(seek.value); };
                           )}
                         </div>
                         {previewLiveEdit && !isRight && (
-                          <button
-                            type="button"
-                            onClick={() => void playBubble(item)}
-                            className="rounded-full p-1 opacity-0 transition hover:bg-white/10 group-hover:opacity-100"
-                            style={{ color: skin.mutedText }}
-                            title={t.chatAudition}
-                          >
-                            <Play className="h-3 w-3" />
-                          </button>
+                          loadingBubbleId === item.id ? (
+                            <span
+                              className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px]"
+                              style={{ color: skin.accentColor }}
+                            >
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => void playBubble(item)}
+                              className="rounded-full p-1 opacity-0 transition hover:bg-white/10 group-hover:opacity-100"
+                              style={{ color: skin.mutedText }}
+                              title={t.chatAudition}
+                            >
+                              <Play className="h-3 w-3" />
+                            </button>
+                          )
                         )}
                       </div>
                     </div>
@@ -2006,7 +2192,17 @@ seek.oninput = () => { audio.currentTime = Number(seek.value); };
               ) : (
                 <Play className="h-3.5 w-3.5" />
               )}
-              <span>{fullPlaying ? "Pause" : t.chatPreviewReplay}</span>
+              <span>
+                {synthesizingFull
+                  ? locale === "zh-CN"
+                    ? "合成中..."
+                    : "Generating..."
+                  : fullPlaying
+                    ? locale === "zh-CN"
+                      ? "暂停"
+                      : "Pause"
+                    : t.chatPreviewReplay}
+              </span>
             </button>
 
             {fullResult?.audioUrl && (
@@ -2325,38 +2521,72 @@ seek.oninput = () => { audio.currentTime = Number(seek.value); };
                       )}
                     </div>
 
-                    <select
-                      value={char.voice}
-                      onChange={(e) =>
-                        updateCharacter(char.id, { voice: e.target.value })
+                    <VoicePickerDropdown
+                      voices={allVoices}
+                      myVoices={myVoices}
+                      onOpenRecordMyVoice={onOpenRecordMyVoice}
+                      favoriteVoices={favoriteVoices}
+                      favoriteVoiceIds={favoriteVoiceIds}
+                      recentVoices={recentVoices}
+                      recommendedVoices={recommendedVoices}
+                      otherVoices={otherVoices}
+                      voiceAliases={voiceAliases}
+                      locale={locale}
+                      selectedVoice={char.voice}
+                      onSelect={(shortName) =>
+                        updateCharacter(char.id, { voice: shortName })
                       }
-                      className="w-full rounded-md border border-[var(--border-ctrl)] bg-[var(--bg-ctrl)] px-2 py-1 text-[11px] text-[var(--text-primary)] outline-none"
-                    >
-                      {!allVoices.some((v) => v.shortName === char.voice) && (
-                        <option value={char.voice}>{char.voice}</option>
-                      )}
-                      {allVoices.slice(0, 120).map((v) => (
-                        <option key={v.shortName} value={v.shortName}>
-                          {v.friendlyName || v.shortName} ({v.locale})
-                        </option>
-                      ))}
-                    </select>
+                      onPreview={onPreviewVoice}
+                      onToggleFavorite={onToggleFavoriteVoice}
+                      loadingPreviewVoice={loadingPreviewVoice}
+                      playingPreviewVoice={playingPreviewVoice}
+                      favoritesLabel={t.favoriteVoicesGroup}
+                      favoritesTabLabel={t.favoriteVoicesFilter}
+                      recentTabLabel={t.voiceTabRecent}
+                      recommendedTabLabel={t.voiceTabRecommended}
+                      allTabLabel={t.voiceTabAll}
+                      emptyFavoritesHint={t.noFavoriteVoicesHint}
+                      starVoiceLabel={t.starVoice}
+                      unstarVoiceLabel={t.unstarVoice}
+                      recentLabel={t.recentVoicesGroup}
+                      recommendedLabel={t.recommendedGroup}
+                      allVoicesLabel={t.allVoicesGroup}
+                      searchPlaceholder={t.voiceSearchPlaceholder}
+                      isDark={isDark}
+                      align="left"
+                      fullWidth
+                    />
 
-                    <div className="flex items-center justify-between gap-2 text-[10px] text-[var(--text-muted)]">
-                      <span>{t.rateLabel}</span>
-                      <select
-                        value={char.rate || "+0%"}
-                        onChange={(e) =>
-                          updateCharacter(char.id, { rate: e.target.value })
-                        }
-                        className="rounded border border-[var(--border-ctrl)] bg-[var(--bg-ctrl)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-primary)]"
-                      >
-                        {RATE_PRESETS.map((r) => (
-                          <option key={r} value={r}>
-                            {r}
-                          </option>
-                        ))}
-                      </select>
+                    <div className="space-y-1">
+                      <span className="text-[10px] text-[var(--text-muted)]">
+                        {t.rateLabel}
+                      </span>
+                      <div className="grid grid-cols-5 gap-1">
+                        {RATE_PRESETS.map((r) => {
+                          const isRateActive = (char.rate || "+0%") === r;
+                          return (
+                            <button
+                              key={r}
+                              type="button"
+                              onClick={() => updateCharacter(char.id, { rate: r })}
+                              className="rounded-md border py-1 font-mono text-[10px] transition"
+                              style={{
+                                backgroundColor: isRateActive
+                                  ? "var(--nav-active-bg)"
+                                  : "var(--bg-ctrl)",
+                                borderColor: isRateActive
+                                  ? "var(--border-focus)"
+                                  : "var(--border-subtle)",
+                                color: isRateActive
+                                  ? "var(--nav-active-text)"
+                                  : "var(--text-secondary)",
+                              }}
+                            >
+                              {r}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
                 );
@@ -2720,14 +2950,15 @@ seek.oninput = () => { audio.currentTime = Number(seek.value); };
                               </p>
                             )}
 
-                            {/* Inline Mini Play + Cached Status Row */}
+                            {/* Inline Mini Play (turns into persistent Loading spinner until done) + Cached Status Row */}
                             <div className="mt-2 flex items-center justify-between gap-3 border-t border-black/10 pt-1.5 text-[10px]">
                               <button
                                 type="button"
+                                disabled={isLoading || synthesizingFull}
                                 onClick={() => void playBubble(item)}
-                                className="inline-flex items-center gap-1 font-medium opacity-85 transition hover:opacity-100"
+                                className="inline-flex items-center gap-1 font-medium opacity-85 transition hover:opacity-100 disabled:opacity-90"
                               >
-                                {isLoading ? (
+                                {isLoading || synthesizingFull ? (
                                   <Loader2 className="h-3 w-3 animate-spin" />
                                 ) : isPlaying ? (
                                   <Pause className="h-3 w-3" />
@@ -2735,13 +2966,17 @@ seek.oninput = () => { audio.currentTime = Number(seek.value); };
                                   <Play className="h-3 w-3" />
                                 )}
                                 <span>
-                                  {cached
-                                    ? `${cached.durationSecs.toFixed(1)}s`
-                                    : t.chatAudition}
+                                  {isLoading || synthesizingFull
+                                    ? locale === "zh-CN"
+                                      ? "合成中..."
+                                      : "Generating..."
+                                    : cached
+                                      ? `${cached.durationSecs.toFixed(1)}s`
+                                      : t.chatAudition}
                                 </span>
                               </button>
 
-                              {cached && (
+                              {cached && !isLoading && !synthesizingFull && (
                                 <span className="inline-flex items-center gap-0.5 opacity-80">
                                   <Check className="h-3 w-3" />
                                   {t.chatCached}

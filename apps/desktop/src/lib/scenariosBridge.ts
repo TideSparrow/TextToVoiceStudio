@@ -121,6 +121,14 @@ export function compileScenarioToMarkdownLocal(
   return lines.join("\n").trim();
 }
 
+export async function getScenariosDirBridge(
+  kind?: string,
+): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<string>("get_scenarios_dir", { kind: kind ?? null });
+}
+
 export async function listScenarioProjects(
   kind?: string,
 ): Promise<ScenarioProjectSummary[]> {

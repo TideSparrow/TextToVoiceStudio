@@ -3,6 +3,24 @@
 All notable changes to **VoxFoundry** (formerly *Text to Voice Studio*) are documented here.
 The GitHub Release workflow automatically reads the matching `## vX.Y.Z` section from this file when publishing a release.
 
+## v1.1.2
+
+### What's Changed
+- **Chat Dialogue Studio Polish & Built-In MP4 Audio Fix**:
+  - Fixed built-in WebCodecs MP4 export audio playback on macOS/QuickTime/iOS by resampling decoded audio to 48kHz stereo via `OfflineAudioContext`, stripping unexpected ADTS headers, and injecting a clean ISO 14496-3 2-byte AAC-LC `AudioSpecificConfig` (`0x11 0x90`) instead of relying on wrapped CoreAudio cookies.
+  - Upgraded the exported 9:16 MP4 frame with an authentic skin-matched bottom chat input bar & Home Indicator, and fixed the exported standalone HTML share page to maintain a full realistic phone height (`height: min(760px, 88vh)`) with status bar regardless of message count.
+  - Upgraded character voice selection in Chat Dialogue Studio to the full `VoicePickerDropdown` (portaled to `document.body` at `360px` width with automatic viewport edge clamping & upward flip so it never clips inside sidebars or modals), and replaced the native rate `<select>` with a 5-step tactile pill bar.
+  - Switched **Save Project**, **Export MP4 / MP3 / SRT**, and **Share HTML** to the native OS "Save As…" dialog with automatic Finder/Explorer file reveal, moved desktop scenario projects to the visible `Documents/VoxFoundry/scenarios/` folder, and added an **Open Folder** button in the project tab bar.
+  - Fixed 60fps playhead sync + reliable inner-container auto-scrolling in Preview Mode so newly added bubbles always appear and scroll into view on time, upgraded status toasts to a floating top-center glass pill, and turned bubble play buttons into persistent loading spinners during synthesis.
+
+### 更新说明
+- **多皮肤聊天对话工坊体验打磨与内置 MP4 音轨修复**：
+  - 彻底修复 macOS / QuickTime / iOS 下内置 WebCodecs 导出 MP4 无声问题：通过 `OfflineAudioContext` 统一重采样为 48kHz 立体声、自动剥离异常 ADTS 头，并强制写入标准 ISO 14496-3 2 字节 AAC-LC `AudioSpecificConfig`（`0x11 0x90`）。
+  - 为导出的 9:16 MP4 画面补齐与当前皮肤一致的底部输入栏与 Home 指示条；修复导出单文件 HTML 分享页在消息较少时机身过矮的问题（固定真实手机比例 `height: min(760px, 88vh)` 并补齐状态栏）。
+  - 角色音色升级为全局同款 `VoicePickerDropdown`（并通过 `createPortal` 挂载至 `document.body`、自动防视口右侧/底部裁切），语速切换升级为 5 档紧凑胶囊按钮组。
+  - **保存工程**、**导出 MP4 / MP3 / SRT** 与 **分享独立网页** 全面接入系统原生「存储为…」目录与文件名选择弹窗并自动在 Finder/资源管理器中定位文件；桌面端工程默认保存目录迁移至可见的 `文稿/VoxFoundry/scenarios/`，顶部 Tab 栏新增「打开工程目录」快捷按钮。
+  - 优化预览模式为 60fps 帧同步 + 内层容器自动滚到底部（解决编辑模式新发消息在预览中未滚动展示的问题），状态提示升级为顶部居中悬浮毛玻璃气泡，气泡播放按钮在合成期间持续显示旋转 Loading 直到完成。
+
 ## v1.1.1
 
 ### What's Changed

@@ -302,6 +302,25 @@ async fn upload_web_bundle_to_s3(
 }
 
 #[tauri::command]
+async fn get_scenarios_dir(
+    app: tauri::AppHandle,
+    kind: Option<String>,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = scenarios::scenarios_root_dir(&app)?;
+        let dir = match kind.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            Some(k) => root.join(scenarios::sanitize_segment(k)),
+            None => root,
+        };
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| format!("Failed to create scenarios directory: {e}"))?;
+        Ok(dir.display().to_string())
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
 async fn list_scenario_projects(
     app: tauri::AppHandle,
     kind: Option<String>,
@@ -2177,6 +2196,7 @@ pub fn run() {
             save_s3_storage_config,
             test_s3_storage_connection,
             upload_web_bundle_to_s3,
+            get_scenarios_dir,
             list_scenario_projects,
             get_scenario_project,
             save_scenario_project,

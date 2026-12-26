@@ -124,6 +124,10 @@ pub fn sanitize_segment(raw: &str) -> String {
 }
 
 pub fn scenarios_root_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    #[cfg(desktop)]
+    if let Ok(doc_dir) = app.path().document_dir() {
+        return Ok(doc_dir.join("VoxFoundry").join("scenarios"));
+    }
     let base = app
         .path()
         .app_data_dir()
