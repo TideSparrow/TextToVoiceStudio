@@ -3,6 +3,7 @@ mod cloud_tts;
 mod local_voice;
 mod quick_read;
 mod s3_storage;
+mod scenarios;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -298,6 +299,74 @@ async fn upload_web_bundle_to_s3(
         return Err("Cloudflare R2 / S3 upload is disabled in Settings.".to_string());
     }
     s3_storage::upload_web_bundle(&config, &input).await
+}
+
+#[tauri::command]
+async fn list_scenario_projects(
+    app: tauri::AppHandle,
+    kind: Option<String>,
+) -> Result<Vec<scenarios::ScenarioProjectSummary>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = scenarios::scenarios_root_dir(&app)?;
+        scenarios::list_projects_in_dir(&root, kind.as_deref())
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+async fn get_scenario_project(
+    app: tauri::AppHandle,
+    kind: String,
+    id: String,
+) -> Result<Option<scenarios::ScenarioProject>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = scenarios::scenarios_root_dir(&app)?;
+        scenarios::get_project_in_dir(&root, &kind, &id)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+async fn save_scenario_project(
+    app: tauri::AppHandle,
+    project: scenarios::ScenarioProject,
+) -> Result<scenarios::ScenarioProject, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = scenarios::scenarios_root_dir(&app)?;
+        scenarios::save_project_in_dir(&root, project)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+async fn delete_scenario_project(
+    app: tauri::AppHandle,
+    kind: String,
+    id: String,
+) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = scenarios::scenarios_root_dir(&app)?;
+        scenarios::delete_project_in_dir(&root, &kind, &id)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+async fn compile_scenario_project(
+    project: scenarios::ScenarioProject,
+    default_voice: String,
+    default_rate: String,
+    default_pitch: String,
+) -> Result<scenarios::CompiledScenarioResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        scenarios::compile_project(&project, &default_voice, &default_rate, &default_pitch)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))
 }
 
 #[tauri::command]
@@ -2079,7 +2148,12 @@ pub fn run() {
             get_s3_storage_config,
             save_s3_storage_config,
             test_s3_storage_connection,
-            upload_web_bundle_to_s3
+            upload_web_bundle_to_s3,
+            list_scenario_projects,
+            get_scenario_project,
+            save_scenario_project,
+            delete_scenario_project,
+            compile_scenario_project
         ])
         .build(tauri::generate_context!())
         .expect("error while building VoxFoundry")

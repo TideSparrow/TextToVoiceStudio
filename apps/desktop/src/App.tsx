@@ -91,6 +91,7 @@ import type {
   S3UploadBundleResult,
 } from "./lib/types";
 import { BatchQueuePanel } from "./components/BatchQueuePanel";
+import { ScenarioCenterPanel } from "./components/ScenarioCenterPanel";
 import { McpHistoryDrawer } from "./components/McpHistoryDrawer";
 import { HelpModal } from "./components/HelpModal";
 import { ThemePickerDropdown } from "./components/ThemePicker";
@@ -163,7 +164,7 @@ import type {
   VoiceInfo,
 } from "./lib/types";
 
-type NavTab = "docs" | "batch" | "voices" | "export";
+type NavTab = "scenarios" | "docs" | "batch" | "voices" | "export";
 
 const SPEEDS = [1, 1.25, 1.5, 1.75, 2];
 const VALID_RATES = new Set(["-20%", "-10%", "+0%", "+15%", "+30%"]);
@@ -1753,6 +1754,21 @@ export default function App() {
     setActiveTab("docs");
   }
 
+  function handleSaveScenarioAsDocument(title: string, markdown: string) {
+    const id = `doc-${Date.now()}`;
+    const next: StudioDocument = {
+      id,
+      title: title.trim() || `Scenario Script ${authoredDocs.length + 1}`,
+      updatedAt: "Just now",
+      kind: "authored",
+      markdown,
+    };
+    setDocs((prev) => [next, ...prev]);
+    setDocLibraryTab("authored");
+    setActiveDocId(id);
+    setActiveTab("docs");
+  }
+
   function scrollTextareaToOffset(
     textarea: HTMLTextAreaElement,
     startOffset: number,
@@ -2421,6 +2437,7 @@ export default function App() {
           <nav className="space-y-0.5 px-2.5 py-3">
             {(
               [
+                { id: "scenarios", label: t.navScenarios, icon: Sparkles },
                 { id: "docs", label: t.navDocs, icon: FileText },
                 { id: "batch", label: t.navBatch, icon: Layers },
                 { id: "voices", label: t.navVoices, icon: Mic },
@@ -3052,6 +3069,20 @@ export default function App() {
 
         {/* Workspace Content */}
         <main className="min-h-0 flex-1 overflow-hidden">
+          {activeTab === "scenarios" && (
+            <div className="flex h-full flex-col overflow-hidden">
+              <ScenarioCenterPanel
+                locale={locale}
+                t={t}
+                isDark={isDark}
+                defaultVoice={selectedVoice}
+                defaultRate={rate}
+                defaultPitch={pitch}
+                onSaveAsDocument={handleSaveScenarioAsDocument}
+              />
+            </div>
+          )}
+
           {activeTab === "docs" && (
             <div className="flex h-full flex-col overflow-hidden">
               {/* Mobile / Portrait Segmented Switcher for Editor vs Live Preview (< lg) */}
@@ -5361,6 +5392,7 @@ export default function App() {
             <nav className="space-y-1 px-2.5 py-2.5">
               {(
                 [
+                  { id: "scenarios", label: t.navScenarios, icon: Sparkles },
                   { id: "docs", label: t.navDocs, icon: FileText },
                   { id: "batch", label: t.navBatch, icon: Layers },
                   { id: "voices", label: t.navVoices, icon: Mic },

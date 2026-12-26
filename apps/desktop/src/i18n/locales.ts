@@ -64,6 +64,25 @@ export const LOCALE_OPTIONS: LocaleOption[] = [
 
 export interface TranslationDict {
   appTagline: string;
+  navScenarios: string;
+  scenarioCenterTitle: string;
+  scenarioCenterSubtitle: string;
+  scenarioCatAll: string;
+  scenarioCatCreation: string;
+  scenarioCatLearning: string;
+  scenarioCatDev: string;
+  scenarioCatFamily: string;
+  scenarioSearchPlaceholder: string;
+  scenarioRecentProjects: string;
+  scenarioBackToHub: string;
+  scenarioNewProject: string;
+  scenarioSaveProject: string;
+  scenarioSaved: string;
+  scenarioSaveAsDoc: string;
+  scenarioAddItem: string;
+  scenarioItemPlaceholder: string;
+  scenarioCompiledPreview: string;
+  scenarioIsolatedHint: string;
   navDocs: string;
   navBatch: string;
   navVoices: string;
@@ -309,6 +328,25 @@ export interface TranslationDict {
 export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
   en: {
     appTagline: "Local-First AI Voice Workstation",
+    navScenarios: "Scenario Center",
+    scenarioCenterTitle: "Scenario Center · Choose Your Studio",
+    scenarioCenterSubtitle: "Each scenario has its own tailored workflow and independent storage — never cluttering My Documents.",
+    scenarioCatAll: "All",
+    scenarioCatCreation: "Content Creation",
+    scenarioCatLearning: "Study & Reading",
+    scenarioCatDev: "Games & Dev",
+    scenarioCatFamily: "Family & Privacy",
+    scenarioSearchPlaceholder: "Search scenarios...",
+    scenarioRecentProjects: "Recent Scenario Projects",
+    scenarioBackToHub: "All Scenarios",
+    scenarioNewProject: "New Project",
+    scenarioSaveProject: "Save Project",
+    scenarioSaved: "Saved to scenarios/",
+    scenarioSaveAsDoc: "Save as Markdown Doc",
+    scenarioAddItem: "Add Segment",
+    scenarioItemPlaceholder: "Enter dialogue, narration, or cue text...",
+    scenarioCompiledPreview: "Compiled Blocks",
+    scenarioIsolatedHint: "Stored independently under scenarios/<kind>/<id>.json and compiled directly into tts-core blocks with SHA-256 caching.",
     navDocs: "Markdown Docs",
     navBatch: "Batch Queue",
     navVoices: "Voice Packs",
@@ -552,6 +590,25 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
   },
   "zh-CN": {
     appTagline: "本地优先 AI 语音工作站",
+    navScenarios: "场景中心",
+    scenarioCenterTitle: "场景中心 · 选择专属工作台",
+    scenarioCenterSubtitle: "每个场景拥有独立适配的界面与导出流，独立存储工程，绝不占用你的「我的文档」列表。",
+    scenarioCatAll: "全部",
+    scenarioCatCreation: "内容创作",
+    scenarioCatLearning: "学习阅读",
+    scenarioCatDev: "游戏与极客",
+    scenarioCatFamily: "家庭隐私",
+    scenarioSearchPlaceholder: "搜索场景...",
+    scenarioRecentProjects: "最近场景工程",
+    scenarioBackToHub: "返回场景中心",
+    scenarioNewProject: "新建示例工程",
+    scenarioSaveProject: "保存场景工程",
+    scenarioSaved: "已保存到 scenarios/",
+    scenarioSaveAsDoc: "另存为普通 Markdown 文档",
+    scenarioAddItem: "添加片段",
+    scenarioItemPlaceholder: "输入台词、口播或旁白内容...",
+    scenarioCompiledPreview: "编译块预览",
+    scenarioIsolatedHint: "工程独立保存在 scenarios/<kind>/<id>.json，无损编译为标准 tts-core 合成块并复用 SHA-256 缓存。",
     navDocs: "Markdown 文档",
     navBatch: "批量队列",
     navVoices: "语音包",
@@ -795,6 +852,25 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
   },
   ja: {
     appTagline: "ローカルファースト AI 音声ワークステーション",
+    navScenarios: "シナリオセンター",
+    scenarioCenterTitle: "シナリオセンター · 専用ワークスペースを選択",
+    scenarioCenterSubtitle: "各シナリオは独立したUIとプロジェクト保存先を持ち、マイドキュメントを汚しません。",
+    scenarioCatAll: "すべて",
+    scenarioCatCreation: "コンテンツ制作",
+    scenarioCatLearning: "学習・読書",
+    scenarioCatDev: "ゲーム・開発",
+    scenarioCatFamily: "家族・プライバシー",
+    scenarioSearchPlaceholder: "シナリオを検索...",
+    scenarioRecentProjects: "最近のシナリオプロジェクト",
+    scenarioBackToHub: "シナリオ一覧へ",
+    scenarioNewProject: "新規プロジェクト",
+    scenarioSaveProject: "プロジェクトを保存",
+    scenarioSaved: "scenarios/ に保存しました",
+    scenarioSaveAsDoc: "Markdown文書として保存",
+    scenarioAddItem: "セグメントを追加",
+    scenarioItemPlaceholder: "セリフやナレーションを入力...",
+    scenarioCompiledPreview: "コンパイル済みブロック",
+    scenarioIsolatedHint: "scenarios/<kind>/<id>.json に独立保存され、SHA-256 キャッシュ対応の合成ブロックへ直接変換されます。",
     navDocs: "Markdown 文書",
     navBatch: "バッチキュー",
     navVoices: "音声パック",
@@ -1038,6 +1114,25 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
   },
   ko: {
     appTagline: "로컬 우선 AI 음성 워크스테이션",
+    navScenarios: "시나리오 센터",
+    scenarioCenterTitle: "시나리오 센터 · 전용 워크스페이스 선택",
+    scenarioCenterSubtitle: "각 시나리오는 독립된 작업 공간과 저장소를 사용하며 내 문서 목록을 어지럽히지 않습니다.",
+    scenarioCatAll: "전체",
+    scenarioCatCreation: "콘텐츠 제작",
+    scenarioCatLearning: "학습 및 읽기",
+    scenarioCatDev: "게임 및 개발",
+    scenarioCatFamily: "가족 및 프라이버시",
+    scenarioSearchPlaceholder: "시나리오 검색...",
+    scenarioRecentProjects: "최근 시나리오 프로젝트",
+    scenarioBackToHub: "시나리오 센터로",
+    scenarioNewProject: "새 프로젝트",
+    scenarioSaveProject: "프로젝트 저장",
+    scenarioSaved: "scenarios/에 저장됨",
+    scenarioSaveAsDoc: "Markdown 문서로 저장",
+    scenarioAddItem: "항목 추가",
+    scenarioItemPlaceholder: "대사나 내레이션 텍스트를 입력하세요...",
+    scenarioCompiledPreview: "컴파일된 블록",
+    scenarioIsolatedHint: "scenarios/<kind>/<id>.json에 독립 저장되며 SHA-256 캐시를 사용하는 표준 합성 블록으로 컴파일됩니다.",
     navDocs: "Markdown 문서",
     navBatch: "배치 큐",
     navVoices: "보이스 팩",
@@ -1281,6 +1376,25 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
   },
   es: {
     appTagline: "Estación de voz IA local-first",
+    navScenarios: "Centro de Escenarios",
+    scenarioCenterTitle: "Centro de Escenarios · Elige tu Estudio",
+    scenarioCenterSubtitle: "Cada escenario tiene su propia interfaz y almacenamiento independiente sin mezclar con Mis Documentos.",
+    scenarioCatAll: "Todos",
+    scenarioCatCreation: "Creación",
+    scenarioCatLearning: "Estudio y Lectura",
+    scenarioCatDev: "Juegos y Dev",
+    scenarioCatFamily: "Familia y Privacidad",
+    scenarioSearchPlaceholder: "Buscar escenarios...",
+    scenarioRecentProjects: "Proyectos Recientes",
+    scenarioBackToHub: "Todos los Escenarios",
+    scenarioNewProject: "Nuevo Proyecto",
+    scenarioSaveProject: "Guardar Proyecto",
+    scenarioSaved: "Guardado en scenarios/",
+    scenarioSaveAsDoc: "Guardar como Markdown",
+    scenarioAddItem: "Añadir Segmento",
+    scenarioItemPlaceholder: "Escribe diálogo o narración...",
+    scenarioCompiledPreview: "Bloques Compilados",
+    scenarioIsolatedHint: "Guardado de forma independiente en scenarios/<kind>/<id>.json y compilado a bloques tts-core con caché SHA-256.",
     navDocs: "Docs Markdown",
     navBatch: "Cola por lotes",
     navVoices: "Voces",
@@ -1524,6 +1638,25 @@ export const TRANSLATIONS: Record<LocaleCode, TranslationDict> = {
   },
   fr: {
     appTagline: "Station vocale IA locale-first",
+    navScenarios: "Centre de Scénarios",
+    scenarioCenterTitle: "Centre de Scénarios · Choisissez votre Studio",
+    scenarioCenterSubtitle: "Chaque scénario dispose de son propre espace et stockage indépendant, sans encombrer Mes Documents.",
+    scenarioCatAll: "Tous",
+    scenarioCatCreation: "Création",
+    scenarioCatLearning: "Étude & Lecture",
+    scenarioCatDev: "Jeux & Dev",
+    scenarioCatFamily: "Famille & Privé",
+    scenarioSearchPlaceholder: "Rechercher un scénario...",
+    scenarioRecentProjects: "Projets Récents",
+    scenarioBackToHub: "Tous les Scénarios",
+    scenarioNewProject: "Nouveau Projet",
+    scenarioSaveProject: "Enregistrer",
+    scenarioSaved: "Enregistré dans scenarios/",
+    scenarioSaveAsDoc: "Enregistrer en Markdown",
+    scenarioAddItem: "Ajouter un Segment",
+    scenarioItemPlaceholder: "Saisissez un dialogue ou une narration...",
+    scenarioCompiledPreview: "Blocs Compilés",
+    scenarioIsolatedHint: "Stocké indépendamment dans scenarios/<kind>/<id>.json et compilé en blocs tts-core avec cache SHA-256.",
     navDocs: "Docs Markdown",
     navBatch: "File par lots",
     navVoices: "Voix neuronales",
