@@ -103,7 +103,6 @@ export function compileScenarioToMarkdownLocal(
 ): string {
   const castMap = new Map(project.voiceCast.map((c) => [c.id, c]));
   const lines: string[] = [];
-  let currentVoice = defaultVoice;
 
   for (const item of project.items) {
     const trimmed = item.text.trim();
@@ -111,10 +110,7 @@ export function compileScenarioToMarkdownLocal(
     const role = item.roleId ? castMap.get(item.roleId) : undefined;
     const itemVoice = (item.voice && item.voice.trim()) || role?.voice || defaultVoice;
 
-    if (itemVoice !== currentVoice) {
-      lines.push(`<!-- voice: ${itemVoice.trim()} -->`);
-      currentVoice = itemVoice;
-    }
+    lines.push(`<!-- voice: ${itemVoice.trim()} -->`);
     if (item.pauseBeforeMs > 0) {
       lines.push(`<!-- pause: ${item.pauseBeforeMs}ms -->`);
     }
@@ -236,4 +232,29 @@ export async function compileScenarioProject(
       };
     });
   return { markdown, blocks };
+}
+
+export interface DialogueMp4Frame {
+  pngBase64: string;
+  durationSecs: number;
+}
+
+export async function exportDialogueMp4Bridge(params: {
+  fileName: string;
+  frames: DialogueMp4Frame[];
+  audioBase64: string;
+  defaultExportDir?: string;
+}): Promise<string> {
+  if (!isTauriRuntime()) {
+    throw new Error("MP4 export requires the VoxFoundry desktop app.");
+  }
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<string>("export_dialogue_mp4", {
+    input: {
+      fileName: params.fileName,
+      frames: params.frames,
+      audioBase64: params.audioBase64,
+      defaultExportDir: params.defaultExportDir ?? null,
+    },
+  });
 }

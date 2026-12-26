@@ -11,7 +11,6 @@ import {
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import {
-  ArrowLeft,
   ArrowRightCircle,
   AudioLines,
   Check,
@@ -93,6 +92,7 @@ import type {
 } from "./lib/types";
 import { BatchQueuePanel } from "./components/BatchQueuePanel";
 import { ScenarioCenterPanel } from "./components/ScenarioCenterPanel";
+import { WeChatDialogueStudio } from "./components/WeChatDialogueStudio";
 import type { ScenarioDefinition } from "./lib/scenarioCatalog";
 import { McpHistoryDrawer } from "./components/McpHistoryDrawer";
 import { HelpModal } from "./components/HelpModal";
@@ -347,11 +347,23 @@ export default function App() {
   const [isDragOver, setIsDragOver] = useState<boolean>(false);
 
   const [activeTab, setActiveTab] = useState<NavTab>("docs");
-  // Standalone secondary full-page route for an opened Scenario Studio (hides main docs sidebar & chrome)
+  // Standalone modal studio route for an opened Scenario Studio
   const [activeScenarioRoute, setActiveScenarioRoute] = useState<{
     def: ScenarioDefinition;
     projectId?: string;
   } | null>(null);
+  const [closingScenarioModal, setClosingScenarioModal] = useState(false);
+
+  const closeScenarioModalSmoothly = useCallback(() => {
+    setClosingScenarioModal((prev) => {
+      if (prev) return prev;
+      window.setTimeout(() => {
+        setActiveScenarioRoute(null);
+        setClosingScenarioModal(false);
+      }, 180);
+      return true;
+    });
+  }, []);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [mcpHistoryOpen, setMcpHistoryOpen] = useState<boolean>(false);
   const [mcpHistoryCount, setMcpHistoryCount] = useState<number>(0);
@@ -1761,6 +1773,22 @@ export default function App() {
     setActiveTab("docs");
   }
 
+  function handleSaveScenarioAsDocument(title: string, markdown: string) {
+    const id = `doc-${Date.now()}`;
+    const next: StudioDocument = {
+      id,
+      title: title.trim() || `Scenario Script ${authoredDocs.length + 1}`,
+      updatedAt: "Just now",
+      kind: "authored",
+      markdown,
+    };
+    setDocs((prev) => [next, ...prev]);
+    setDocLibraryTab("authored");
+    setActiveDocId(id);
+    setActiveScenarioRoute(null);
+    setActiveTab("docs");
+  }
+
   function scrollTextareaToOffset(
     textarea: HTMLTextAreaElement,
     startOffset: number,
@@ -2369,50 +2397,6 @@ export default function App() {
   const panelBg = "bg-[var(--bg-panel)]";
   const controlCls =
     "rounded-lg border border-[var(--border-ctrl)] bg-[var(--bg-ctrl)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] outline-none transition hover:border-[var(--border-focus)] focus:border-[var(--border-focus)]";
-
-  // Standalone full-screen secondary page when an approved Scenario Studio is open
-  if (activeScenarioRoute) {
-    return (
-      <div className="relative flex h-dvh w-screen flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-        <header
-          onMouseDown={handleWindowDragMouseDown}
-          className={`flex shrink-0 select-none items-center justify-between gap-3 border-b ${softBorder} bg-[var(--bg-sidebar)] px-4 py-2.5 ${
-            inTauri ? "pl-20" : ""
-          }`}
-        >
-          <div className="flex min-w-0 items-center gap-3" data-no-drag>
-            <button
-              type="button"
-              onClick={() => setActiveScenarioRoute(null)}
-              className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition hover:bg-[var(--bg-hover)]"
-              style={{
-                borderColor: "var(--border-ctrl)",
-                color: "var(--text-secondary)",
-              }}
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              {t.navScenarios}
-            </button>
-            <span
-              className="rounded-full px-2.5 py-0.5 text-xs font-semibold"
-              style={{
-                backgroundColor: "var(--badge-bg)",
-                color: activeScenarioRoute.def.accent,
-              }}
-            >
-              {activeScenarioRoute.def.titles[locale]}
-            </span>
-          </div>
-          <div className="text-[11px] text-[var(--text-muted)]">
-            {activeScenarioRoute.def.subtitles[locale]}
-          </div>
-        </header>
-        <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          {/* Each approved scenario mounts its own Purpose-Built Studio here */}
-        </main>
-      </div>
-    );
-  }
 
   return (
     <div
@@ -6285,6 +6269,46 @@ export default function App() {
             <Coffee className="h-3.5 w-3.5" />
             <span>{t.supportProject}</span>
           </button>
+        </div>
+      )}
+
+      {/* Scenario Studio Modal Window Overlay */}
+      {activeScenarioRoute && (
+        <div
+          className={`fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 backdrop-blur-sm sm:p-5 md:p-7 ${
+            closingScenarioModal
+              ? "animate-scenario-backdrop-out"
+              : "animate-scenario-backdrop-in"
+          }`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              closeScenarioModalSmoothly();
+            }
+          }}
+        >
+          <div
+            className={`flex h-full w-full max-w-[1380px] flex-col overflow-hidden rounded-2xl border border-[var(--border-ctrl)] bg-[var(--bg-canvas)] shadow-2xl ${
+              closingScenarioModal
+                ? "animate-scenario-modal-out"
+                : "animate-scenario-modal-in"
+            }`}
+          >
+            {activeScenarioRoute.def.kind === "wechat-dialogue" && (
+              <WeChatDialogueStudio
+                locale={locale}
+                t={t}
+                inTauri={inTauri}
+                allVoices={allVoices}
+                defaultVoice={selectedVoice}
+                defaultRate={rate}
+                defaultPitch={pitch}
+                defaultExportDir={defaultExportDir || undefined}
+                initialProjectId={activeScenarioRoute.projectId}
+                onBack={closeScenarioModalSmoothly}
+                onSaveAsDocument={handleSaveScenarioAsDocument}
+              />
+            )}
+          </div>
         </div>
       )}
     </div>

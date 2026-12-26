@@ -3,6 +3,30 @@
 All notable changes to **VoxFoundry** (formerly *Text to Voice Studio*) are documented here.
 The GitHub Release workflow automatically reads the matching `## vX.Y.Z` section from this file when publishing a release.
 
+## v1.1.1
+
+### What's Changed
+- **Scenario 1 · Multi-Skin Chat Dialogue Studio (`WeChatDialogueStudio`)**:
+  - Launched VoxFoundry's first Purpose-Built Scenario Studio inside a smooth spring-animated **Modal Studio Window** (with visual preview cards in Scenario Center, placed cleanly below **Markdown Docs** in the sidebar).
+  - Included **6 authentic chat skins & color palettes** (**WeChat Dark**, **WeChat Light**, **iMessage**, **QQ Classic**, **Slack Thread**, **Discord Voice**) with one-click live switching, customizable character voice cast (supporting Edge 310+ neural voices, offline local voice cloning, and BYOK cloud providers), per-character speech rates, and adjustable turn pauses.
+  - Added both a **Horizontal Project Tab Bar** and a dedicated searchable **WeChat-style Conversation List**, inline double-click bubble editing, single-bubble instant audition with SHA-256 caching, and zero-dependency Web Audio **send / receive sound effects** (with mute toggle).
+  - Added **Final Preview Mode** with a realistic phone/channel device frame, monotonic bubble-by-bubble progressive reveal synced to playback (zero flicker across pauses), and optional **WYSIWYG Live Edit inside Preview**.
+  - Added **100% Built-in 9:16 HD MP4 Export** (powered by WebCodecs H.264 + AAC & lightweight `mp4-muxer`, zero external FFmpeg required), **One-Click Shareable Standalone Offline HTML** export, **Copy Script**, **MP3 / SRT** export, and **Save as Markdown Doc**.
+- **Desktop Ergonomics & Compiler Fixes**:
+  - Increased default desktop window size to `1560 × 940` to prevent toolbar wrapping on widescreen displays.
+  - Fixed `scenarios.rs` Markdown compilation to emit explicit per-block `<!-- voice: ... -->` directives matching `tts-core`'s per-block parser semantics so multi-speaker dialogue synthesis never falls back to stale main-editor voices.
+
+### 更新说明
+- **场景 1 · 多皮肤聊天对话工坊（`WeChatDialogueStudio`）正式上线**：
+  - 将场景中心移至左侧导航「Markdown 文档」下方，上线带视觉预览图的场景卡片，点击后以双向丝滑过渡动效的 **大尺寸独立弹窗** 打开专属工作台。
+  - 内置 **6 套真实聊天场景与配色皮肤**（微信深色 / 微信浅色 / iMessage 蓝 / QQ 经典蓝 / Slack 职场群 / Discord 频道），支持自由增删角色、绑定全引擎音色（Edge / 本地离线克隆 / BYOK 云端）、独立语速与句间停顿。
+  - 提供 **顶部横向工程 Tab 栏** + **左侧微信风格独立会话列表（支持搜索）**、单条气泡即时试听与 SHA-256 缓存标记、零依赖 Web Audio **发送/接收提示音效**（可一键静音）。
+  - 上线 **「最终效果预览」** 模式：提供逼真手机/频道成品框、随音频单调递增逐条弹出高亮（停顿间隙零闪烁），并支持在预览框内直接点击改字与发消息的 **即时渲染编辑**。
+  - 支持 **100% 软件内置 9:16 高清 MP4 导出**（基于 WebCodecs H.264 + AAC 与轻量 `mp4-muxer`，无需用户本机安装 FFmpeg）、**一键导出单文件离线 HTML 分享页**、复制对话文案、导出 MP3 / SRT 及另存为普通文档。
+- **桌面端体验与编译修复**：
+  - 调大默认主窗体尺寸至 `1560 × 940`，减少工具栏换行。
+  - 修复 `scenarios.rs` 编译为 Markdown 时每条对话均显式输出 `<!-- voice: ... -->` 指令，彻底解决多角色整段合成回落到主界面旧音色的问题。
+
 ## v1.1.0
 
 ### What's Changed

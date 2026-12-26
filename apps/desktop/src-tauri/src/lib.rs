@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use serde::{Deserialize, Serialize};
-use tauri::{Emitter, State};
+use tauri::{Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 #[cfg(desktop)]
 use tokio::io::AsyncWriteExt;
@@ -367,6 +367,34 @@ async fn compile_scenario_project(
     })
     .await
     .map_err(|e| format!("Task join error: {e}"))
+}
+
+#[tauri::command]
+async fn export_dialogue_mp4(
+    app: tauri::AppHandle,
+    input: scenarios::ExportDialogueMp4Input,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let base_dir = input
+            .default_export_dir
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| app.path().download_dir().ok())
+            .or_else(|| app.path().desktop_dir().ok())
+            .ok_or_else(|| "Could not determine export folder.".to_string())?;
+        let safe_name = scenarios::sanitize_segment(
+            input
+                .file_name
+                .strip_suffix(".mp4")
+                .unwrap_or(&input.file_name),
+        );
+        let output_path = base_dir.join(format!("{safe_name}.mp4"));
+        scenarios::export_dialogue_mp4_to_path(&output_path, &input.frames, &input.audio_base64)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
 }
 
 #[tauri::command]
@@ -2153,7 +2181,8 @@ pub fn run() {
             get_scenario_project,
             save_scenario_project,
             delete_scenario_project,
-            compile_scenario_project
+            compile_scenario_project,
+            export_dialogue_mp4
         ])
         .build(tauri::generate_context!())
         .expect("error while building VoxFoundry")

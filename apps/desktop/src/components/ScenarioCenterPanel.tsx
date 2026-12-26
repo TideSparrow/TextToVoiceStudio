@@ -249,8 +249,8 @@ export const ScenarioCenterPanel: React.FC<ScenarioCenterPanelProps> = ({
               </section>
             )}
 
-            {/* Approved Ready Scenario Cards */}
-            <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {/* Approved Ready Scenario Cards with Rich Visual Previews */}
+            <section className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {filteredScenarios.map((def) => {
                 const savedCount = projects.filter((p) => p.kind === def.kind).length;
                 return (
@@ -258,31 +258,101 @@ export const ScenarioCenterPanel: React.FC<ScenarioCenterPanelProps> = ({
                     key={def.kind}
                     type="button"
                     onClick={() => onOpenScenario?.(def)}
-                    className="group flex flex-col justify-between rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:border-[var(--border-focus)]"
+                    className="group flex flex-col overflow-hidden rounded-2xl border text-left transition duration-200 hover:-translate-y-0.5 hover:border-[var(--border-focus)] hover:shadow-lg"
                     style={{
                       backgroundColor: "var(--bg-panel)",
                       borderColor: "var(--border-subtle)",
                     }}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-                        {def.titles[locale]}
-                      </h3>
-                      {savedCount > 0 && (
-                        <span
-                          className="rounded-full px-2 py-0.5 font-mono text-[10px] font-medium"
-                          style={{
-                            backgroundColor: "var(--badge-bg)",
-                            color: "var(--badge-text)",
-                          }}
-                        >
-                          {savedCount}
-                        </span>
+                    {/* Visual Preview Banner */}
+                    <div
+                      className="relative flex h-40 w-full flex-col justify-between overflow-hidden border-b p-4"
+                      style={{
+                        background:
+                          def.kind === "wechat-dialogue"
+                            ? "radial-gradient(circle at 80% 20%, rgba(42,174,103,0.18), transparent 55%), linear-gradient(160deg, #121417 0%, #181b20 100%)"
+                            : "var(--bg-ctrl)",
+                        borderColor: "var(--border-subtle)",
+                      }}
+                    >
+                      {def.kind === "wechat-dialogue" ? (
+                        <>
+                          {/* Top mini skin dots */}
+                          <div className="flex items-center justify-between">
+                            <span className="rounded-full bg-white/8 px-2 py-0.5 text-[10px] font-medium text-zinc-300">
+                              6 Skins
+                            </span>
+                            <div className="flex items-center gap-1">
+                              {["#2aae67", "#95ec69", "#007aff", "#12b7f5", "#36c5f0", "#5865f2"].map(
+                                (c) => (
+                                  <span
+                                    key={c}
+                                    className="h-2.5 w-2.5 rounded-full border border-black/30"
+                                    style={{ backgroundColor: c }}
+                                  />
+                                ),
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Mini Chat Bubbles Preview */}
+                          <div className="space-y-2">
+                            <div className="flex items-center gap-2">
+                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-blue-500 text-[10px] font-bold text-white">
+                                A
+                              </span>
+                              <div className="rounded-lg bg-[#2c2c2c] px-2.5 py-1.5 text-[11px] text-zinc-200 shadow-xs">
+                                {locale === "zh-CN"
+                                  ? "试试微信和 iMessage 配色？"
+                                  : "Try WeChat & iMessage skins?"}
+                              </div>
+                            </div>
+                            <div className="flex flex-row-reverse items-center gap-2">
+                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#2aae67] text-[10px] font-bold text-white">
+                                B
+                              </span>
+                              <div className="flex items-center gap-1.5 rounded-lg bg-[#2aae67] px-2.5 py-1.5 text-[11px] font-medium text-[#051b0e] shadow-xs">
+                                <span>▶</span>
+                                <span>
+                                  {locale === "zh-CN"
+                                    ? "还能一键预览和分享！"
+                                    : "Live preview & 1-click share!"}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="flex h-full items-center justify-center text-xs text-[var(--text-muted)]">
+                          <Sparkles className="h-6 w-6 opacity-50" />
+                        </div>
                       )}
                     </div>
-                    <p className="mt-1.5 text-xs text-[var(--text-muted)]">
-                      {def.subtitles[locale]}
-                    </p>
+
+                    {/* Card Meta */}
+                    <div className="flex flex-1 flex-col justify-between p-4">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                            {def.titles[locale]}
+                          </h3>
+                          {savedCount > 0 && (
+                            <span
+                              className="rounded-full px-2 py-0.5 font-mono text-[10px] font-medium"
+                              style={{
+                                backgroundColor: "var(--badge-bg)",
+                                color: "var(--badge-text)",
+                              }}
+                            >
+                              {savedCount}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-muted)]">
+                          {def.subtitles[locale]}
+                        </p>
+                      </div>
+                    </div>
                   </button>
                 );
               })}

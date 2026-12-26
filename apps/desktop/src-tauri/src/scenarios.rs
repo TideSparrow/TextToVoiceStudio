@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 use tts_core::parser::{compute_block_hash, parse_markdown_blocks, BlockKind, DocumentBlock, ParseOptions};
@@ -266,7 +267,6 @@ pub fn compile_project_to_markdown(
         .collect();
 
     let mut out = String::new();
-    let mut current_voice = default_voice.to_string();
 
     for item in &project.items {
         let trimmed = item.text.trim();
@@ -282,10 +282,8 @@ pub fn compile_project_to_markdown(
             .or_else(|| role.map(|r| r.voice.as_str()))
             .unwrap_or(default_voice);
 
-        if item_voice != current_voice {
-            out.push_str(&format!("<!-- voice: {} -->\n", item_voice.trim()));
-            current_voice = item_voice.to_string();
-        }
+        // Always emit per-block voice directive because `parse_markdown_blocks` consumes `pending_voice` per block.
+        out.push_str(&format!("<!-- voice: {} -->\n", item_voice.trim()));
         if item.pause_before_ms > 0 {
             out.push_str(&format!("<!-- pause: {}ms -->\n", item.pause_before_ms));
         }
@@ -366,6 +364,155 @@ pub fn compile_project(
     }
 
     CompiledScenarioResult { markdown, blocks }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DialogueMp4Frame {
+    pub png_base64: String,
+    pub duration_secs: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportDialogueMp4Input {
+    pub file_name: String,
+    pub frames: Vec<DialogueMp4Frame>,
+    pub audio_base64: String,
+    #[serde(default)]
+    pub default_export_dir: Option<String>,
+}
+
+fn find_ffmpeg_bin() -> Option<PathBuf> {
+    let candidates = [
+        PathBuf::from("ffmpeg"),
+        PathBuf::from("/opt/homebrew/bin/ffmpeg"),
+        PathBuf::from("/usr/local/bin/ffmpeg"),
+        PathBuf::from("/usr/bin/ffmpeg"),
+    ];
+    for cand in candidates {
+        if cand.is_absolute() && cand.is_file() {
+            return Some(cand);
+        }
+        if !cand.is_absolute() {
+            if let Ok(out) = std::process::Command::new(&cand).arg("-version").output() {
+                if out.status.success() {
+                    return Some(cand);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Exports a 9:16 H.264 + AAC MP4 video from rendered chat keyframe PNGs and MP3 audio via local `ffmpeg`.
+pub fn export_dialogue_mp4_to_path(
+    output_path: &Path,
+    frames: &[DialogueMp4Frame],
+    audio_base64: &str,
+) -> Result<String, String> {
+    if frames.is_empty() {
+        return Err("No frames provided for MP4 export.".to_string());
+    }
+    let ffmpeg = find_ffmpeg_bin().ok_or_else(|| {
+        "FFmpeg not found. Install it first (macOS: `brew install ffmpeg`, Windows: `winget install Gyan.FFmpeg`).".to_string()
+    })?;
+
+    let tmp_dir = std::env::temp_dir().join(format!(
+        "voxfoundry-mp4-{}",
+        uuid::Uuid::new_v4().simple()
+    ));
+    std::fs::create_dir_all(&tmp_dir)
+        .map_err(|e| format!("Failed to create temp directory: {e}"))?;
+
+    let result = (|| -> Result<String, String> {
+        let clean_audio = audio_base64
+            .split_once(',')
+            .map(|(_, b)| b)
+            .unwrap_or(audio_base64);
+        let audio_bytes = BASE64
+            .decode(clean_audio.trim())
+            .map_err(|e| format!("Invalid MP3 base64: {e}"))?;
+        let audio_path = tmp_dir.join("audio.mp3");
+        std::fs::write(&audio_path, &audio_bytes)
+            .map_err(|e| format!("Failed to write temp MP3: {e}"))?;
+
+        let mut concat_script = String::new();
+        let mut last_frame_name = String::new();
+        for (i, frame) in frames.iter().enumerate() {
+            let clean_png = frame
+                .png_base64
+                .split_once(',')
+                .map(|(_, b)| b)
+                .unwrap_or(&frame.png_base64);
+            let png_bytes = BASE64
+                .decode(clean_png.trim())
+                .map_err(|e| format!("Invalid PNG frame {i}: {e}"))?;
+            let fname = format!("frame_{i:04}.png");
+            std::fs::write(tmp_dir.join(&fname), &png_bytes)
+                .map_err(|e| format!("Failed to write frame {i}: {e}"))?;
+            let dur = frame.duration_secs.max(0.1);
+            concat_script.push_str(&format!("file '{fname}'\nduration {dur:.3}\n"));
+            last_frame_name = fname;
+        }
+        // FFmpeg concat demuxer requires repeating the final file entry so its duration is respected.
+        if !last_frame_name.is_empty() {
+            concat_script.push_str(&format!("file '{last_frame_name}'\n"));
+        }
+
+        let list_path = tmp_dir.join("frames.txt");
+        std::fs::write(&list_path, &concat_script)
+            .map_err(|e| format!("Failed to write FFmpeg concat list: {e}"))?;
+
+        if let Some(parent) = output_path.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed to create export directory: {e}"))?;
+        }
+
+        let output = std::process::Command::new(&ffmpeg)
+            .args([
+                "-y",
+                "-f",
+                "concat",
+                "-safe",
+                "0",
+                "-i",
+                list_path.to_str().unwrap_or("frames.txt"),
+                "-i",
+                audio_path.to_str().unwrap_or("audio.mp3"),
+                "-vf",
+                "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-pix_fmt",
+                "yuv420p",
+                "-r",
+                "30",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "192k",
+                "-shortest",
+                "-movflags",
+                "+faststart",
+                output_path.to_str().unwrap_or("output.mp4"),
+            ])
+            .output()
+            .map_err(|e| format!("Failed to launch FFmpeg: {e}"))?;
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let tail: String = stderr.chars().rev().take(400).collect::<String>().chars().rev().collect();
+            return Err(format!("FFmpeg failed: {tail}"));
+        }
+
+        Ok(output_path.display().to_string())
+    })();
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+    result
 }
 
 #[cfg(test)]

@@ -243,6 +243,62 @@
   animation: drawer-slide-in 0.2s ease-out both;
 }
 
+@keyframes scenario-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes scenario-backdrop-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes scenario-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.972);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes scenario-modal-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(10px) scale(0.978);
+  }
+}
+
+.animate-scenario-backdrop-in {
+  animation: scenario-backdrop-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-scenario-backdrop-out {
+  animation: scenario-backdrop-out 0.18s ease-in both;
+}
+
+.animate-scenario-modal-in {
+  animation: scenario-modal-in 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-scenario-modal-out {
+  animation: scenario-modal-out 0.18s ease-in both;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
