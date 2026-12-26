@@ -11,6 +11,7 @@ import {
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import {
+  ArrowLeft,
   ArrowRightCircle,
   AudioLines,
   Check,
@@ -92,6 +93,7 @@ import type {
 } from "./lib/types";
 import { BatchQueuePanel } from "./components/BatchQueuePanel";
 import { ScenarioCenterPanel } from "./components/ScenarioCenterPanel";
+import type { ScenarioDefinition } from "./lib/scenarioCatalog";
 import { McpHistoryDrawer } from "./components/McpHistoryDrawer";
 import { HelpModal } from "./components/HelpModal";
 import { ThemePickerDropdown } from "./components/ThemePicker";
@@ -345,6 +347,11 @@ export default function App() {
   const [isDragOver, setIsDragOver] = useState<boolean>(false);
 
   const [activeTab, setActiveTab] = useState<NavTab>("docs");
+  // Standalone secondary full-page route for an opened Scenario Studio (hides main docs sidebar & chrome)
+  const [activeScenarioRoute, setActiveScenarioRoute] = useState<{
+    def: ScenarioDefinition;
+    projectId?: string;
+  } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [mcpHistoryOpen, setMcpHistoryOpen] = useState<boolean>(false);
   const [mcpHistoryCount, setMcpHistoryCount] = useState<number>(0);
@@ -1754,21 +1761,6 @@ export default function App() {
     setActiveTab("docs");
   }
 
-  function handleSaveScenarioAsDocument(title: string, markdown: string) {
-    const id = `doc-${Date.now()}`;
-    const next: StudioDocument = {
-      id,
-      title: title.trim() || `Scenario Script ${authoredDocs.length + 1}`,
-      updatedAt: "Just now",
-      kind: "authored",
-      markdown,
-    };
-    setDocs((prev) => [next, ...prev]);
-    setDocLibraryTab("authored");
-    setActiveDocId(id);
-    setActiveTab("docs");
-  }
-
   function scrollTextareaToOffset(
     textarea: HTMLTextAreaElement,
     startOffset: number,
@@ -2378,6 +2370,50 @@ export default function App() {
   const controlCls =
     "rounded-lg border border-[var(--border-ctrl)] bg-[var(--bg-ctrl)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] outline-none transition hover:border-[var(--border-focus)] focus:border-[var(--border-focus)]";
 
+  // Standalone full-screen secondary page when an approved Scenario Studio is open
+  if (activeScenarioRoute) {
+    return (
+      <div className="relative flex h-dvh w-screen flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+        <header
+          onMouseDown={handleWindowDragMouseDown}
+          className={`flex shrink-0 select-none items-center justify-between gap-3 border-b ${softBorder} bg-[var(--bg-sidebar)] px-4 py-2.5 ${
+            inTauri ? "pl-20" : ""
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-3" data-no-drag>
+            <button
+              type="button"
+              onClick={() => setActiveScenarioRoute(null)}
+              className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition hover:bg-[var(--bg-hover)]"
+              style={{
+                borderColor: "var(--border-ctrl)",
+                color: "var(--text-secondary)",
+              }}
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              {t.navScenarios}
+            </button>
+            <span
+              className="rounded-full px-2.5 py-0.5 text-xs font-semibold"
+              style={{
+                backgroundColor: "var(--badge-bg)",
+                color: activeScenarioRoute.def.accent,
+              }}
+            >
+              {activeScenarioRoute.def.titles[locale]}
+            </span>
+          </div>
+          <div className="text-[11px] text-[var(--text-muted)]">
+            {activeScenarioRoute.def.subtitles[locale]}
+          </div>
+        </header>
+        <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          {/* Each approved scenario mounts its own Purpose-Built Studio here */}
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div
       onDragOver={handleHtmlDragOver}
@@ -2437,8 +2473,8 @@ export default function App() {
           <nav className="space-y-0.5 px-2.5 py-3">
             {(
               [
-                { id: "scenarios", label: t.navScenarios, icon: Sparkles },
                 { id: "docs", label: t.navDocs, icon: FileText },
+                { id: "scenarios", label: t.navScenarios, icon: Sparkles },
                 { id: "batch", label: t.navBatch, icon: Layers },
                 { id: "voices", label: t.navVoices, icon: Mic },
                 { id: "export", label: t.navExport, icon: Share2 },
@@ -3075,10 +3111,10 @@ export default function App() {
                 locale={locale}
                 t={t}
                 isDark={isDark}
-                defaultVoice={selectedVoice}
-                defaultRate={rate}
-                defaultPitch={pitch}
-                onSaveAsDocument={handleSaveScenarioAsDocument}
+                onGoToDocs={() => setActiveTab("docs")}
+                onOpenScenario={(def, projectId) =>
+                  setActiveScenarioRoute({ def, projectId })
+                }
               />
             </div>
           )}
@@ -5392,8 +5428,8 @@ export default function App() {
             <nav className="space-y-1 px-2.5 py-2.5">
               {(
                 [
-                  { id: "scenarios", label: t.navScenarios, icon: Sparkles },
                   { id: "docs", label: t.navDocs, icon: FileText },
+                  { id: "scenarios", label: t.navScenarios, icon: Sparkles },
                   { id: "batch", label: t.navBatch, icon: Layers },
                   { id: "voices", label: t.navVoices, icon: Mic },
                   { id: "export", label: t.navExport, icon: Share2 },

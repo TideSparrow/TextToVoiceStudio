@@ -6,18 +6,16 @@ The GitHub Release workflow automatically reads the matching `## vX.Y.Z` section
 ## v1.1.0
 
 ### What's Changed
-- **Scenario Center & Independent Project Storage (Route 2 · Day 16)**:
+- **Scenario Center Foundation & Independent Project Storage (Route 2 · Day 16)**:
   - Added a dedicated **Scenario Center** entry at the top of the left sidebar and mobile drawer navigation, completely isolated from **My Documents** and **Quick Reads** so scenario templates and working projects never clutter your document library.
-  - Built the **Scenario Center Hub** (`ScenarioCenterPanel`) across all 6 UI languages (`en`, `zh-CN`, `ja`, `ko`, `es`, `fr`) with category filter pills (`All`, `Content Creation`, `Study & Reading`, `Games & Dev`, `Family & Privacy`), live search, custom miniature SVG UI previews for all 12 scenario studios, and a **Recent Scenario Projects** strip.
-  - Implemented independent Rust storage (`scenarios.rs`) persisting `ScenarioProject` JSON files under `<app_data_dir>/scenarios/<kind>/<id>.json` with atomic writes, path-traversal sanitization, and 5 non-blocking Tauri commands (`list_scenario_projects`, `get_scenario_project`, `save_scenario_project`, `delete_scenario_project`, `compile_scenario_project`), plus a `localStorage` fallback for browser previews.
-  - Added the universal `ScenarioProject` → `SynthesisBlock[]` / Markdown compiler adapter and an interactive Phase 0 scenario project workspace with built-in bilingual starter templates, live compiled block inspection, and one-click **Save as Markdown Doc** export.
+  - Built the **Scenario Center** shell (`ScenarioCenterPanel`) across all 6 UI languages (`en`, `zh-CN`, `ja`, `ko`, `es`, `fr`) using a strict **ready-only** policy: unbuilt scenarios are never faked with placeholder cards or generic forms, and each Purpose-Built Studio will appear one by one only after it is implemented and approved.
+  - Implemented independent Rust storage (`scenarios.rs`) persisting `ScenarioProject` JSON files under `<app_data_dir>/scenarios/<kind>/<id>.json` with atomic writes, path-traversal sanitization, a lossless `ScenarioProject` → `SynthesisBlock[]` / Markdown compiler adapter, and 5 non-blocking Tauri commands (`list_scenario_projects`, `get_scenario_project`, `save_scenario_project`, `delete_scenario_project`, `compile_scenario_project`), plus a `localStorage` fallback for browser previews.
 
 ### 更新说明
-- **场景中心与独立工程存储（路线二 · Day 16）**：
+- **场景中心底座与独立工程存储（路线二 · Day 16）**：
   - 在左侧导航栏与移动端抽屉顶部新增独立的 **「场景中心」** 入口，与「我的文档」及「划词摘录」完全隔离，场景模板与中间工程绝不污染文档列表。
-  - 上线 **场景中心主页**（完整覆盖 6 语种界面），支持按分类筛选（全部 / 内容创作 / 学习阅读 / 游戏与极客 / 家庭隐私）、关键词实时搜索、12 大专属场景微缩 SVG 界面预览卡片以及「最近场景工程」快速恢复与管理。
-  - 在 Rust 后端新增 `scenarios.rs` 独立存储模块，将 `ScenarioProject` 以原子写入方式保存在 `<app_data_dir>/scenarios/<kind>/<id>.json`（内置路径穿越防护与 3 项单元测试），暴露 5 个异步非阻塞 Tauri 命令（`list/get/save/delete/compile_scenario_project`），并在网页预览模式下自动降级为 `localStorage`。
-  - 实现通用 `ScenarioProject` → `SynthesisBlock[]` / Markdown 无损编译适配层，支持内置中英文示例工程、实时预览编译块，以及按需「一键另存为普通 Markdown 文档」直达主合成器。
+  - 上线 **场景中心** 基础界面（完整覆盖 6 语种界面），坚持 **「做完并验收一个才出现一个」** 原则：不渲染未开发场景的占位卡片，也不用通用表单冒充专属界面，后续每个专属工作台均在独立开发并验收通过后逐一上线。
+  - 在 Rust 后端新增 `scenarios.rs` 独立存储模块，将 `ScenarioProject` 以原子写入方式保存在 `<app_data_dir>/scenarios/<kind>/<id>.json`（内置路径穿越防护、无损 `ScenarioProject` → `SynthesisBlock[]` / Markdown 编译适配层与 3 项单元测试），暴露 5 个异步非阻塞 Tauri 命令，并在网页预览模式下自动降级为 `localStorage`。
 
 ## v1.0.0
 
