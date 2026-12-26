@@ -382,7 +382,7 @@ async fn export_dialogue_mp4(
             .filter(|s| !s.is_empty())
             .map(PathBuf::from)
             .or_else(|| app.path().download_dir().ok())
-            .or_else(|| app.path().desktop_dir().ok())
+            .or_else(|| app.path().app_data_dir().ok())
             .ok_or_else(|| "Could not determine export folder.".to_string())?;
         let safe_name = scenarios::sanitize_segment(
             input
