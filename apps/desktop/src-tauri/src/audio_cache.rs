@@ -128,14 +128,18 @@ fn entry_paths(dir: &Path, content_hash: &str) -> (PathBuf, PathBuf) {
     )
 }
 
-pub fn load_by_hash(app: &AppHandle, content_hash: &str) -> Option<LoadedCachedAudio> {
-    let settings = load_settings(app);
-    if !settings.enabled || content_hash.trim().is_empty() {
+fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(&tmp, path)
+}
+
+pub fn load_by_hash_in_dir(dir: &Path, content_hash: &str) -> Option<LoadedCachedAudio> {
+    if content_hash.trim().is_empty() {
         return None;
     }
 
-    let dir = cache_dir_path(app)?;
-    let (mp3_path, meta_path) = entry_paths(&dir, content_hash);
+    let (mp3_path, meta_path) = entry_paths(dir, content_hash);
     if !mp3_path.is_file() || !meta_path.is_file() {
         return None;
     }
@@ -151,7 +155,7 @@ pub fn load_by_hash(app: &AppHandle, content_hash: &str) -> Option<LoadedCachedA
     // Touch LRU timestamp
     meta.updated_at_ms = now_ms();
     if let Ok(updated_json) = serde_json::to_string(&meta) {
-        let _ = std::fs::write(&meta_path, updated_json);
+        let _ = write_atomic(&meta_path, updated_json.as_bytes());
     }
 
     let mut summary = meta.summary;
@@ -159,6 +163,49 @@ pub fn load_by_hash(app: &AppHandle, content_hash: &str) -> Option<LoadedCachedA
     summary.synthesized_count = 0;
 
     Some(LoadedCachedAudio { audio_mp3, summary })
+}
+
+pub fn load_by_hash(app: &AppHandle, content_hash: &str) -> Option<LoadedCachedAudio> {
+    let settings = load_settings(app);
+    if !settings.enabled {
+        return None;
+    }
+    let dir = cache_dir_path(app)?;
+    load_by_hash_in_dir(&dir, content_hash)
+}
+
+pub fn save_by_hash_in_dir(
+    dir: &Path,
+    doc_id: Option<&str>,
+    content_hash: &str,
+    audio_mp3: &[u8],
+    summary: &DocumentSynthesisSummary,
+    max_size_bytes: Option<u64>,
+) {
+    if content_hash.trim().is_empty() || audio_mp3.is_empty() {
+        return;
+    }
+    if std::fs::create_dir_all(dir).is_err() {
+        return;
+    }
+
+    let (mp3_path, meta_path) = entry_paths(dir, content_hash);
+    let meta = CachedAudioMeta {
+        doc_id: doc_id.map(|s| s.to_string()),
+        content_hash: content_hash.to_string(),
+        updated_at_ms: now_ms(),
+        summary: summary.clone(),
+    };
+
+    if write_atomic(&mp3_path, audio_mp3).is_ok() {
+        if let Ok(json) = serde_json::to_string(&meta) {
+            let _ = write_atomic(&meta_path, json.as_bytes());
+        }
+    }
+
+    if let Some(limit) = max_size_bytes {
+        enforce_size_limit_bytes(dir, limit);
+    }
 }
 
 pub fn save_by_hash(
@@ -169,39 +216,22 @@ pub fn save_by_hash(
     summary: &DocumentSynthesisSummary,
 ) {
     let settings = load_settings(app);
-    if !settings.enabled || content_hash.trim().is_empty() || audio_mp3.is_empty() {
+    if !settings.enabled {
         return;
     }
-
     let Some(dir) = cache_dir_path(app) else {
         return;
     };
-    if std::fs::create_dir_all(&dir).is_err() {
-        return;
-    }
-
-    let (mp3_path, meta_path) = entry_paths(&dir, content_hash);
-    let meta = CachedAudioMeta {
-        doc_id: doc_id.map(|s| s.to_string()),
-        content_hash: content_hash.to_string(),
-        updated_at_ms: now_ms(),
-        summary: summary.clone(),
+    let max_bytes = if settings.max_size_mb == 0 {
+        None
+    } else {
+        Some(settings.max_size_mb.saturating_mul(1024 * 1024))
     };
-
-    if std::fs::write(&mp3_path, audio_mp3).is_ok() {
-        if let Ok(json) = serde_json::to_string(&meta) {
-            let _ = std::fs::write(&meta_path, json);
-        }
-    }
-
-    enforce_size_limit(app, &settings);
+    save_by_hash_in_dir(&dir, doc_id, content_hash, audio_mp3, summary, max_bytes);
 }
 
-pub fn delete_by_doc_id(app: &AppHandle, doc_id: &str) {
-    let Some(dir) = cache_dir_path(app) else {
-        return;
-    };
-    let Ok(read_dir) = std::fs::read_dir(&dir) else {
+pub fn delete_by_doc_id_in_dir(dir: &Path, doc_id: &str) {
+    let Ok(read_dir) = std::fs::read_dir(dir) else {
         return;
     };
     for entry in read_dir.flatten() {
@@ -223,16 +253,26 @@ pub fn delete_by_doc_id(app: &AppHandle, doc_id: &str) {
     }
 }
 
-pub fn clear_cache(app: &AppHandle) {
+pub fn delete_by_doc_id(app: &AppHandle, doc_id: &str) {
     if let Some(dir) = cache_dir_path(app) {
-        if let Ok(entries) = std::fs::read_dir(&dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.is_file() {
-                    let _ = std::fs::remove_file(path);
-                }
+        delete_by_doc_id_in_dir(&dir, doc_id);
+    }
+}
+
+pub fn clear_cache_in_dir(dir: &Path) {
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_file() {
+                let _ = std::fs::remove_file(path);
             }
         }
+    }
+}
+
+pub fn clear_cache(app: &AppHandle) {
+    if let Some(dir) = cache_dir_path(app) {
+        clear_cache_in_dir(&dir);
     }
 }
 
@@ -276,16 +316,8 @@ fn scan_entries(dir: &Path) -> Vec<DiskEntry> {
     items
 }
 
-pub fn enforce_size_limit(app: &AppHandle, settings: &AudioCacheSettings) {
-    if settings.max_size_mb == 0 {
-        return;
-    }
-    let max_bytes = settings.max_size_mb.saturating_mul(1024 * 1024);
-    let Some(dir) = cache_dir_path(app) else {
-        return;
-    };
-
-    let mut entries = scan_entries(&dir);
+pub fn enforce_size_limit_bytes(dir: &Path, max_bytes: u64) {
+    let mut entries = scan_entries(dir);
     let mut total: u64 = entries.iter().map(|e| e.bytes).sum();
     if total <= max_bytes {
         return;
@@ -301,6 +333,16 @@ pub fn enforce_size_limit(app: &AppHandle, settings: &AudioCacheSettings) {
         let _ = std::fs::remove_file(dir.join(format!("{}.mp3", entry.stem)));
         let _ = std::fs::remove_file(dir.join(format!("{}.json", entry.stem)));
         total = total.saturating_sub(entry.bytes);
+    }
+}
+
+pub fn enforce_size_limit(app: &AppHandle, settings: &AudioCacheSettings) {
+    if settings.max_size_mb == 0 {
+        return;
+    }
+    let max_bytes = settings.max_size_mb.saturating_mul(1024 * 1024);
+    if let Some(dir) = cache_dir_path(app) {
+        enforce_size_limit_bytes(&dir, max_bytes);
     }
 }
 
@@ -322,5 +364,135 @@ pub fn get_stats(app: &AppHandle) -> AudioCacheStats {
         entry_count,
         total_bytes,
         cache_dir,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_summary(blocks_count: usize) -> DocumentSynthesisSummary {
+        let blocks = (0..blocks_count)
+            .map(|i| tts_core::parser::DocumentBlock {
+                id: format!("blk-{i:03}"),
+                index: i,
+                kind: tts_core::parser::BlockKind::Paragraph,
+                raw_markdown: format!("Line {i}"),
+                plain_text: format!("Line {i}"),
+                voice: "en-US-AndrewMultilingualNeural".to_string(),
+                rate: "+0%".to_string(),
+                pitch: "+0Hz".to_string(),
+                content_hash: format!("hash-{i}"),
+                pause_before_ms: 0,
+            })
+            .collect();
+        DocumentSynthesisSummary {
+            blocks,
+            cues: Vec::new(),
+            duration_secs: 1.5,
+            cache_hits: 0,
+            synthesized_count: blocks_count,
+            srt: String::new(),
+            vtt: String::new(),
+            cues_json: "{}".to_string(),
+        }
+    }
+
+    fn temp_cache_dir(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "voxfoundry-cache-test-{label}-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn content_hash_is_deterministic_and_sensitive_to_voice_rate_pitch() {
+        let h1 = compute_content_hash("  Hello world  ", "en-US-Andrew", "+0%", "+0Hz");
+        let h2 = compute_content_hash("Hello world", "en-US-Andrew", "+0%", "+0Hz");
+        let h3 = compute_content_hash("Hello world", "zh-CN-Yunxi", "+0%", "+0Hz");
+        let h4 = compute_content_hash("Hello world", "en-US-Andrew", "+10%", "+0Hz");
+        assert_eq!(h1.len(), 32);
+        assert_eq!(h1, h2);
+        assert_ne!(h1, h3);
+        assert_ne!(h1, h4);
+    }
+
+    #[test]
+    fn save_load_delete_and_clear_roundtrip() {
+        let dir = temp_cache_dir("roundtrip");
+        let summary = sample_summary(2);
+        let audio = vec![0xFF, 0xF3, 0x64, 0xC4, 0x00, 0x01];
+
+        save_by_hash_in_dir(&dir, Some("doc-1"), "hash-a", &audio, &summary, None);
+        save_by_hash_in_dir(&dir, Some("doc-2"), "hash-b", &audio, &summary, None);
+
+        let loaded = load_by_hash_in_dir(&dir, "hash-a").expect("should hit cache");
+        assert_eq!(loaded.audio_mp3, audio);
+        assert_eq!(loaded.summary.cache_hits, 2);
+        assert_eq!(loaded.summary.synthesized_count, 0);
+
+        delete_by_doc_id_in_dir(&dir, "doc-1");
+        assert!(load_by_hash_in_dir(&dir, "hash-a").is_none());
+        assert!(load_by_hash_in_dir(&dir, "hash-b").is_some());
+
+        clear_cache_in_dir(&dir);
+        assert!(load_by_hash_in_dir(&dir, "hash-b").is_none());
+        assert_eq!(scan_entries(&dir).len(), 0);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lru_eviction_removes_oldest_entries_first() {
+        let dir = temp_cache_dir("lru");
+        let summary = sample_summary(1);
+        let payload = vec![0xAA; 1024];
+
+        // Write three entries with distinct timestamps
+        for (hash, ts) in [("old", 1000u64), ("mid", 2000u64), ("new", 3000u64)] {
+            let (mp3, meta_path) = entry_paths(&dir, hash);
+            std::fs::write(&mp3, &payload).unwrap();
+            let meta = CachedAudioMeta {
+                doc_id: None,
+                content_hash: hash.to_string(),
+                updated_at_ms: ts,
+                summary: summary.clone(),
+            };
+            std::fs::write(&meta_path, serde_json::to_string(&meta).unwrap()).unwrap();
+        }
+
+        // Allow only ~1.6 entries -> oldest ("old") and "mid" should be evicted, "new" survives
+        let one_entry_size = scan_entries(&dir)[0].bytes;
+        enforce_size_limit_bytes(&dir, one_entry_size + 100);
+
+        assert!(load_by_hash_in_dir(&dir, "old").is_none());
+        assert!(load_by_hash_in_dir(&dir, "mid").is_none());
+        assert!(load_by_hash_in_dir(&dir, "new").is_some());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn load_returns_none_for_corrupt_json_or_empty_mp3() {
+        let dir = temp_cache_dir("corrupt");
+        let (mp3_path, meta_path) = entry_paths(&dir, "bad");
+        std::fs::write(&mp3_path, [1u8, 2, 3]).unwrap();
+        std::fs::write(&meta_path, "{not valid json").unwrap();
+        assert!(load_by_hash_in_dir(&dir, "bad").is_none());
+
+        let (mp3_empty, meta_ok) = entry_paths(&dir, "empty");
+        std::fs::write(&mp3_empty, []).unwrap();
+        let meta = CachedAudioMeta {
+            doc_id: None,
+            content_hash: "empty".to_string(),
+            updated_at_ms: 1,
+            summary: sample_summary(1),
+        };
+        std::fs::write(&meta_ok, serde_json::to_string(&meta).unwrap()).unwrap();
+        assert!(load_by_hash_in_dir(&dir, "empty").is_none());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -3,6 +3,20 @@
 All notable changes to **VoxFoundry** (formerly *Text to Voice Studio*) are documented here.
 The GitHub Release workflow automatically reads the matching `## vX.Y.Z` section from this file when publishing a release.
 
+## v1.0.0
+
+### What's Changed
+- **Official v1.0.0 Stable Release** — completing the 15-day Route 1 foundation across macOS, Windows, Linux, Android, and MCP:
+  - **Reliability & Performance Hardening**: Added HTTP connect/request timeouts (`10s` / `30s`) and 3-attempt backoff retry recovery to `EdgeTtsClient::list_voices`, refined retryable error classification (`is_retryable_error`) so cancellations never retry, pre-allocated exact MP3/cue assembly buffers for large 100+ block documents, and upgraded the disk audio cache (`audio_cache.rs`) to atomic temp-file writes to prevent partial-write corruption.
+  - **Expanded Automated Test Coverage (54 Rust Tests)**: Added unit & offline integration tests across `tts-core` (150-block large document synthesis with pauses, duplicate-block deduplication, emotion-tag stripping, SSML locale inference, retry classification), `tts-mcp` (`list_voices` filtering, empty-text validation, cached `synthesize_markdown` MP3/SRT/VTT/cues output), and `audio_cache` (deterministic SHA-256 hashing, save/load/delete/clear roundtrips, LRU eviction, and corrupt-entry resilience).
+  - **6-Language i18n, Accessibility & Web Demo Sync**: Verified 100% key parity across all 6 UI languages (`en`, `zh-CN`, `ja`, `ko`, `es`, `fr` — 241/241 keys), added global `:focus-visible` keyboard focus rings and `prefers-reduced-motion` support, and updated `apps/web-demo` to showcase `<voxfoundry-player>` keyboard shortcuts, multi-engine synthesis, R2 one-click publish, and MCP support.
+
+### 更新说明
+- **VoxFoundry v1.0.0 正式版发布** — 路线一（基础技术与能力底座）全平台圆满收官（macOS / Windows / Linux / Android / MCP）：
+  - **可靠性与大文档性能加固**：为 `EdgeTtsClient` 增加 HTTP 连接与请求超时（`10s` / `30s`）及 `list_voices` 3 次退避重试；引入 `is_retryable_error` 精细区分可重试与终止错误；为 100+ 段落大文档预分配精确 MP3/Cue 缓冲区减少内存重分配；为磁盘音频缓存（`audio_cache.rs`）升级原子临时文件写入，杜绝异常中断导致的缓存损坏。
+  - **自动化测试覆盖扩充至 54 项**：补齐 `tts-core`（150 段落大文档含停顿合成、重复块去重、情绪标签剥离、SSML 语种推断与重试分类）、`tts-mcp`（音色筛选、空文本拦截、离线缓存合成输出 MP3/SRT/VTT/cues）及 `audio_cache`（SHA-256 稳定性、读写删清、LRU 淘汰与损坏容错）自动化测试。
+  - **6 语种校对、无障碍与 Web Demo 同步**：全量校验 6 国语言（中/英/日/韩/西/法共 241 项文案零缺失），新增全局 `:focus-visible` 键盘焦点框与 `prefers-reduced-motion` 减动效支持，并同步更新 `apps/web-demo` 展示 `<voxfoundry-player>` 快捷键、多引擎、R2 一键发布与 MCP 能力。
+
 ## v0.8.5
 
 ### What's Changed

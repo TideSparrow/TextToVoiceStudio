@@ -886,4 +886,116 @@ mod tests {
             .unwrap_err();
         assert!(matches!(err2, ToolError::InvalidArgs(_)));
     }
+
+    #[tokio::test]
+    async fn list_voices_filters_by_locale_gender_search_and_limit() {
+        let state = ToolState::new();
+        {
+            let mut guard = state.voices_cache.lock().await;
+            *guard = Some(vec![
+                VoiceInfo {
+                    name: "Microsoft Server Speech Text to Speech Voice (en-US, AndrewMultilingualNeural)".into(),
+                    short_name: "en-US-AndrewMultilingualNeural".into(),
+                    gender: "Male".into(),
+                    locale: "en-US".into(),
+                    friendly_name: "Microsoft AndrewMultilingual Online".into(),
+                    suggested_codec: "audio-24khz-48kbitrate-mono-mp3".into(),
+                    status: "GA".into(),
+                },
+                VoiceInfo {
+                    name: "Microsoft Server Speech Text to Speech Voice (zh-CN, XiaoxiaoNeural)".into(),
+                    short_name: "zh-CN-XiaoxiaoNeural".into(),
+                    gender: "Female".into(),
+                    locale: "zh-CN".into(),
+                    friendly_name: "Microsoft Xiaoxiao Online".into(),
+                    suggested_codec: "audio-24khz-48kbitrate-mono-mp3".into(),
+                    status: "GA".into(),
+                },
+                VoiceInfo {
+                    name: "Microsoft Server Speech Text to Speech Voice (zh-CN, YunxiNeural)".into(),
+                    short_name: "zh-CN-YunxiNeural".into(),
+                    gender: "Male".into(),
+                    locale: "zh-CN".into(),
+                    friendly_name: "Microsoft Yunxi Online".into(),
+                    suggested_codec: "audio-24khz-48kbitrate-mono-mp3".into(),
+                    status: "GA".into(),
+                },
+            ]);
+        }
+
+        let res = state
+            .call_tool(
+                "list_voices",
+                json!({ "locale": "zh", "gender": "Female", "search": "xiao", "limit": 5 }),
+            )
+            .await
+            .expect("list_voices should succeed from cache");
+        assert_eq!(res["totalCatalog"], 3);
+        assert_eq!(res["totalMatched"], 1);
+        assert_eq!(res["voices"][0]["shortName"], "zh-CN-XiaoxiaoNeural");
+    }
+
+    #[tokio::test]
+    async fn synthesize_speech_rejects_empty_text() {
+        let state = ToolState::new();
+        let err = state
+            .call_tool(
+                "synthesize_speech",
+                json!({ "text": "   ", "output_path": "/tmp/empty.mp3" }),
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(err, ToolError::InvalidArgs(_)));
+    }
+
+    #[tokio::test]
+    async fn synthesize_markdown_uses_block_cache_and_writes_all_outputs() {
+        let state = ToolState::new();
+        let md = "Cached MCP paragraph.";
+        let options = ParseOptions {
+            default_voice: DEFAULT_VOICE.to_string(),
+            default_rate: DEFAULT_RATE.to_string(),
+            default_pitch: DEFAULT_PITCH.to_string(),
+        };
+        let blocks = parse_markdown_blocks(md, &options);
+        assert_eq!(blocks.len(), 1);
+
+        {
+            let mut guard = state.block_cache.lock().await;
+            guard.insert(
+                blocks[0].content_hash.clone(),
+                CachedBlockAudio {
+                    audio_mp3: vec![0xFF, 0xF3, 0x64, 0xC4],
+                    boundaries: Vec::new(),
+                    duration_secs: 1.25,
+                },
+            );
+        }
+
+        let out_dir = std::env::temp_dir().join(format!(
+            "voxfoundry-mcp-test-{}",
+            new_entry_id()
+        ));
+        let res = state
+            .call_tool(
+                "synthesize_markdown",
+                json!({
+                    "markdown": md,
+                    "output_dir": out_dir.display().to_string(),
+                    "base_name": "cached_ep",
+                    "subtitle_formats": ["srt", "vtt", "cues_json"]
+                }),
+            )
+            .await
+            .expect("cached synthesize_markdown should succeed offline");
+
+        assert_eq!(res["cacheHits"], 1);
+        assert_eq!(res["synthesizedCount"], 0);
+        assert!(out_dir.join("cached_ep.mp3").is_file());
+        assert!(out_dir.join("cached_ep.srt").is_file());
+        assert!(out_dir.join("cached_ep.vtt").is_file());
+        assert!(out_dir.join("cached_ep.cues.json").is_file());
+
+        let _ = std::fs::remove_dir_all(&out_dir);
+    }
 }

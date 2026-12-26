@@ -57,7 +57,7 @@
             rel="noopener noreferrer"
             class="rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-teal-800"
           >
-            Download for macOS &amp; Windows
+            Download for macOS, Windows, Linux &amp; Android
           </a>
           <a
             href="#embed"
@@ -89,6 +89,14 @@
         </div>
 
         <voxfoundry-player id="demo-player" theme="light"></voxfoundry-player>
+
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-[11px] text-slate-600">
+          <span class="font-semibold text-slate-800">Keyboard Shortcuts:</span>
+          <span><kbd class="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px]">Space</kbd> / <kbd class="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px]">K</kbd> Play/Pause</span>
+          <span><kbd class="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px]">←</kbd> / <kbd class="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px]">→</kbd> Prev/Next Sentence</span>
+          <span><kbd class="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px]">Shift+←/→</kbd> Seek ±5s</span>
+          <span><kbd class="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px]">-</kbd> / <kbd class="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px]">+</kbd> Speed</span>
+        </div>
       </section>
 
       <!-- 1-Line Embed Snippet -->
@@ -115,31 +123,31 @@
       <!-- Feature Highlights -->
       <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div class="rounded-2xl border border-slate-200 bg-white p-5">
-          <div class="text-xs font-semibold text-teal-700">Zero API Key</div>
-          <h3 class="mt-1 text-sm font-semibold text-slate-900">Pure Rust Edge TTS</h3>
+          <div class="text-xs font-semibold text-teal-700">Multi-Engine · ~5.3 MB</div>
+          <h3 class="mt-1 text-sm font-semibold text-slate-900">Edge, Local Clone &amp; BYOK Cloud</h3>
           <p class="mt-1.5 text-xs leading-relaxed text-slate-500">
-            No Python or Node required. 300+ Microsoft Edge neural voices built directly into a ~10MB desktop app.
+            310+ free Microsoft Edge neural voices, offline local voice cloning (F5-TTS MLX/PyTorch), plus OpenAI, MiniMax, Azure &amp; Fish Audio.
           </p>
         </div>
         <div class="rounded-2xl border border-slate-200 bg-white p-5">
           <div class="text-xs font-semibold text-teal-700">SentenceBoundary</div>
           <h3 class="mt-1 text-sm font-semibold text-slate-900">Click-to-Jump Sync</h3>
           <p class="mt-1.5 text-xs leading-relaxed text-slate-500">
-            Captures exact sentence timestamps and aligns them back to your source text in <code class="font-mono">cues.json</code>.
+            Captures exact sentence timestamps and aligns them back to your source text in <code class="font-mono">cues.json</code>, SRT, and VTT.
           </p>
         </div>
         <div class="rounded-2xl border border-slate-200 bg-white p-5">
           <div class="text-xs font-semibold text-teal-700">SHA-256 Incremental</div>
-          <h3 class="mt-1 text-sm font-semibold text-slate-900">Smart Batch Export</h3>
+          <h3 class="mt-1 text-sm font-semibold text-slate-900">Batch Queue &amp; R2 Publish</h3>
           <p class="mt-1.5 text-xs leading-relaxed text-slate-500">
-            Edit one paragraph and re-synthesize only what changed. Export MP3, SRT, VTT, and cues together.
+            Edit one paragraph and re-synthesize only what changed. One-click upload MP3 + cues + player to Cloudflare R2 / S3.
           </p>
         </div>
         <div class="rounded-2xl border border-slate-200 bg-white p-5">
-          <div class="text-xs font-semibold text-teal-700">Built-In Updater</div>
-          <h3 class="mt-1 text-sm font-semibold text-slate-900">Auto-Updating Releases</h3>
+          <div class="text-xs font-semibold text-teal-700">Agent-Ready MCP</div>
+          <h3 class="mt-1 text-sm font-semibold text-slate-900">Built-In Stdio MCP &amp; Orb</h3>
           <p class="mt-1.5 text-xs leading-relaxed text-slate-500">
-            Wired to GitHub Releases <code class="font-mono">latest.json</code> so upstream TTS endpoint fixes roll out automatically.
+            Ships with <code class="font-mono">edge-tts-mcp</code> for AI agents, a global Quick Read floating orb, and automatic updates.
           </p>
         </div>
       </section>

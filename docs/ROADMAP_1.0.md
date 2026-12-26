@@ -8,7 +8,7 @@
 2. **Check Edge TTS Health & Release CI**: Verify `.github/workflows/tts-health.yml` and the latest release workflow are green (catch upstream Microsoft Edge endpoint/DRM changes early).
 3. **Execute the Day's Milestone**: Build, test (`cargo test`, `pnpm typecheck`, `pnpm build`), update docs/i18n and `CHANGELOG.md` (with bilingual `### What's Changed` + `### 更新说明` under `## vX.Y.Z` so GitHub Release notes are populated automatically), commit, push, and tag the daily release.
 
-## Completed Milestones (Days 1–12 · `v0.1.0` → `v0.8.5`)
+## Completed Milestones (Days 1–15 · `v0.1.0` → `v1.0.0`)
 
 | Day | Date | Shipped Version | Completed Deliverables |
 | --- | --- | --- | --- |
@@ -24,15 +24,8 @@
 | **Day 10** | 2026-12-23 | `v0.7.0` – `v0.7.1` | Mobile / Android Responsive Polish: edge-to-edge `viewport-fit=cover` + `100dvh` safe-area layout, slide-over mobile Navigation & Document Drawer, portrait Editor/Preview segmented toggle, compact mobile player bar with collapsible Player & Quick Export Bottom Sheet, bottom-sheet modals/popovers (`Settings`, `VoicePicker`, `BlockVoice`, `RecordMyVoice`, `Help`) with 44px touch targets across all 6 UI locales; plus macOS Quick Read floating orb non-activating focus guard fix (`v0.7.1`). |
 | **Day 11** | 2026-12-24 | `v0.8.0` | Pluggable `TtsEngine` trait abstraction in `tts-core` + BYOK Cloud TTS providers (OpenAI TTS, MiniMax Speech `t2a_v2`, Azure Speech SSML) with local-only key storage, live connection testing, `Settings → Cloud TTS (BYOK)` across 6 UI locales, Cloud voice tab in Voice Picker / Block Voice Popover / Quick Read; plus Quick Read orb Rust export & multi-monitor fixes and removal of flaky `sync-gitee-release.yml`. |
 | **Day 12** | 2026-12-25 | `v0.8.5` | Cloudflare R2 / S3 One-Click Upload (zero-dependency Rust AWS SigV4 uploader, `Settings → Cloud Storage (R2 / S3)` across 6 UI locales, one-click upload of `MP3 + cues.json + voxfoundry-player.js` with auto-copied `<voxfoundry-player>` snippet); plus **Fish Audio BYOK Cloud TTS** (`fish:*`, custom `reference_id` voices, inline emotion tags & subtitle stripping), **Azure SSML Emotion Styles & Intensity**, and per-provider cloud cache fingerprinting. |
-
-## Remaining Daily Schedule (Days 13–15 · `v0.9.0` → `v1.0.0`)
-
-| Day | Date | Target Version | Focus Area | Deliverables |
-| --- | --- | --- | --- | --- |
-| **Day 13** | 2026-12-26 | `v0.9.0` | **Reliability, Performance & Test Coverage** | Expand automated tests across `tts-core`, `tts-mcp`, and audio cache; audit large-document synthesis memory/latency and network retry recovery. |
-| **Day 14** | 2026-12-27 | `v0.9.5` | **6-Language i18n, Accessibility & Web Demo Sync** | Proofread all 6 UI locales, verify keyboard navigation/focus states, and sync `apps/web-demo` with the latest `<edge-tts-player>` features. |
-| **Day 15** | 2026-12-28 | **`v1.0.0`** | **Official v1.0.0 Launch** | Finalize documentation, showcase assets, release notes, and publish stable `v1.0.0` across macOS, Windows, Linux, Android, and MCP. |
+| **Days 13–15** | 2026-12-26 | **`v1.0.0`** | **Official v1.0.0 Stable Launch**: `EdgeTtsClient` HTTP connect/request timeouts & `list_voices` retry recovery, pre-allocated large-document MP3/cue assembly buffers, atomic temp-file writes & LRU/corruption unit tests in `audio_cache`, expanded automated test coverage (54 Rust tests across `tts-core`, `tts-mcp`, and desktop), 6-language i18n parity audit (241/241 keys), `:focus-visible` & `prefers-reduced-motion` accessibility polish, and synced `apps/web-demo` showcase. |
 
 ## Next Phase (Route 2 · `v1.1.0` → `v2.0.0`)
 
-Once **`v1.0.0`** is shipped, continue daily iterations with **[ROADMAP_SCENARIOS.md](./ROADMAP_SCENARIOS.md)** (Days 16–30 · 10 Scenario-Specific Studios with dedicated UI mockups in `docs/mockups/scenarios/`).
+Route 1 (`v1.0.0`) is complete! Continue daily iterations with **[ROADMAP_SCENARIOS.md](./ROADMAP_SCENARIOS.md)** (Days 16–31 · 11 Scenario-Specific Studios with dedicated UI mockups in `docs/mockups/scenarios/`).

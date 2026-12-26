@@ -188,8 +188,6 @@ where
 
     let blocks = parse_markdown_blocks(markdown, options);
     let total_blocks = blocks.len();
-    let mut combined_mp3: Vec<u8> = Vec::new();
-    let mut all_cues: Vec<Cue> = Vec::new();
     let mut cursor_secs = 0.0_f64;
     let mut cache_hits = 0usize;
     let mut synthesized_count = 0usize;
@@ -331,6 +329,24 @@ where
         return Err(TtsError::Cancelled);
     }
 
+    // Pre-calculate exact MP3 output capacity (audio + pause silence frames) to avoid
+    // repeated large buffer reallocations on 100+ block documents.
+    let estimated_mp3_bytes: usize = blocks
+        .iter()
+        .filter_map(|block| {
+            let key = block_cache_key(block);
+            let entry = cache.get(&key)?;
+            let silence_bytes = if block.pause_before_ms > 0 {
+                ((block.pause_before_ms as usize).div_ceil(24)).max(1) * 144
+            } else {
+                0
+            };
+            Some(entry.audio_mp3.len() + silence_bytes)
+        })
+        .sum();
+    let mut combined_mp3: Vec<u8> = Vec::with_capacity(estimated_mp3_bytes);
+    let mut all_cues: Vec<Cue> = Vec::with_capacity(blocks.len().saturating_mul(2));
+
     for block in &blocks {
         let key = block_cache_key(block);
         let Some(entry) = cache.get(&key) else {
@@ -458,5 +474,84 @@ mod tests {
         assert_eq!(updates[0].completed_blocks, 2);
         assert_eq!(updates[0].total_blocks, 2);
         assert_eq!(updates[0].cache_hits, 2);
+    }
+
+    #[tokio::test]
+    async fn large_document_cached_synthesis_preserves_order_pauses_and_timing() {
+        let client = EdgeTtsClient::new();
+        let options = ParseOptions::default();
+
+        // Build a 150-block document with pauses every 10th block.
+        let mut md = String::new();
+        for i in 0..150 {
+            if i > 0 && i % 10 == 0 {
+                md.push_str("<!-- pause: 480ms -->\n\n");
+            }
+            md.push_str(&format!("Paragraph number {i} for stress testing.\n\n"));
+        }
+
+        let blocks = parse_markdown_blocks(&md, &options);
+        assert_eq!(blocks.len(), 150);
+
+        let mut cache = HashMap::new();
+        for blk in &blocks {
+            cache.insert(
+                blk.content_hash.clone(),
+                CachedBlockAudio {
+                    audio_mp3: vec![0xFF, 0xF3, 0x64, 0xC4],
+                    boundaries: Vec::new(),
+                    duration_secs: 1.0,
+                },
+            );
+        }
+
+        let res = synthesize_markdown_document(&client, "Large Doc", &md, &options, &mut cache)
+            .await
+            .expect("large cached document should succeed");
+
+        assert_eq!(res.summary.blocks.len(), 150);
+        assert_eq!(res.summary.cache_hits, 150);
+        assert_eq!(res.summary.synthesized_count, 0);
+        // 150 * 1.0s + 14 pauses * 0.48s = 156.72s
+        assert!(
+            (res.summary.duration_secs - 156.72).abs() < 0.05,
+            "unexpected duration: {}",
+            res.summary.duration_secs
+        );
+        // Cues should be monotonically ordered
+        for pair in res.summary.cues.windows(2) {
+            assert!(pair[0].end <= pair[1].start + 1e-6);
+        }
+    }
+
+    #[tokio::test]
+    async fn deduplicates_identical_cached_blocks_and_strips_emotion_tags_in_cues() {
+        let client = EdgeTtsClient::new();
+        let options = ParseOptions::default();
+        let md = "[excited] Same line repeated.\n\n[excited] Same line repeated.";
+        let blocks = parse_markdown_blocks(md, &options);
+        assert_eq!(blocks.len(), 2);
+        assert_eq!(blocks[0].content_hash, blocks[1].content_hash);
+
+        let mut cache = HashMap::new();
+        cache.insert(
+            blocks[0].content_hash.clone(),
+            CachedBlockAudio {
+                audio_mp3: vec![0xFF, 0xF3, 0x64, 0xC4],
+                boundaries: Vec::new(),
+                duration_secs: 2.0,
+            },
+        );
+
+        let res = synthesize_markdown_document(&client, "Dedup", md, &options, &mut cache)
+            .await
+            .expect("cached dedup should succeed");
+
+        assert_eq!(res.summary.cache_hits, 2);
+        assert_eq!(res.summary.blocks.len(), 2);
+        assert_eq!(res.summary.cues.len(), 2);
+        assert_eq!(res.summary.cues[0].text, "Same line repeated.");
+        assert_eq!(res.summary.cues[1].text, "Same line repeated.");
+        assert!((res.summary.cues[1].start - 2.0).abs() < 1e-6);
     }
 }

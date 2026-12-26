@@ -183,48 +183,73 @@ impl EdgeTtsClient {
     pub fn new() -> Self {
         let http = reqwest::Client::builder()
             .user_agent(user_agent())
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(30))
             .build()
             .expect("failed to build reqwest client");
         Self { http }
     }
 
-    /// Fetches the full Microsoft Edge Neural voice catalog (~300+ voices).
+    /// Fetches the full Microsoft Edge Neural voice catalog (~300+ voices)
+    /// with bounded retry recovery on transient network errors.
     pub async fn list_voices(&self) -> Result<Vec<VoiceInfo>> {
-        let gec = generate_sec_ms_gec(current_unix_secs());
-        let url = format!(
-            "{VOICES_LIST_URL}?trustedclienttoken={TRUSTED_CLIENT_TOKEN}&Sec-MS-GEC={gec}&Sec-MS-GEC-Version={SEC_MS_GEC_VERSION}"
-        );
+        const MAX_ATTEMPTS: usize = 3;
+        let mut last_err: Option<TtsError> = None;
 
-        let resp = self
-            .http
-            .get(&url)
-            .header("Authority", "speech.platform.bing.com")
-            .header("Sec-CH-UA", format!("\" Not;A Brand\";v=\"99\", \"Microsoft Edge\";v=\"{CHROMIUM_MAJOR_VERSION}\", \"Chromium\";v=\"{CHROMIUM_MAJOR_VERSION}\""))
-            .header("Sec-CH-UA-Mobile", "?0")
-            .header("Accept", "*/*")
-            .header("Sec-Fetch-Site", "none")
-            .header("Sec-Fetch-Mode", "cors")
-            .header("Sec-Fetch-Dest", "empty")
-            .header("Cookie", format!("muid={};", generate_muid()))
-            .send()
-            .await?
-            .error_for_status()?;
+        for attempt in 0..MAX_ATTEMPTS {
+            let gec = generate_sec_ms_gec(current_unix_secs());
+            let url = format!(
+                "{VOICES_LIST_URL}?trustedclienttoken={TRUSTED_CLIENT_TOKEN}&Sec-MS-GEC={gec}&Sec-MS-GEC-Version={SEC_MS_GEC_VERSION}"
+            );
 
-        let raw: Vec<RawEdgeVoice> = resp.json().await?;
-        Ok(raw
-            .into_iter()
-            .map(|v| VoiceInfo {
-                name: v.name,
-                short_name: v.short_name,
-                gender: v.gender,
-                locale: v.locale,
-                friendly_name: v.friendly_name,
-                suggested_codec: v
-                    .suggested_codec
-                    .unwrap_or_else(|| DEFAULT_OUTPUT_FORMAT.to_string()),
-                status: v.status.unwrap_or_else(|| "GA".to_string()),
-            })
-            .collect())
+            let res = async {
+                let resp = self
+                    .http
+                    .get(&url)
+                    .header("Authority", "speech.platform.bing.com")
+                    .header("Sec-CH-UA", format!("\" Not;A Brand\";v=\"99\", \"Microsoft Edge\";v=\"{CHROMIUM_MAJOR_VERSION}\", \"Chromium\";v=\"{CHROMIUM_MAJOR_VERSION}\""))
+                    .header("Sec-CH-UA-Mobile", "?0")
+                    .header("Accept", "*/*")
+                    .header("Sec-Fetch-Site", "none")
+                    .header("Sec-Fetch-Mode", "cors")
+                    .header("Sec-Fetch-Dest", "empty")
+                    .header("Cookie", format!("muid={};", generate_muid()))
+                    .send()
+                    .await?
+                    .error_for_status()?;
+
+                let raw: Vec<RawEdgeVoice> = resp.json().await?;
+                Ok::<Vec<VoiceInfo>, TtsError>(
+                    raw.into_iter()
+                        .map(|v| VoiceInfo {
+                            name: v.name,
+                            short_name: v.short_name,
+                            gender: v.gender,
+                            locale: v.locale,
+                            friendly_name: v.friendly_name,
+                            suggested_codec: v
+                                .suggested_codec
+                                .unwrap_or_else(|| DEFAULT_OUTPUT_FORMAT.to_string()),
+                            status: v.status.unwrap_or_else(|| "GA".to_string()),
+                        })
+                        .collect(),
+                )
+            }
+            .await;
+
+            match res {
+                Ok(voices) => return Ok(voices),
+                Err(err) => {
+                    last_err = Some(err);
+                    if attempt + 1 < MAX_ATTEMPTS {
+                        let backoff_ms = if attempt == 0 { 300 } else { 800 };
+                        tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
+                    }
+                }
+            }
+        }
+
+        Err(last_err.unwrap_or_else(|| TtsError::Timeout("Failed to fetch Edge voices".into())))
     }
 
     /// Synthesizes text to MP3 bytes and captures `SentenceBoundary` & `WordBoundary` metadata.
@@ -269,8 +294,17 @@ impl EdgeTtsClient {
 
         let results = futures_util::future::join_all(futs).await;
 
-        let mut combined_mp3: Vec<u8> = Vec::new();
-        let mut combined_boundaries: Vec<BoundaryEvent> = Vec::new();
+        let total_mp3_bytes: usize = results
+            .iter()
+            .filter_map(|r| r.as_ref().ok().map(|o| o.audio_mp3.len()))
+            .sum();
+        let total_boundaries: usize = results
+            .iter()
+            .filter_map(|r| r.as_ref().ok().map(|o| o.boundaries.len()))
+            .sum();
+
+        let mut combined_mp3: Vec<u8> = Vec::with_capacity(total_mp3_bytes);
+        let mut combined_boundaries: Vec<BoundaryEvent> = Vec::with_capacity(total_boundaries);
         let mut cursor_secs = 0.0_f64;
 
         for res in results {
@@ -321,9 +355,7 @@ impl EdgeTtsClient {
         for attempt in 0..MAX_ATTEMPTS {
             match self.synthesize_single_chunk(req).await {
                 Ok(out) => return Ok(out),
-                Err(err @ TtsError::NoAudioReceived)
-                | Err(err @ TtsError::EmptyText)
-                | Err(err @ TtsError::InvalidRequest(_)) => return Err(err),
+                Err(err) if !is_retryable_error(&err) => return Err(err),
                 Err(err) => {
                     last_err = Some(err);
                     if attempt + 1 < MAX_ATTEMPTS {
@@ -830,4 +862,50 @@ mod tests {
         let parsed = estimate_mp3_duration_secs(&mp3);
         assert!((parsed - 0.6).abs() < 1e-6);
     }
+
+    #[test]
+    fn generates_empty_silence_for_zero_ms() {
+        let (mp3, secs) = generate_mp3_silence(0);
+        assert!(mp3.is_empty());
+        assert_eq!(secs, 0.0);
+    }
+
+    #[test]
+    fn classifies_retryable_vs_terminal_errors() {
+        assert!(is_retryable_error(&TtsError::Timeout("ws".into())));
+        assert!(is_retryable_error(&TtsError::Io(std::io::Error::new(
+            std::io::ErrorKind::ConnectionReset,
+            "reset"
+        ))));
+        assert!(!is_retryable_error(&TtsError::NoAudioReceived));
+        assert!(!is_retryable_error(&TtsError::EmptyText));
+        assert!(!is_retryable_error(&TtsError::Cancelled));
+        assert!(!is_retryable_error(&TtsError::InvalidRequest("bad".into())));
+    }
+
+    #[test]
+    fn builds_ssml_with_inferred_locale_and_escaped_text() {
+        let req = SynthesizeRequest {
+            text: "A & B < C".to_string(),
+            voice: "zh-CN-YunxiNeural".to_string(),
+            rate: "+10%".to_string(),
+            pitch: "-2Hz".to_string(),
+            volume: "+0%".to_string(),
+        };
+        let ssml = build_ssml(&req);
+        assert!(ssml.contains("xml:lang='zh-CN'"));
+        assert!(ssml.contains("name='zh-CN-YunxiNeural'"));
+        assert!(ssml.contains("A &amp; B &lt; C"));
+    }
+}
+
+/// Returns true when a synthesis error is likely transient and worth retrying.
+pub fn is_retryable_error(err: &TtsError) -> bool {
+    !matches!(
+        err,
+        TtsError::NoAudioReceived
+            | TtsError::EmptyText
+            | TtsError::InvalidRequest(_)
+            | TtsError::Cancelled
+    )
 }
